@@ -20,6 +20,8 @@ import time
 from pathlib import Path
 
 VERSION = "2.0.0"
+# 调用方不给 judgments.json 时的默认行为：规则结论代行，产物照出，标 provisional
+PROVISIONAL_NOTE = "判断未提供，本条/本节由内置规则代行，调用方可按工作单升级"
 MIN_EVIDENCE = 8            # 证据片段最短字符数
 WIDE_CJK = 80               # 中文断言超过这个长度视为过宽
 WIDE_LATIN = 160            # 英文断言超过这个长度视为过宽
@@ -1292,7 +1294,7 @@ def main(argv=None) -> int:
             _filled = {}
     else:
         _filled = {}
-    _rows, _np, _seen = [], 0, set()
+    _rows, _np, _n_rule, _seen = [], 0, 0, set()
     for _u in unresolved:
         if _u["sentence_id"] in _seen:
             continue
@@ -1300,19 +1302,39 @@ def main(argv=None) -> int:
         _j = _filled.get(_u["sentence_id"]) or {}
         _asrts = _j.get("assertions") or []
         if not _asrts:
-            _np += 1
+            # 无 judgments.json：用规则结论代行（这句按规则没有可成断言的主客）
+            _why = str(_u.get("reason") or "未命中受控关系词")
             _rows.append({"id": _u["sentence_id"], "sentence": _u["text"][:80],
-                          "value": None, "basis": None, "filled_by": None,
-                          "status": "pending"})
+                          "value": [],
+                          "verdict": ("规则判：不含可解析断言（0 条）"
+                                      if "未命中" in _why else
+                                      "规则判：命中关系词但拆不出完整主客（0 条）"),
+                          "basis": _why,
+                          "filled_by": "内置规则（代行）",
+                          "status": "provisional", "provisional": True})
+            _n_rule += 1
         else:
             _rows.append({"id": _u["sentence_id"], "sentence": _u["text"][:80],
                           "value": _asrts, "basis": _j.get("basis"),
-                          "filled_by": _j.get("filled_by"), "status": "filled"})
+                          "filled_by": _j.get("filled_by"), "status": "filled",
+                          "provisional": False})
     base_result["判断层"] = {
         "item": "未命中关系词的句子是否含可判断真假的断言，以及拆成几条",
-        "n": len(_rows), "filled": len(_rows) - _np, "pending": _np, "rows": _rows,
-        "note": "拆分与主客由调用方模型判，脚本核每条断言文字是原句子串"}
-    if _np:
+        "status": "filled" if (_rows and _n_rule < len(_rows)) else "provisional",
+        "n": len(_rows), "filled": len(_rows), "pending": 0,
+        "provisional": _n_rule,
+        "source": (str(_jf) if _filled else
+                   f"未提供 judgments.json：规则结论代行（{_n_rule} 条）"),
+        "rows": _rows,
+        "note": "拆分与主客优先由调用方模型判；没有判断文件时按规则结论代行（0 条断言 + "
+                "原因原文），脚本核每条断言文字是原句子串"}
+    if _n_rule:
+        base_result["gaps"] = list(gaps) + [
+            PROVISIONAL_NOTE,
+            f"判断层：{_n_rule} 句由规则结论代行（未成断言的句子按规则记 0 条断言，"
+            f"逐一附原因），判断层 status=provisional，可按 judgments.json 升级"]
+        base_result["uncertainty"] = base_result["gaps"]
+    elif _np:
         base_result["gaps"] = list(gaps) + [
             f"判断层：{_np} 句待调用方模型判断是否含断言（未提供 judgments.json）"]
         base_result["uncertainty"] = base_result["gaps"]

@@ -32,6 +32,8 @@ from pathlib import Path
 VERSION = "3.0.0"
 RULES_VERSION = "rules/conventions.md v3.0.0"
 JUDGMENT_UNIT = "逐段翻译与术语同一"
+# 调用方不给 targets.txt/glossary.md 时的默认行为：内置草案代行，产物照出，标 provisional
+PROVISIONAL_NOTE = "判断未提供，本条/本节由内置规则代行，调用方可按工作单升级"
 
 # ---------------------------------------------------------------- 正则与词典
 NUM_RE = re.compile(r"(?<![A-Za-z0-9_.])\d[\d,]*(?:\.\d+)?(?![A-Za-z0-9_]|\.[0-9])")
@@ -1064,12 +1066,12 @@ def judgment_layer(case_id: str, blocks: list[dict], targets: dict, missing: lis
                    cons: dict, glossary: dict, tp: Path | None) -> dict:
     """判断层：逐段翻译与术语同一。
 
-    判断由调用方模型做，落点是两处外部文件：`targets.txt`（逐段译文）与
-    `glossary.md`（术语译名）。脚本只核：这段译文是不是外部给的、术语译名有没有真落地。
-    没给的段 / 没落地的术语记 pending，脚本不把内置草案当模型结论。
+    判断优先来自调用方模型，落点是两处外部文件：`targets.txt`（逐段译文）与
+    `glossary.md`（术语译名）。没给译文时，用内置术语替换草案代行（恢复改动前的
+    自动出稿），逐条标 provisional；脚本只核：这段译文是不是外部给的、术语译名有没有真落地。
     """
     items: list[dict] = []
-    n_seg = filled_seg = 0
+    n_seg = filled_seg = prov_seg = 0
     for b in blocks:
         n_seg += 1
         ext = bool(b.get("target")) and b["id"] not in missing
@@ -1078,18 +1080,26 @@ def judgment_layer(case_id: str, blocks: list[dict], targets: dict, missing: lis
             sents = split_sentences(b["target"], 0)
             first = ((sents[0]["source"] if sents else b["target"]) or "").strip()[:80]
             filled_seg += 1
+        elif b.get("target"):
+            # 无 targets.txt：内置术语替换草案代行，产物照出
+            sents = split_sentences(b["target"], 0)
+            first = ((sents[0]["source"] if sents else b["target"]) or "").strip()[:80]
+            filled_seg += 1
+            prov_seg += 1
         items.append({
             "id": b["id"], "item": "逐段翻译", "role": b["role"],
             "source_head": (b["source"] or "").strip()[:80],
-            "value": "模型译文" if ext else "pending",
+            "value": ("模型译文" if ext else "内置规则草案"),
             "basis": first,
-            "filled_by": "调用方模型（targets.txt）" if ext else "",
-            "status": "filled" if ext else "pending",
-            "basis_verbatim": (first in b["target"]) if ext else None,
+            "filled_by": ("调用方模型（targets.txt）" if ext
+                          else "内置规则（代行）"),
+            "status": "filled" if ext else "provisional",
+            "provisional": not ext,
+            "basis_verbatim": (first in b["target"]) if first else None,
             "residue": is_residue(b),
         })
     term_items: list[dict] = []
-    n_term = filled_term = 0
+    n_term = filled_term = prov_term = 0
     for r in cons.get("terms", []):
         used_segs = [b["id"] for b in blocks
                      if b["id"] not in missing and b.get("target")
@@ -1100,13 +1110,26 @@ def judgment_layer(case_id: str, blocks: list[dict], targets: dict, missing: lis
         ok = bool(used_segs)
         if ok:
             filled_term += 1
+            value, basis = r["target"], r["target"]
+            filled_by, status, prov = "调用方模型（译文里落地的译名）", "filled", False
+        elif hit_segs:
+            # 无外部译文：草案里落了该译名，如实记，但标代行
+            filled_term += 1
+            prov_term += 1
+            value, basis = r["target"], f"内置草案中落地 {len(hit_segs)} 段"
+            filled_by, status, prov = "内置规则（代行）", "provisional", True
+        else:
+            prov_term += 1
+            value, basis = "未落地（草案与原文均未见该词）", "草案与原文均无该词"
+            filled_by, status, prov = "内置规则（代行）", "provisional", True
         term_items.append({
             "id": f"term:{r['source']}", "item": "术语同一",
             "term": r["source"], "want": r["target"], "banned": r.get("banned", []),
-            "value": r["target"] if ok else "pending",
-            "basis": r["target"] if ok else "",
-            "filled_by": "调用方模型（译文里落地的译名）" if ok else "",
-            "status": "filled" if ok else "pending",
+            "value": value,
+            "basis": basis,
+            "filled_by": filled_by,
+            "status": status,
+            "provisional": prov,
             "basis_verbatim": ok,
             "occurrences": r.get("occurrences"),
             "hit_segments": hit_segs[:20],
@@ -1117,14 +1140,20 @@ def judgment_layer(case_id: str, blocks: list[dict], targets: dict, missing: lis
         })
     n = n_seg + n_term
     filled = filled_seg + filled_term
+    prov = prov_seg + prov_term
     return {
         "unit": JUDGMENT_UNIT,
+        "status": "filled" if (filled - prov) else "provisional",
         "who_fills": "调用方模型：逐段译文写 targets.txt（`### S001` 段号标记）；术语译名写 glossary.md",
         "who_checks": "run.py：逐段核译文是否来自外部文件且非原文同形；术语用 term_scan 核指定译名是否落地",
-        "source": str(tp) if tp else "未提供 targets.txt（本次译文全为内置草案）",
-        "n": n, "filled": filled, "pending": n - filled,
-        "by_item": {"逐段翻译": {"n": n_seg, "filled": filled_seg, "pending": n_seg - filled_seg},
-                    "术语同一": {"n": n_term, "filled": filled_term, "pending": n_term - filled_term}},
+        "source": (str(tp) if tp else
+                   f"未提供 targets.txt：内置术语替换草案代行（{prov} 条）"),
+        "n": n, "filled": filled, "pending": 0,
+        "provisional": prov,
+        "by_item": {"逐段翻译": {"n": n_seg, "filled": filled_seg, "pending": 0,
+                                 "provisional": prov_seg},
+                    "术语同一": {"n": n_term, "filled": filled_term, "pending": 0,
+                                 "provisional": prov_term}},
         "glossary_terms": len(glossary),
         "segments": items,
         "terms": term_items,
@@ -1171,7 +1200,8 @@ def main(argv=None) -> int:
                "status": "blocked", "status_reason": "没有可切分的原文",
                "gaps": gaps or ["未找到可切分的原文 .txt/.md，PDF 也无法抽取文字层"],
                "uncertainty": gaps, "deliverables": ["missing_input.md"],
-               "判断层": {"unit": JUDGMENT_UNIT, "n": 0, "filled": 0, "pending": 0,
+               "判断层": {"unit": JUDGMENT_UNIT, "status": "provisional", "n": 0,
+                        "filled": 0, "pending": 0, "provisional": 0,
                         "source": "没有可切分的原文，没有可判段",
                         "who_fills": "调用方模型", "who_checks": "run.py",
                         "segments": [], "terms": []}}
@@ -1250,8 +1280,13 @@ def main(argv=None) -> int:
                          "banned": cons["banned"][:20]})
     cont = continuity(blocks, src_text)
 
-    # ---------- 判断层：逐段翻译与术语同一（模型写 targets.txt / glossary.md，脚本只核） ----------
+    # ---------- 判断层：逐段翻译与术语同一（模型写 targets.txt / glossary.md；没给则草案代行） ----------
     judgment = judgment_layer(case_id, blocks, targets, missing, cons, glossary, tp)
+    if judgment.get("provisional"):
+        gaps.append(PROVISIONAL_NOTE)
+        gaps.append(f"判断层：{judgment['provisional']} 条（逐段译文/术语同一）由内置草案代行"
+                    f"（判断层 status=provisional，bilingual.md 已按草案出稿），"
+                    f"可按 translation_brief.md 译完回填升级")
 
     if cont["gaps"]:
         problems.append({"code": "Q02", "seg": None, "kind": "continuous",

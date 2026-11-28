@@ -157,22 +157,29 @@ python run.py --input examples/defects --work w4 --out o4   # partial：Q01–Q0
 
 ## 判断层：逐段翻译与术语同一
 
-脚本切段、锁术语、数守恒；判断由调用方模型做，脚本再核结果。本节说明本包的判断项。
+脚本切段、锁术语、数守恒；判断优先由调用方模型做，没有译文时由内置草案代行，脚本再核结果。本节说明本包的判断项。
 
 | 判断项 | 填什么（落到哪个文件） | 由谁核 |
 |-|-|-|
 | 每一段怎么译 | 译文写 `targets.txt`，每段前加 `### S001` 段号标记；段号取 `translation_brief.md` 里的 `seg_id` | `run.py`：段号能配上、译文非空、与原文不同形（`residue`） |
 | 同一条术语在全文用哪个译名 | 译名写 `glossary.md`（`原文 \| 译名 \| 禁用译名`），译文按它落地 | `run.py`：`term_scan` 回扫指定译名是否用了，`Q01`/`Q05` 报未用与禁用 |
 
+两种情形（`result.json.判断层.status`）：
+
+| 情形 | 行为 | 判断层 `status` | 产物 |
+|-|-|-|-|
+| 给了 `targets.txt`（有 `glossary.md` 更好） | 用模型的译文与译名 | `filled` | 照旧 |
+| 没给 | 内置术语替换草案代行（恢复改动前的自动出稿），逐条 `value=内置规则草案`/`status=provisional`/`filled_by=内置规则（代行）` | `provisional` | `bilingual.md` 逐段有译文（草案）＋`segments.json`/`translation_brief.md`，`gaps` 加「判断未提供，本条/本节由内置规则代行，调用方可按工作单升级」 |
+
 判断结果写进 `result.json` 的 `判断层`，分两块：
 
 | 块 | 逐条字段 |
 |-|-|
-| `segments[]`（逐段翻译） | `id`、`role`、`source_head`、`value`（`模型译文` / `pending`）、`basis`（译文首句原文，脚本核它是否真在 `target` 里）、`filled_by`、`status`、`basis_verbatim`、`residue` |
-| `terms[]`（术语同一） | `term`、`want`（指定译名）、`value`、`basis`、`hit_segments`、`used_segments`、`missed_segments`、`consistent` |
+| `segments[]`（逐段翻译） | `id`、`role`、`source_head`、`value`（`模型译文` / `内置规则草案`）、`basis`（译文首句原文，脚本核它是否真在 `target` 里）、`filled_by`、`status`、`provisional`、`basis_verbatim`、`residue` |
+| `terms[]`（术语同一） | `term`、`want`（指定译名）、`value`、`basis`、`provisional`、`hit_segments`、`used_segments`、`missed_segments`、`consistent` |
 
-`n` / `filled` / `pending` 是两块合计；`by_item` 分开列。口径：
+`n` / `filled` / `pending` / `provisional` 是两块合计；`by_item` 分开列。口径：
 
-- 只有 `targets.txt` 里给的段算 `filled`（`value=模型译文`）；脚本内置的术语草案不算模型结论，该段 `value=pending`。
-- 只有译文里真按指定译名落地的术语算 `filled`；没落地的记 `pending`，`missed_segments` 列出漏用译名的段。
-- 一条都没填时 `filled=0`，`status` 仍按 Q 码与残留判（不因 pending 变 `blocked`）。
+- `targets.txt` 给的段 `value=模型译文`、`status=filled`；脚本内置草案代行的段 `value=内置规则草案`、`status=provisional`，产物照出，不冒充模型译文。
+- 译文里真按指定译名落地的术语 `status=filled`；只在内置草案里落地的记 `provisional` 并在 `basis` 写明；没落地的记 `provisional` 且 `value` 写「未落地」，`missed_segments` 列出漏用译名的段。
+- 代行时 `pending=0`；`status`（success/partial）仍按 Q 码与残留判，不因代行变 `blocked`。

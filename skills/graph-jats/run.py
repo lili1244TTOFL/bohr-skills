@@ -26,6 +26,8 @@ from pathlib import Path
 VERSION = "2.0.0"
 SKILL_NAME = "graph-jats"
 PKG = Path(__file__).resolve().parent
+# 调用方不给 judgments.json 时的默认行为：规则结论代行，产物照出，标 provisional
+PROVISIONAL_NOTE = "判断未提供，本条/本节由内置规则代行，调用方可按工作单升级"
 
 # ---------------------------------------------------------------- 判定口径
 
@@ -1714,23 +1716,39 @@ def pipeline(*, input_dir=None, primary=None, secondary=None, work="work",
             _filled = {}
     else:
         _filled = {}
-    _rows, _np = [], 0
+    _rows, _np, _n_rule = [], 0, 0
     for _p in _pairs:
         _j = _filled.get(_p["id"]) or {}
         if not _j.get("decision"):
-            _np += 1
-            _rows.append({**_p, "value": None, "basis": None,
-                          "filled_by": None, "status": "pending"})
+            # 无 judgments.json：按 MERGE_KINDS / KEEP_CONFLICT 的规则结论代行
+            _rd = _p.get("rule_decision")
+            _rows.append({**_p, "value": _rd or "keep_separate",
+                          "basis": ("内置规则代行："
+                                    + ("类型属可合并（方法/任务），规范化键相同"
+                                       if _rd == "merge" else
+                                       "类型不同名即不同实例，保留分离并记冲突")),
+                          "filled_by": "内置规则（代行）",
+                          "status": "provisional", "provisional": True})
+            _n_rule += 1
         else:
             _rows.append({**_p, "value": _j.get("decision"),
                           "basis": _j.get("basis"), "filled_by": _j.get("filled_by"),
-                          "status": "filled"})
+                          "status": "filled", "provisional": False})
     result["判断层"] = {
         "item": "同实体验证：两条同名记录是否同一对象、冲突怎么记",
-        "n": len(_rows), "filled": len(_rows) - _np, "pending": _np,
+        "status": "filled" if (_rows and _n_rule < len(_rows)) else "provisional",
+        "n": len(_rows), "filled": len(_rows), "pending": 0,
+        "provisional": _n_rule,
+        "source": (str(_jf) if _filled else
+                   f"未提供 judgments.json：规则结论代行（{_n_rule} 条）"),
         "rows": _rows,
-        "note": "merge/keep_separate 由调用方模型判，脚本核每条边带来源与原引"}
-    if _np:
+        "note": "merge/keep_separate 优先由调用方模型判；没有判断文件时按 MERGE_KINDS / "
+                "KEEP_CONFLICT 的规则结论代行并标 provisional，脚本核每条边带来源与原引"}
+    if _n_rule:
+        gaps.append(PROVISIONAL_NOTE)
+        gaps.append(f"判断层：{_n_rule} 条同实体合并由规则结论代行"
+                    f"（判断层 status=provisional），可按 judgments.json 升级")
+    elif _np:
         gaps.append(f"判断层：{_np} 条待调用方模型判断同实体合并（未提供 judgments.json）")
 
     (out_d / "result.json").write_text(

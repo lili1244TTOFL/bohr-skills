@@ -154,16 +154,23 @@ python run.py --input examples/case --work work --out output
 
 ## 判断层：六类要素归类
 
-脚本出候选与原文锚点，模型判，脚本再核。本节说明本包的判断项。
+脚本出候选与原文锚点；有判断文件时用模型，没有时用规则判类代行，脚本再核。本节说明本包的判断项。
 
 | 判断项 | 填什么 | 由谁核 |
 |-|-|-|
 | 这条抽出来的要素属于六类里的哪一类 | 从该条候选里选 1 个：`参数` / `实验设置` / `数据集` / `对照` / `复现`（步骤由 `extract_steps()` 另出一节） | `run.py` 核 `decision` 是否落在该条候选内（`in_candidates`） |
 | 凭什么这么归 | 该条证据行（`文件:行` 那一行）里的**原文子串**，不改写 | `run.py` 核 `basis` 是否为证据行原文子串（`basis_verbatim`） |
 
+两种情形（`result.json.判断层.status`）：
+
+| 情形 | 行为 | 判断层 `status` | 六要素覆盖 |
+|-|-|-|-|
+| 给了 `<输入目录>/judgments.json` | 用模型的 `decision`，写入 `要素` | `filled` | 按模型归类算 |
+| 没给 | 按 `规则判类` 代行（不回落默认类以外的东西，逐条 `status=provisional`、`filled_by=内置规则（代行）`） | `provisional` | 照常算，`要素` 不留「待判」；`gaps` 加「判断未提供，本条/本节由内置规则代行，调用方可按工作单升级」 |
+
 流程与落点：
 
-1. 规则表只记"这一条可能属于哪几类"（`要素候选`）与规则默认类（`规则判类`），`要素` 一栏留空。
+1. 规则表记"这一条可能属于哪几类"（`要素候选`）与规则默认类（`规则判类`）；没有判断文件时 `要素` 用 `规则判类`。
 2. 抽完先跑一遍，`--out/element_worksheet.md` 出判断单：`id`（`名称@文件:行#序号`）、取值、证据行、候选。
 3. 模型按单填 `<输入目录>/judgments.json`：`{"items":[{"id","decision","basis","filled_by"}]}`，id 必须来自判断单。
 4. 再跑同一条命令，`run.py` 读 `judgments.json`，把结论写进 `result.json` 的 `判断层`，并用它算六要素覆盖、章节分节与 `params.tsv`。
@@ -173,12 +180,21 @@ python run.py --input examples/case --work work --out output
 | 键 | 含义 |
 |-|-|
 | `unit` | 固定 `六类要素归类` |
-| `n` / `filled` / `pending` | 待判条数 / 已填条数 / 未填条数 |
-| `source` | 读的是哪个 `judgments.json`，读不到就写缺 |
+| `status` | `filled`（判断来自 `judgments.json`）或 `provisional`（无判断文件，规则判类代行） |
+| `n` / `filled` / `pending` | 总条数 / 有结论条数 / 无结论条数（代行时 `pending=0`） |
+| `provisional` | 由规则判类代行的条数 |
+| `source` | 读的是哪个 `judgments.json`，读不到就写「规则判类代行（N 条）」 |
 | `who_fills` / `who_checks` | 谁填（调用方模型）、谁核（`run.py`） |
-| `items[]` | 每条含 `id`、`item`、`名称`、`对象`、`值`、`证据`、`候选`、`规则判类`、`value`、`basis`、`filled_by`、`status`、`in_candidates`、`basis_verbatim` |
+| `items[]` | 每条含 `id`、`item`、`名称`、`对象`、`值`、`证据`、`候选`、`规则判类`、`value`、`basis`、`filled_by`、`status`、`provisional`、`in_candidates`、`basis_verbatim` |
 | `exempt` | 不经正则判类的条目：`依赖清单`（文件名判据）、`schema.json` 并入的键（调用方已给类），列出来免得被当成漏判 |
 
-没填的条目 `value` 写 `待判`、`status` 写 `pending`：不计入六要素覆盖，`gaps` 记明条数，**不回落成规则默认类**。
-`judgments.json` 缺、坏、id 对不上都不中断主路径：缺的标 pending，多余的 id 不进 items，`skipped_ids` 见代码。
+规则代行时 `value` 是规则判类（一定在候选内），`basis` 写明「内置规则代行：…由规则表判为 X（候选 …），依据 文件:行」，第三方可回原文核。
+`judgments.json` 缺、坏、id 对不上都不中断主路径：缺的按规则判类代行，多余的 id 不进 items，`skipped_ids` 见代码。
 `judgments.json` 与 `case.json`、`task.md` 一样不进材料抽取桶。
+
+## 脚本清单
+
+| 脚本 | 作用 |
+|-|-|
+| `scripts/compare.py` | 见同目录实现与调用处的参数说明 |
+| `scripts/selftest.py` | 见同目录实现与调用处的参数说明 |

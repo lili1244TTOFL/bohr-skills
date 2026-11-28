@@ -205,11 +205,18 @@ python -c "import json;r=json.load(open('o/result.json',encoding='utf-8'));print
 
 ## 判断层：块归属章节
 
-归到哪一节由调用方模型判；`caption`/`table`/`formula` 不进判断项，按题面「图表与公式不要求理解科学含义」由脚本按阅读顺序定（`exempt` 列明）。
+归到哪一节优先由调用方模型判；`caption`/`table`/`formula` 不进判断项，按题面「图表与公式不要求理解科学含义」由脚本按阅读顺序定（`exempt` 列明）。
 
 | 判断项 | 填什么 | 由谁核 |
 |-|-|-|
 | 块属于哪一节 | `judgments.json` 的 `section`，取该块候选里的标题 | `run.py`：`in_candidates` |
 | 依据 | `basis`：该块原文的逐字片段 | `run.py`：`basis_verbatim` |
 
-先跑一次出 `--out/block_section_worklist.md` 判断单；模型写 `judgments.json`（缺省读输入目录或 PDF 同目录，也可 `--judgments` 指路径）；再跑一次，`判断层` 落进 `result.json`，全量块→节写 `--out/block_sections.json`。键与填写格式见 `rules/parse_rules.md` §10。没填的块标 `pending` 并记 `gaps`，脚本默认归属只作候选。
+两种情形：
+
+| 情形 | 行为 | 判断层 `status` | `block_sections.json` |
+|-|-|-|-|
+| 给了 `judgments.json` | 用模型的 `section` | `filled` | 全量块→节，`by=调用方模型` |
+| 没给 | 用脚本默认归属（阅读顺序上最近的标题）代行，逐块 `status=provisional`；`gaps` 加「判断未提供，本条/本节由内置规则代行，调用方可按工作单升级」 | `provisional` | 全量块→节，`by=脚本（默认归属，代行）`，无 `pending` |
+
+先跑一次出 `--out/block_section_worklist.md` 判断单；模型写 `judgments.json`（缺省读输入目录或 PDF 同目录，也可 `--judgments` 指路径）；再跑一次，`判断层` 落进 `result.json`，全量块→节写 `--out/block_sections.json`。键与填写格式见 `rules/parse_rules.md` §10。脚本归属同时作为候选列出，模型可按判断单覆盖。

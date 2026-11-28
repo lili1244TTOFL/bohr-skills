@@ -87,10 +87,12 @@ def build_sections(pages: list[dict]) -> list[dict]:
 
 
 # ---------------------------------------------------------------------------
-# 判断层：块归哪一节。脚本给候选（阅读顺序上最近的两个标题），模型判；
+# 判断层：块归哪一节。调用方模型给了 judgments.json 就按模型；没给就按脚本默认归属
+# （阅读顺序上最近的标题）代行，逐块标 provisional，block_sections.json 不留 pending。
 # 图表与公式按题面「不要求理解科学含义」保持脚本判（阅读顺序），不进判断项。
 # ---------------------------------------------------------------------------
 JUDGMENT_UNIT = "块归属章节"
+PROVISIONAL_NOTE = "判断未提供，本条/本节由内置规则代行，调用方可按工作单升级"
 FRONT_SECTION = "（题名与前置部分）"
 SCRIPT_ROLES = ("caption", "table", "formula")
 JUDGE_ROLES = ("body", "reference", "title")
@@ -146,8 +148,13 @@ def load_block_judgments(p: Path | None) -> tuple:
 
 
 def block_section_layer(rows: list[dict], decisions: dict, dec_src: str, out: Path) -> dict:
-    """判断层：把模型给的行级归属合成进 result.json；没填的标 pending。"""
+    """判断层：把行级归属合成进 result.json。
+
+    给了 judgments.json 用模型的 section；没给时用脚本默认归属（阅读顺序上最近的标题）
+    代行，逐条 status=provisional，block_sections.json 是全量块→节的完整映射。
+    """
     items, exempt, filled = [], [], 0
+    n_caller = n_rule = 0
     mapping = []
     for r in rows:
         if not r["判断"]:
@@ -161,29 +168,41 @@ def block_section_layer(rows: list[dict], decisions: dict, dec_src: str, out: Pa
         val = str(got.get("section") or got.get("decision") or "").strip()
         text = r["text"]
         basis = str(got.get("basis") or "")
+        prov = False
+        if not val:
+            # 无判断文件：恢复改动前的脚本归属，不把 block_sections.json 留成 pending
+            val = r["脚本归属"]
+            basis = f"脚本默认归属：{val}（阅读顺序上最近的标题）"
+            prov = True
+            n_rule += 1
+        else:
+            n_caller += 1
         if val:
             filled += 1
         mapping.append({"id": r["id"], "page": r["page"], "role": r["role"],
                         "section": val or "pending",
-                        "by": "调用方模型（judgments.json）" if val else ""})
+                        "by": ("调用方模型（judgments.json）" if not prov
+                               else "脚本（默认归属，代行）")})
         items.append({
             "id": r["id"], "item": JUDGMENT_UNIT, "page": r["page"], "role": r["role"],
             "原文": text,
             "候选": r["候选"], "脚本归属": r["脚本归属"],
-            "value": val or "pending",
+            "value": val,
             "basis": basis[:120],
-            "filled_by": str(got.get("filled_by") or "caller") if val else "",
-            "status": "filled" if val else "pending",
-            "in_candidates": (val in r["候选"] or val in (got.get("candidates") or []))
-                             if val else None,
-            "basis_verbatim": (basis in text) if (val and basis) else None,
+            "filled_by": ("内置规则（代行）" if prov
+                          else str(got.get("filled_by") or "caller")),
+            "status": "provisional" if prov else "filled",
+            "provisional": prov,
+            "in_candidates": (val in r["候选"] or val in (got.get("candidates") or [])),
+            "basis_verbatim": (basis in text) if (not prov and val and basis) else None,
         })
     n = len(items)
     L = [f"# 判断单：{JUDGMENT_UNIT}", "",
          f"- 待判 {n} 块；`exempt` 另有 {len(exempt)} 块（图表/公式，脚本按阅读顺序定）",
          "- 填到：`judgments.json`：`{\"items\":[{\"id\",\"section\",\"basis\",\"filled_by\"}]}`",
          "- `section` 只能取该块候选里的标题；`basis` 必须是该块原文的逐字片段",
-         "- 不填的块由 `run.py` 标 `pending`，不按脚本默认归属冒充模型结论", "",
+         "- 不给判断文件时，块归到脚本默认归属（阅读顺序上最近的标题），逐块标",
+         "  `status=provisional`；判断层 `status=provisional`，可按本单升级", "",
          "| id | 页 | 角色 | 块文本 | 候选 | 脚本归属 |", "|-|-|-|-|-|-|"]
     for it in items:
         c = str(it["原文"]).replace("|", "\\|")[:60]
@@ -195,11 +214,15 @@ def block_section_layer(rows: list[dict], decisions: dict, dec_src: str, out: Pa
         encoding="utf-8")
     return {
         "unit": JUDGMENT_UNIT,
+        "status": "filled" if n_caller else "provisional",
         "who_fills": "调用方模型：读 block_section_worklist.md，把块→节写进 judgments.json",
         "who_checks": "run.py 核 section 是否在该块候选内、basis 是否该块原文子串；"
                       "图表/公式不进判断项，按阅读顺序由脚本定",
-        "source": dec_src if decisions else "未填：只给候选与脚本默认归属",
-        "n": n, "filled": filled, "pending": n - filled,
+        "source": (f"{dec_src}" if decisions else
+                   f"未提供 judgments.json：脚本默认归属代行（{n_rule} 块）")
+                  + (f"；其中 {n_rule} 块由脚本默认归属代行" if (n_caller and n_rule) else ""),
+        "n": n, "filled": filled, "pending": 0,
+        "provisional": n_rule,
         "exempt": exempt,
         "items": items,
         "mapping": "block_sections.json（全量块→节，含脚本定的图表/公式块）",
@@ -591,7 +614,8 @@ def main(argv: list[str] | None = None) -> int:
                 "evidence": {"unit": "page+bbox+para", "note": "未解析，无证据"},
                 "checks": {},
                 "gaps": ["输入目录里没有 PDF"],
-                "判断层": {"unit": JUDGMENT_UNIT, "n": 0, "filled": 0, "pending": 0,
+                "判断层": {"unit": JUDGMENT_UNIT, "status": "provisional", "n": 0,
+                         "filled": 0, "pending": 0, "provisional": 0,
                          "source": "没有 PDF，没有可判块", "items": [], "exempt": [],
                          "who_fills": "调用方模型", "who_checks": "run.py"},
                 "output_contract": {k: {"note": "未运行", "pointer": []} for k in contract},
@@ -825,9 +849,13 @@ def main(argv: list[str] | None = None) -> int:
                                                       if args.input else Path("judgments.json")))
     decisions, dec_src = load_block_judgments(jp)
     judgment = block_section_layer(block_section_plan(pages), decisions, dec_src, out)
+    if judgment.get("provisional"):
+        gaps.append(PROVISIONAL_NOTE)
+        gaps.append(f"判断层：{judgment['provisional']} 块归属由脚本默认归属代行"
+                    f"（判断层 status=provisional，block_sections.json 已全量给节；"
+                    f"逐块依据见 block_section_worklist.md）")
     if judgment["pending"]:
-        gaps.append(f"判断层：{judgment['pending']} 块归属待模型判"
-                    f"（候选见 block_section_worklist.md）")
+        gaps.append(f"判断层：{judgment['pending']} 块归属既无 judgments.json 也无脚本归属")
 
     pack = {"sections": sections, "tables": tables, "blocks": blocks, "gaps": gaps,
             "stats": stats, "checks": checks, "doc": doc, "refs": refs,

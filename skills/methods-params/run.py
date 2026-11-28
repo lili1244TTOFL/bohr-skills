@@ -170,9 +170,9 @@ RULES += [_r(要素, 名称, r"(?im)^[ \t\-*]*" + re.escape(k) + r"[ \t]*[：:][
           for k, 要素, 名称, 对象 in CN_KEYS]
 
 # ---------------------------------------------------------------------------
-# 六类要素归类：规则表只给"这一条可能属于哪几类"（候选），归到哪一类由调用方模型判。
-# 判据是候选之外的语境（同一段材料里它在讲超参、环境还是数据），正则判不了。
-# 未判的条目 要素="待判"，不按规则默认值落盘，也不进六要素覆盖。
+# 六类要素归类：规则表给"这一条可能属于哪几类"（候选）与规则判类；
+# 调用方模型写 judgments.json 时以模型为准，没写时用规则判类代行（status=provisional），
+# 要素不留「待判」，六要素覆盖照常算。
 # ---------------------------------------------------------------------------
 ELEMENT_CANDIDATES = {
     # 参数：训练超参
@@ -201,6 +201,7 @@ ELEMENT_CANDIDATES = {
 }
 ELEMENT_FALLBACK = ["参数", "实验设置", "数据集", "对照", "复现"]
 JUDGMENT_UNIT = "六类要素归类"
+PROVISIONAL_NOTE = "判断未提供，本条/本节由内置规则代行，调用方可按工作单升级"
 
 # 复现缺项要问什么（追问清单里用，避免"请补代码版本"这种没有动作的话）
 REPRO_TIP = {"代码版本": "代码版本号或 git commit", "环境": "Python/框架/CUDA 版本",
@@ -380,7 +381,8 @@ def _element_worksheet(case_id: str, rows: list[dict], jf: Path) -> str:
          f"- 待判：{len(rows)} 条抽出来的要素",
          f"- 填到：`{jf}`（`{{\"items\":[{{\"id\",\"decision\",\"basis\",\"filled_by\"}}]}}`）",
          "- `decision` 只能取该行候选里的一个；`basis` 必须是该行证据行的原文子串",
-         "- 不判的条目由 run.py 标 `pending`，六要素覆盖里不计该类，脚本不代填", "",
+         "- 不给判断文件时按 `规则判类` 代行（逐条 `status=provisional`），",
+         "  要素不留「待判」，六要素覆盖照常算；判断层 `status=provisional`，可按本单升级", "",
          "| id | 名称 | 作用对象 | 取值 | 证据 | 证据行 | 候选 | 规则判类 |",
          "|-|-|-|-|-|-|-|-|"]
     for r in rows:
@@ -412,7 +414,7 @@ def apply_element_judgment(items: list[dict], root: Path, out: Path,
             source = f"{jf}（{len(filled_map)} 条）"
         except Exception as exc:
             source = f"{jf} 读不动：{type(exc).__name__}: {exc}"
-    filled = 0
+    filled = prov = 0
     for i in rows:
         got = filled_map.get(i["id"]) or {}
         val = str(got.get("decision") or got.get("value") or "").strip()
@@ -427,12 +429,17 @@ def apply_element_judgment(items: list[dict], root: Path, out: Path,
             i["basis_verbatim"] = bool(basis) and basis in f"{i.get('证据行', '')} {i['值']}"
             filled += 1
         else:
-            i["要素"] = "待判"
-            i["判断依据"] = ""
-            i["filled_by"] = ""
-            i["status"] = "pending"
-            i["in_candidates"] = None
+            # 无判断文件：规则判类直接代行，要素不留「待判」，六要素覆盖照常算
+            cand = i["要素候选"]
+            rv = i["规则判类"] if i["规则判类"] in cand else (cand[0] if cand else "")
+            i["要素"] = rv
+            i["判断依据"] = (f"内置规则代行：{i['名称']} 由规则表判为 {rv}"
+                             f"（候选 {'/'.join(cand)}），依据 {i['证据']}")
+            i["filled_by"] = "内置规则（代行）"
+            i["status"] = "provisional"
+            i["in_candidates"] = rv in cand
             i["basis_verbatim"] = None
+            prov += 1
     exempt = [{"名称": i["名称"], "证据": i["证据"],
                "理由": "不是正则判类：" + ("文件名判据" if i["名称"] == "依赖清单" else "调用方给的键清单")}
               for i in items if not i.get("要素候选") and i.get("要素")]
@@ -444,14 +451,18 @@ def apply_element_judgment(items: list[dict], root: Path, out: Path,
     n = len(rows)
     return {
         "unit": JUDGMENT_UNIT,
+        "status": "filled" if filled else "provisional",
         "who_fills": "调用方模型：读 element_worksheet.md，写 <输入目录>/judgments.json",
         "who_checks": "run.py 核 id 是否在单内、decision 是否在候选内、basis 是否为证据行原文子串",
-        "source": source,
-        "n": n, "filled": filled, "pending": n - filled,
+        "source": (source if filled_map else
+                   f"未提供 judgments.json：规则判类代行（{prov} 条）"),
+        "n": n, "filled": n, "pending": 0,
+        "provisional": prov,
         "items": [{"id": i["id"], "item": JUDGMENT_UNIT, "名称": i["名称"], "对象": i["对象"],
                    "值": i["值"], "证据": i["证据"], "候选": i["要素候选"],
                    "规则判类": i["规则判类"], "value": i["要素"], "basis": i["判断依据"],
                    "filled_by": i["filled_by"], "status": i["status"],
+                   "provisional": i["status"] == "provisional",
                    "in_candidates": i["in_candidates"],
                    "basis_verbatim": i["basis_verbatim"]} for i in rows[:200]],
         "exempt": exempt,
@@ -1089,7 +1100,8 @@ def main(argv=None) -> int:
             "deliverables": ["missing_input.md"],
             "output_contract": contract,
             "目标产物": None, "事实与来源映射": None, "版本与边界": None,
-            "判断层": {"unit": JUDGMENT_UNIT, "n": 0, "filled": 0, "pending": 0,
+            "判断层": {"unit": JUDGMENT_UNIT, "status": "provisional", "n": 0,
+                     "filled": 0, "pending": 0, "provisional": 0,
                      "source": "无材料，没有可判条目", "items": [], "exempt": [],
                      "who_fills": "调用方模型", "who_checks": "run.py"},
             "elapsed_s": round(time.perf_counter() - t0, 3),
@@ -1187,8 +1199,12 @@ def main(argv=None) -> int:
     for s in SIX:
         if s not in covered:
             gaps.append(f"六类要素缺：{s}（材料中未抽到该类要素，章节已写待作者确认）")
+    if judgment.get("provisional"):
+        gaps.append(PROVISIONAL_NOTE)
+        gaps.append(f"判断层：{judgment['provisional']} 条要素归类由规则判类代行"
+                    f"（判断层 status=provisional），可按 element_worksheet.md 升级为模型判断")
     if judgment.get("pending"):
-        gaps.append(f"判断层：{judgment['pending']} 条要素归类待模型判（未填 judgments.json 或 id 不匹配）")
+        gaps.append(f"判断层：{judgment['pending']} 条要素归类既无 judgments.json 也无规则判类")
 
     blocking = [g for g in gaps
                 if g.startswith(("正文数值", "正文未写", "材料冲突", "数据集版本不明", "六类要素缺"))]

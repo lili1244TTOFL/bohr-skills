@@ -69,6 +69,8 @@ CHANGE_RATIO = 0.995  # 相似度低于此值视为该句有改动
 # 判断层：逐句改写判断。脚本只出候选句、候选码与词面建议，改不改、怎么改由调用方模型判。
 # 入口是 judgments.json（逐句），或 --polished 整篇改稿（逐句状态由对齐推得）。
 JUDGMENT_UNIT = "逐句改写判断"
+# 调用方不给判断文件时的默认行为：规则代行，产物照出，但如实标 provisional
+PROVISIONAL_NOTE = "判断未提供，本条/本节由内置规则代行，调用方可按工作单升级"
 SENTENCE_DECISIONS = ("改写", "保留")
 
 MATH_PATTERNS = (
@@ -1035,9 +1037,15 @@ def main(argv=None) -> int:
     # ---------------- 判断层：逐句改写判断（模型填 judgments.json 或交整篇改稿） ----------------
     judgment = judgment_layer(case_id, sents_src, issues, applied, decisions, dec_src,
                               pol_from, ev["edits"], out, jpath, REWRITE)
+    if judgment.get("provisional"):
+        gaps.append(PROVISIONAL_NOTE)
+        gaps.append(f"判断层：{judgment['provisional']} 句改写判断由内置最小词面规则代行"
+                    f"（改写 {judgment['by_decision'].get('改写', 0)} 句 / "
+                    f"保留 {judgment['by_decision'].get('保留', 0)} 句），"
+                    f"与 polished.md 里实际发生的改动同源")
     if judgment["pending"]:
-        gaps.append(f"判断层：{judgment['pending']} 句改写判断待模型判"
-                    f"（未给 judgments.json；内置词面规则只是草案）")
+        gaps.append(f"判断层：{judgment['pending']} 句改写判断既无 judgments.json 也无规则可代行"
+                    f"（该句原文与改后稿都没有对齐结果），需人工确认")
 
     # ---------------- 基线对照：同一 evaluate、同一术语表、同一阈值 ----------------
     cmp_rows, cmp_verdict = [], None
@@ -1262,7 +1270,8 @@ def rewrite_worklist(case_id: str, sents: list, issues: list, applied: list,
          f"- 填到：`{jpath}`：`{{\"items\":[{{\"id\",\"decision\",\"text\",\"basis\",\"filled_by\"}}]}}`",
          "- `decision` 取 `改写` 或 `保留`；`改写` 必须给 `text`（改后整句）",
          "- `basis` 必须是该句原文的逐字片段（脚本核 `basis_verbatim`）",
-         "- 不填的句子由 `run.py` 标 `pending`，内置词面规则只算草案，不代填结论", "",
+         "- 不填的句子由内置 10 条词面规则代行：改了标 `改写`、没改标 `保留`，",
+         "  逐句 `status=provisional`，判断层 `status=provisional`，可照此单升级", "",
          "| id | 句 | 命中码 | 规则建议 |", "|-|-|-|-|"]
     for s in sents:
         sid = sent_id(s)
@@ -1282,22 +1291,28 @@ def judgment_layer(case_id: str, sents: list, issues: list, applied: list,
                    edits: list, out: Path, jpath: Path, rules: list) -> dict:
     """判断层：逐句改写判断。
 
-    结论只有两个来源：调用方写的 judgments.json，或调用方交的整篇 --polished
-    （逐句「改写/保留」由改后稿对齐推得，标 derived=true）。两样都没有就 pending。
+    结论有三个来源，优先级从高到低：
+    1. 调用方写的 judgments.json；
+    2. 调用方交的整篇 --polished（逐句「改写/保留」由改后稿对齐推得，标 derived=true）；
+    3. 两样都没有时，由内置最小词面规则代行（标 provisional=true，产物照出，
+       判断层.status=provisional，gaps 里写明可升级）。
     """
     by_sent: dict[str, list] = {}
     for it in issues:
         by_sent.setdefault(f"S{it['para']:02d}-{it['sent']:02d}", []).append(it)
-    changed = {(e["para"], e["sent"]) for e in edits}
+    # 规则跑出来的改后句：按段号/句号取实际改文（不是猜的，是 evaluate() 对齐的结果）
+    changed = {(e["para"], e["sent"]): e for e in edits if e.get("改文") not in (None, "—")}
     derived = (not decisions) and pol_from == "外部提供"
     rows = []
     filled = 0
+    n_caller = n_rule = 0
     for s in sents:
         sid = sent_id(s)
         codes = [f"{i['code']} {i['name']}" for i in by_sent.get(sid, [])]
         got = decisions.get(sid) or {}
         val = str(got.get("decision") or "").strip()
         src = "judgments.json"
+        prov = False
         rewrite, applied_ok = "", None
         if val not in SENTENCE_DECISIONS:
             val = ""
@@ -1307,15 +1322,27 @@ def judgment_layer(case_id: str, sents: list, issues: list, applied: list,
             if val == "改写":
                 rewrite = str(got.get("text") or "")[:400]
             applied_ok = val
+            n_caller += 1
         elif derived:
             val = "改写" if (s["para"], s["sent"]) in changed else "保留"
             src = "--polished 逐句对齐"
             basis = s["text"][:60]
             filled_by = "调用方模型（--polished 整篇）"
             applied_ok = val
+            n_caller += 1
         else:
-            basis = ""
-            filled_by = ""
+            # 无判断文件：内置词面规则代行。改了就是「改写」，没改就是「保留」，
+            # 值与 polished.md 里实际发生的改动一一对应，不留空、也不冒充模型判断。
+            hit = changed.get((s["para"], s["sent"]))
+            val = "改写" if hit else "保留"
+            src = "内置最小词面规则（代行）"
+            basis = s["text"][:60]
+            filled_by = "内置规则（代行）"
+            applied_ok = val
+            prov = True
+            n_rule += 1
+            if hit:
+                rewrite = str(hit.get("改文") or "")[:400]
         if val:
             filled += 1
         rows.append({
@@ -1328,13 +1355,14 @@ def judgment_layer(case_id: str, sents: list, issues: list, applied: list,
             "value": val or "pending",
             "basis": basis[:200],
             "filled_by": filled_by,
-            "status": "filled" if val else "pending",
+            "status": ("provisional" if prov else "filled") if val else "pending",
+            "provisional": prov,
             "source": src if val else "",
             "rewrite": rewrite,
             "model_note": str(got.get("reason") or "")[:300],
             "in_candidates": (val in SENTENCE_DECISIONS) if val else None,
             "basis_verbatim": (basis.strip() in s["text"]) if (val and basis) else None,
-            "derived": derived if val else None,
+            "derived": derived if (val and not prov) else None,
         })
     n = len(rows)
     try:
@@ -1345,11 +1373,15 @@ def judgment_layer(case_id: str, sents: list, issues: list, applied: list,
         pass
     return {
         "unit": JUDGMENT_UNIT,
+        "status": "filled" if n_caller else "provisional",
         "who_fills": "调用方模型：按 rewrite_worklist.md 逐句判，写 judgments.json；或交整篇 --polished",
         "who_checks": "run.py 核 decision 取值、改写句非空、basis 是否原句原文子串；再由 evaluate() 核守恒与术语",
-        "source": dec_src if decisions else (
-            f"--polished 整篇（{pol_from}）" if derived else "未填：内置 10 条词面规则只是草案"),
+        "source": (f"{dec_src}" if decisions else (
+            f"--polished 整篇（{pol_from}）" if derived else
+            f"未提供 judgments.json：内置最小词面规则代行（{n_rule} 条）"))
+                  + (f"；其中 {n_rule} 条由内置规则代行" if (n_caller and n_rule) else ""),
         "n": n, "filled": filled, "pending": n - filled,
+        "provisional": n_rule,
         "by_decision": {k: sum(1 for r in rows if r["value"] == k)
                         for k in (*SENTENCE_DECISIONS, "pending")},
         "rules_available": len(rules),

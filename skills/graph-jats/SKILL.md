@@ -216,13 +216,14 @@ python scripts/ablate.py --input examples --out ablation
 
 ## 判断层：哪些交给调用方模型
 
-脚本准备候选与锚点，判断由调用方模型做，脚本再核结果。本节说明本包的判断项。
+脚本建节点边、给候选对与原文短句；模型判是否合并；脚本核每条边带来源与原引。
 
 | 判断项 | 口径 |
 |-|-|
 | 这两个节点是否同一对象 | 同名不同对象要 keep_separate |
 | 这条冲突怎么记 | 合并依据与冲突分开写 |
 
-脚本建节点边、给候选对与原文短句；模型判是否合并并给依据；脚本核每条边带来源与原引。
+- 给了 `judgments.json`：用模型的 `decision`，`status=filled`。
+- 没给：按 `MERGE_KINDS`/`KEEP_CONFLICT` 规则代行，逐条 `status=provisional`；产物照出，`gaps` 记「判断未提供，本条/本节由内置规则代行，调用方可按工作单升级」。
 
-判断结果写进 `result.json` 的 `判断层` 字段：每条含 `item`（判断项）、`value`（结论）、`basis`（依据，必须是原句子串）、`filled_by`（模型名或 caller）。未填写的项标 `pending`，不自行补结论。
+`判断层` 条目含 `item`、`value`、`basis`、`filled_by`、`status`、`provisional`、`rule_decision`。部分覆盖时 `status=filled`，未覆盖的条计入 `provisional`。

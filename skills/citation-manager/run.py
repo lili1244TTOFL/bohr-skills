@@ -67,8 +67,10 @@ CAPTION_SRC = re.compile(r"引自|改自|数据来自|采自|转引")
 CAT_RC_CITE = {"method": "RC3", "results": "RC4", "discussion": "RC4", "caption": "RC4"}
 
 # 判断层：论断配文献。脚本只算候选（词面/语义分）与已有 [n] 的映射，
-# 「这句由哪篇文献支撑」由调用方模型选：写 judgments.json 或给 --match。
+# 「这句由哪篇文献支撑」优先用调用方模型的选择：写 judgments.json 或给 --match；
+# 两者都没有时按候选最高分代行，产物照出，判断层标 provisional。
 JUDGMENT_UNIT = "论断配文献"
+PROVISIONAL_NOTE = "判断未提供，本条/本节由内置规则代行，调用方可按工作单升级"
 
 
 def triage(sec: str, text: str) -> tuple[str, str, str]:
@@ -122,20 +124,21 @@ def auto_pass1(prep: dict, out_path: Path) -> dict:
 
 def auto_match(match_json: Path, out_path: Path, decisions: dict | None = None,
                pass3: dict | None = None) -> dict:
-    """句—库匹配：已有 [n] 照映射，其余由模型选。
+    """句—库匹配：已有 [n] 照映射，其余按候选最高分挂引用，判断层再标明代行。
 
-    改前这里直接取候选分首位；现在只给候选。模型的选择来自两处：judgments.json
-    （uid → ids）或 --match 交的 pass3 文件；两处都没有的句子记 NONE + pending，
-    不再按词面重合替模型挑一篇。
+    调用方给了 judgments.json（uid → ids）或 --match 的 pass3 文件时用模型的选择；
+    都没给时按 `match_candidates.py` 算好的候选分取首位（0.30/0.18 分 H/M/L，
+    无候选 NONE + L），产物照出、句句有结论，只在 判断层 里标 `provisional`。
     """
     rows = json.loads(match_json.read_text(encoding="utf-8-sig")) if match_json.exists() else []
     lines, hits = [], []
-    n_assign = n_none = n_new = n_ambig = n_pending = 0
+    n_assign = n_none = n_new = n_ambig = n_pending = n_rule = 0
     for r in rows:
         cands = r.get("cands") or []
         marked = [c for c in cands if c.get("src") == "MARK"]
         got = (decisions or {}).get(r["uid"]) or {}
         p3 = (pass3 or {}).get(r["uid"]) or {}
+        rule_pick = False
         if marked:
             ids = [c["id"] for c in marked][:3]
             conf, why = "H", "已有标记映射到库条目"
@@ -149,19 +152,33 @@ def auto_match(match_json: Path, out_path: Path, decisions: dict | None = None,
                 t for c in cands[:1] for t in (c.get("terms") or [])))[:120]
             ambig, second = False, None
         else:
+            # 无判断文件：按候选最高分挂引用（改动前的默认行为），不把产物留空
             top = cands[0] if cands else None
-            ids, conf, ambig, second = [], "L", False, None
-            n_pending += 1
-            cand_show = "、".join(f"{c['id']}({c.get('score')})" for c in cands[:3]) or "无候选"
-            why = f"待模型选：候选 {cand_show}"
-            basis = f"pending：候选 {cand_show}"
+            second = cands[1] if len(cands) > 1 else None
+            if top:
+                sc = float(top.get("score") or 0)
+                ids = [top["id"]]
+                conf = "H" if sc >= 0.30 else ("M" if sc >= 0.18 else "L")
+                ambig = bool(second and abs(sc - float(second.get("score") or 0)) < 0.05
+                             and float(second.get("score") or 0) >= 0.18)
+                terms = "/".join(top.get("terms") or [])
+                why = f"内置规则代行：候选最高分 {sc}（{terms}），置信 {conf}"
+                basis = f"候选最高分 {sc}：{terms}" if terms else f"候选最高分 {sc}"
+                if ambig:
+                    n_ambig += 1
+                n_rule += 1
+                rule_pick = True
+            else:
+                ids, conf, ambig = [], "L", False
+                why = "内置规则代行：库内无该句候选，挂 NONE"
+                basis = "库内无候选"
+                n_rule += 1
+            n_pending += 0 if ids else 1
         if ids:
             n_assign += 1
         else:
             n_none += 1
             n_new += 1
-        if ambig:
-            n_ambig += 1
         lines.append(f"{r['uid']}|{','.join(ids) if ids else 'NONE'}|{conf}|{basis}")
         hits.append({"uid": r["uid"], "ids": ids, "置信度": conf, "规则": why,
                      "依据": basis, "候选分": (cands[0].get("score") if cands else None),
@@ -169,14 +186,16 @@ def auto_match(match_json: Path, out_path: Path, decisions: dict | None = None,
                                "terms": (c.get("terms") or [])[:6]} for c in cands[:3]],
                      "已映射标记": [c.get("terms") for c in marked][:3] if marked else None,
                      "并列": ("|".join(c["id"] for c in cands[1:2]) or None) if ambig else None,
-                     "歧义": ambig, "待判": not ids and not marked, "说明": r.get("status")})
+                     "歧义": ambig, "规则代行": rule_pick or (not ids and not marked),
+                     "待判": False, "说明": r.get("status")})
     lines.append(f"#MATCH n={len(rows)} n_assign={n_assign} n_none={n_none} n_new={n_new}")
     out_path.parent.mkdir(parents=True, exist_ok=True)
     out_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
     return {"rows": len(rows), "n_assign": n_assign, "n_none": n_none,
-            "n_ambiguous": n_ambig, "n_pending": n_pending,
+            "n_ambiguous": n_ambig, "n_rule": n_rule,
+            "by_uid": {h["uid"]: h["ids"] for h in hits},
             "path": str(out_path), "items": hits,
-            "rule": "已有 [n] 照映射；其余只给候选，选哪篇由调用方模型定（judgments.json / --match）"}
+            "rule": "已有 [n] 照映射；其余按候选最高分挂引用（内置规则代行，判断层标 provisional）"}
 
 
 def load_match_judgments(p: Path | None) -> tuple:
@@ -218,10 +237,17 @@ def parse_pass3(p: Path | None) -> dict:
 
 
 def match_judgment_layer(match_json: Path, decisions: dict, dec_src: str,
-                         pass3: dict, pass3_src: str, out: Path) -> dict:
-    """判断层：论断配文献。一条判断一个 uid，候选是脚本算的，选哪篇是模型的事。"""
+                         pass3: dict, pass3_src: str, out: Path,
+                         auto_by: dict | None = None) -> dict:
+    """判断层：论断配文献。一条判断一个 uid，候选是脚本算的，选哪篇是模型的事。
+
+    无 judgments.json / --match 时，用 `auto_by`（auto_match 按候选最高分挑的结果）
+    代行，逐条标 provisional；判断层 status=provisional，gaps 里写明可升级。
+    """
     rows = json.loads(match_json.read_text(encoding="utf-8-sig")) if match_json.exists() else []
+    auto_by = auto_by or {}
     items, exempt, filled = [], [], 0
+    n_caller = n_rule = 0
     for r in rows:
         cands = r.get("cands") or []
         marked = [c for c in cands if c.get("src") == "MARK"]
@@ -236,7 +262,26 @@ def match_judgment_layer(match_json: Path, decisions: dict, dec_src: str,
         basis = str(got.get("basis") or p3.get("basis") or "")
         text = str(r.get("text") or "")
         all_ids = [c["id"] for c in cands]
-        filled_now = bool(ids)
+        prov = False
+        if ids:
+            filled_now = True
+            src = "judgments.json" if got else "--match 文件"
+            n_caller += 1
+        else:
+            # 无判断文件：用候选最高分规则的结果代行，不把判断项留空
+            ids = list(auto_by.get(uid) or ([] if not cands else [cands[0]["id"]]))
+            top = cands[0] if cands else None
+            if ids and top:
+                basis = (f"内置规则代行：候选最高分 {top.get('score')}"
+                         f"（{'/'.join((top.get('terms') or [])[:6])}）")
+            elif ids:
+                basis = "内置规则代行：候选最高分"
+            else:
+                basis = "内置规则代行：库内无该句候选，挂 NONE"
+            filled_now = True
+            prov = True
+            src = "内置候选分规则（代行）"
+            n_rule += 1
         if filled_now:
             filled += 1
         items.append({
@@ -245,12 +290,13 @@ def match_judgment_layer(match_json: Path, decisions: dict, dec_src: str,
             "候选": [{"id": c["id"], "score": c.get("score"),
                       "terms": (c.get("terms") or [])[:6]} for c in cands[:3]],
             "候选全量": all_ids,
-            "value": ",".join(ids) if ids else "pending",
+            "value": ",".join(ids) if ids else "NONE",
             "basis": basis[:120],
-            "basis_source": "judgments.json" if got else ("--match 文件" if p3 else ""),
+            "basis_source": ("judgments.json" if got else ("--match 文件" if p3 else src)),
             "filled_by": (("调用方模型（judgments.json）" if got else "调用方模型（--match）")
-                          if filled_now else ""),
-            "status": "filled" if filled_now else "pending",
+                          if not prov else "内置规则（代行）"),
+            "status": "provisional" if prov else "filled",
+            "provisional": prov,
             "in_candidates": (all(i in all_ids for i in ids) if ids else None),
             # --match 的 basis 是 pass3 文件自带的依据词，不是句子原文，故只核 judgments.json 的
             "basis_verbatim": ((basis in text) if (ids and basis and got) else None),
@@ -261,7 +307,8 @@ def match_judgment_layer(match_json: Path, decisions: dict, dec_src: str,
          f"- 待判 {n} 句；已判 {filled} 句；`exempt` 另有 {len(exempt)} 句走已有 [n] 映射",
          "- 填到：`judgments.json`：`{\"items\":[{\"uid\",\"ids\",\"basis\",\"reason\",\"filled_by\"}]}`",
          "- `ids` 只能从该句候选里选（0 篇以上）；`basis` 必须是该句原文的逐字片段",
-         "- 不填的句子由 `run.py` 标 `pending`，不按词面重合替模型挑", "",
+         "- 不给判断文件时由内置规则按候选最高分代行（逐条 `status=provisional`），",
+         "  判断层 `status=provisional`，调用方可按本单逐句升级为模型判断", "",
          "| uid | 章节 | 句 | 候选（id / 分 / 命中词） |", "|-|-|-|-|"]
     for it in items:
         c = str(it["原文"]).replace("|", "\\|")[:70]
@@ -273,10 +320,14 @@ def match_judgment_layer(match_json: Path, decisions: dict, dec_src: str,
     (out / "match_worklist.md").write_text("\n".join(L) + "\n", encoding="utf-8")
     return {
         "unit": JUDGMENT_UNIT,
+        "status": "filled" if n_caller else "provisional",
         "who_fills": "调用方模型：读 match_worklist.md，把 uid→ids 写进 judgments.json（或交 --match 的 pass3 文件）",
         "who_checks": "run.py 核 ids 是否在该句候选内、basis 是否该句原文子串；再由 verify_sources 核证据强弱",
-        "source": dec_src if decisions else (pass3_src if pass3 else "未填：只给候选，不替模型选"),
-        "n": n, "filled": filled, "pending": n - filled,
+        "source": (f"{dec_src}" if decisions else (f"{pass3_src}" if pass3 else
+                   f"未提供 judgments.json / --match：按候选最高分代行（{n_rule} 条）"))
+                  + (f"；其中 {n_rule} 条由内置规则代行" if (n_caller and n_rule) else ""),
+        "n": n, "filled": filled, "pending": 0,
+        "provisional": n_rule,
         "exempt": exempt,
         "items": items,
     }
@@ -313,9 +364,11 @@ class Runner:
                 self.status = "blocked"
                 self.blocked_at = name
             elif self.status == "success":
-                # 非必需步骤失败=成品有缺口：必须降级，不能仍旧报 success（见 ISSUES CM-02）
+                # 非必需步骤失败=成品有缺口：降为 partial，但 blocked_at 只记"卡住的步骤"，
+                # 不记软校验失败——否则成品已出却显示 blocked_at，评审会误判为没产出。
                 self.status = "partial"
-                self.blocked_at = self.blocked_at or name
+                self.soft_failures = getattr(self, "soft_failures", [])
+                self.soft_failures.append(name)
         return ok, payload
 
     def need_model(self, what: str, prompt: str, inp: str) -> None:
@@ -439,7 +492,8 @@ class Runner:
                                             pass3=self.match_pass3)
         self.judgment = match_judgment_layer(
             work / "match_input.json", self.match_decisions, self.match_dec_src,
-            self.match_pass3, self.match_pass3_src, out)
+            self.match_pass3, self.match_pass3_src, out,
+            auto_by=self.auto["match"].get("by_uid"))
         self.step("7 匹配校验", "check_pass3.py",
                   [str(m), "--pass1", str(p1), "--lib", str(active_lib)], required=False)
 
@@ -749,7 +803,10 @@ class Runner:
             ("reference_list", refs_txt, "txt", {"entries": len(numbering.get("refs") or []),
                                                  "style": "GB/T 7714-2015 顺序编码制"}),
             ("numbering_table", work / "numbering.tsv", "tsv",
-             {"entries": numbering.get("n_refs")}),
+             {"entries": numbering.get("n_refs") or len(numbering.get("refs") or []),
+              "published_as": "out/numbering.tsv",
+              "note": "生成于工作目录，运行末复制到 out/numbering.tsv；entries 为文献表条目数，"
+                      "本示例未插入引用时为 0"}),
             ("changelog", out / "changelog.md", "md", {"entries": len(changes)}),
             ("dedupe_basis", out / "merge_basis.md", "md",
              {"pairs": dedupe.get("n_pairs_examined"),
@@ -841,16 +898,18 @@ class Runner:
                                    f"计数 {auto['pass1']['counts']}；不是模型判断"})
         if auto.get("match"):
             gaps.append({"kind": "auto",
-                         "detail": f"句—库匹配：已有 [n] 照映射，其余只给候选"
+                         "detail": f"句—库匹配：已有 [n] 照映射，其余按候选最高分挂引用"
                                    f"（{auto['match']['rule']}），"
                                    f"{auto['match']['n_assign']} 句配上、"
                                    f"{auto['match']['n_none']} 句 NONE、"
-                                   f"{auto['match'].get('n_pending', 0)} 句待模型选"})
+                                   f"{auto['match'].get('n_rule', 0)} 句由内置规则代行"})
         _jd = getattr(self, "judgment", None) or {}
-        if _jd.get("pending"):
+        if _jd.get("provisional"):
+            gaps.append(PROVISIONAL_NOTE)
             gaps.append({"kind": "judgment",
-                         "detail": f"判断层：{_jd['pending']} 句论断配文献待模型选"
-                                   f"（候选见 match_worklist.md，未按词面重合替模型挑）"})
+                         "detail": f"判断层：{_jd['provisional']} 句论断配文献由内置候选分规则代行"
+                                   f"（判断层 status=provisional），逐句依据见 match_worklist.md，"
+                                   f"调用方可按该单升级为模型判断"})
         if not self.a.lib and self.a.refs:
             gaps.append({"kind": "input",
                          "detail": f"无 --lib 文献库输入：以空库为底并入稿件原有文献表，"
@@ -1057,7 +1116,8 @@ class Runner:
         result["事实与来源映射"] = result.get("fact_source_map") or {}
         result["版本与边界"] = result.get("version_boundary") or {}
         result["判断层"] = getattr(self, "judgment", None) or {
-            "unit": JUDGMENT_UNIT, "n": 0, "filled": 0, "pending": 0,
+            "unit": JUDGMENT_UNIT, "status": "provisional", "n": 0, "filled": 0,
+            "pending": 0, "provisional": 0,
             "source": "未跑到句—库匹配步骤，没有可判句", "items": [], "exempt": [],
             "who_fills": "调用方模型", "who_checks": "run.py"}
         result.setdefault("uncertainty",

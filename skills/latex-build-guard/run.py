@@ -49,8 +49,10 @@ JUNK = (".aux", ".log", ".out", ".toc", ".lof", ".lot", ".bbl", ".blg", ".fls",
         ".fdb_latexmk", ".synctex.gz", ".nav", ".snm", ".vrb", ".bcf", ".run.xml",
         ".idx", ".ind", ".ilg", ".glo", ".gls", ".xdv")
 
-# 判断层：脚本出候选，调用方模型填结论。没填就 pending，本文件不替模型判。
+# 判断层：脚本出候选；有 judgments.json 用模型结论，没有则按每个码的首选根因代行
+# （status=provisional），不把缺陷清单留成 pending。
 JUDGMENT_UNIT = "缺陷根因归类"
+PROVISIONAL_NOTE = "判断未提供，本条/本节由内置规则代行，调用方可按工作单升级"
 ROOT_CAUSES = ("标签冲突", "引用断链", "文献缺条", "浮动体不合规", "语法不闭合",
                "素材缺失", "章节层级", "表格结构", "模板缺项", "冗余未引用", "误报计数")
 # 每个 T 码给 1–2 个根因候选，模型的结论必须落在候选内（脚本会核）
@@ -198,7 +200,8 @@ def write_blocked(out: Path, case_id: str, case_dir: Path, msg: str, extra: dict
         {"case_id": case_id, "status": "blocked", "gaps": [msg], "uncertainty": [msg],
          "deliverables": ["missing_input.md"],
          # 判断层第 1 处落盘：没进静态检查就没有可判缺陷，如实记 0 条，不编结论
-         "判断层": {"unit": JUDGMENT_UNIT, "n": 0, "filled": 0, "pending": 0,
+         "判断层": {"unit": JUDGMENT_UNIT, "status": "provisional", "n": 0,
+                    "filled": 0, "pending": 0, "provisional": 0,
                     "source": "未跑到静态检查，没有可判缺陷", "items": [],
                     "who_fills": "调用方模型", "who_checks": "run.py"},
          **(extra or {})},
@@ -251,7 +254,8 @@ def judgment_worksheet(case_id: str, items: list[dict], jf: Path) -> str:
          f"- 待判：{len(items)} 条缺陷",
          f"- 填到：`{jf}`（JSON：`{{\"items\": [{{\"id\", \"decision\", \"basis\", \"filled_by\"}}]}}`）",
          "- 只填本单里的 id；`basis` 必须能在该条的 `snippet` 或 `detail` 里逐字找到",
-         "- 不填的条目由 `run.py` 标 `pending`，脚本不代填结论", ""]
+         "- 不给判断文件时按该码的首选根因代行（逐条 `status=provisional`），",
+         "  判断层 `status=provisional`；可按本单逐条升级为模型判断", ""]
     for it in items:
         L += [f"## {it['id']}", "",
               f"- 码：`{it['code']}`（{it['severity']}） 位置：`{it['at']}`",
@@ -265,7 +269,8 @@ def judgment_layer(root: Path, case_id: str, problems: list[dict],
                    files: dict[str, str], out: Path) -> dict:
     """读 root/judgments.json，把模型判断合进 result.json 的 判断层。
 
-    脚本只出候选、核格式；没填的条目标 pending，不替模型下结论。
+    脚本出候选、核格式；没有 judgments.json 时按每个码的首选根因代行并标 provisional，
+    缺陷清单与 fixed.tex 照出，不留 pending。
     """
     items = judgment_items(problems, files)
     jf = Path(root) / "judgments.json"
@@ -281,7 +286,7 @@ def judgment_layer(root: Path, case_id: str, problems: list[dict],
             source = f"{jf}（{len(filled_map)} 条）"
         except Exception as e:
             source = f"{jf} 读不动：{type(e).__name__}: {e}"
-    filled = 0
+    filled = prov = 0
     for it in items:
         got = filled_map.get(it["id"]) or {}
         val = str(got.get("decision") or got.get("value") or "").strip()
@@ -295,14 +300,21 @@ def judgment_layer(root: Path, case_id: str, problems: list[dict],
             it["in_candidates"] = val in it["candidates"]
             it["basis_verbatim"] = bool(basis) and basis in probe
             it["status"] = "filled"
+            it["provisional"] = False
             filled += 1
         else:
-            it["value"] = "pending"
-            it["basis"] = ""
-            it["filled_by"] = ""
-            it["in_candidates"] = None
-            it["basis_verbatim"] = None
-            it["status"] = "pending"
+            # 无判断文件：按该码的首选根因代行，basis 取现象原文片段（可回指）
+            probe = f"{it['snippet']} {it['detail']}"
+            rv = it["candidates"][0] if it["candidates"] else ""
+            anchor = (it["detail"] or it["snippet"] or "")[:60]
+            it["value"] = rv
+            it["basis"] = anchor
+            it["filled_by"] = "内置规则（代行）"
+            it["in_candidates"] = bool(rv) and rv in it["candidates"]
+            it["basis_verbatim"] = bool(anchor) and anchor in probe
+            it["status"] = "provisional"
+            it["provisional"] = True
+            prov += 1
     try:
         (Path(out) / "judgment_worksheet.md").write_text(
             judgment_worksheet(case_id, items, jf), encoding="utf-8")
@@ -311,17 +323,21 @@ def judgment_layer(root: Path, case_id: str, problems: list[dict],
     n = len(items)
     return {
         "unit": JUDGMENT_UNIT,
+        "status": "filled" if filled else "provisional",
         "who_fills": "调用方模型：读 judgment_worksheet.md，写 root/judgments.json",
         "who_checks": "run.py 核 id 是否在单内、value 是否在候选内、basis 是否为原文子串",
-        "source": source,
-        "n": n, "filled": filled, "pending": n - filled,
+        "source": (source if filled_map else
+                   f"未提供 judgments.json：按各码首选根因代行（{prov} 条）"),
+        "n": n, "filled": n, "pending": 0,
+        "provisional": prov,
         "items": items,
         "skipped_ids": sorted(k for k in filled_map if k not in {i["id"] for i in items}),
     }
 
 
 def _pending_judgment(note: str) -> dict:
-    return {"unit": JUDGMENT_UNIT, "n": 0, "filled": 0, "pending": 0,
+    return {"unit": JUDGMENT_UNIT, "status": "provisional", "n": 0, "filled": 0,
+            "pending": 0, "provisional": 0,
             "source": note, "items": [], "who_fills": "调用方模型", "who_checks": "run.py"}
 
 
@@ -740,6 +756,10 @@ def _run(args, t0: float) -> int:
         result["判断层"] = judgment_layer(root, case_id, c1["problems"], files, out)
     except Exception as e:  # 判断层自身出错不许拖垮主路径
         result["判断层"] = _pending_judgment(f"判断层构建失败：{type(e).__name__}: {e}")
+    if result["判断层"].get("provisional"):
+        gaps.append(PROVISIONAL_NOTE)
+        gaps.append(f"判断层：{result['判断层']['provisional']} 条缺陷根因由各码首选根因代行"
+                    f"（判断层 status=provisional），可按 judgment_worksheet.md 升级为模型判断")
     if result["判断层"].get("pending"):
         gaps.append(f"判断层：{result['判断层']['pending']} 条待模型判（{JUDGMENT_UNIT}）")
     (out / "result.json").write_text(json.dumps(result, ensure_ascii=False, indent=1),

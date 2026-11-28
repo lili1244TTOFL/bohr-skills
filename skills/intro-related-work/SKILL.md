@@ -149,7 +149,7 @@ python run.py --input examples --work w --out o   # 期望 status=success
 
 ### 哪些判断必须由调用方模型做
 
-`scripts/group_worklist.py` 只切句、给线索（引用键、实词、有无方法动词），**不猜分组**。分组与逐句归类由调用方模型填，填在 `judgment` 字段：
+`scripts/group_worklist.py` 只切句、给线索（引用键、实词、有无方法动词），**不猜分组**。分组与逐句归类优先由调用方模型填，填在 `judgment` 字段：
 
 | 字段 | 填什么 |
 |-|-|
@@ -159,7 +159,14 @@ python run.py --input examples --work w --out o   # 期望 status=success
 
 填完由本包核三件事：组内引用键必须在 `refs.bib` 里真实存在；每组至少两句（单句的组要在 `rationale` 说明原因）；同一引用键跨组要给理由。
 
-材料不足以按方法路线分组时（例如病稿只写了"受到广泛关注"与"尚未解决"，没有任何机制描述），**如实归一组并说明**，不硬凑。用脚本出工作单、模型下判断、脚本再核，这一层才算做完。
+两种情形（`result.json.判断层`）：
+
+| 情形 | 行为 | `判断层.status` | 产物 |
+|-|-|-|-|
+| 给了 `<输入目录>/judgments.json` | 用模型的 `group`/`rationale` | `filled` | 照旧 |
+| 没给 | 按原文维度词代行分组（与 `compose.regroup` 同一函数 `dimension_of`，无维度词则沿用上一句维度、都没有写「未标维度」），逐条 `status=provisional`、`filled_by=内置规则（代行）` | `provisional` | `outline.md`/`revised.md`/`citations.json` 照出，`gaps` 加「判断未提供，本条/本节由内置规则代行，调用方可按工作单升级」 |
+
+材料不足以按方法路线分组时（例如病稿只写了"受到广泛关注"与"尚未解决"，没有任何机制描述），**如实归一组并说明**，不硬凑。用脚本出工作单、模型下判断、脚本再核，这一层才算做完；没有判断文件时脚本代行并标明，产物不减。
 
 ### 引用一致性码表
 
@@ -179,3 +186,9 @@ python run.py --input examples --work w --out o   # 期望 status=success
 | J04 | 单句成组且未写理由 | 核验报告 |
 
 `apply_judgments.py` 遇到未填条目退出码为 2，表示判断还没做完，不替调用方补结论。
+
+## 脚本清单
+
+| 脚本 | 作用 |
+|-|-|
+| `scripts/cite_audit.py` | 见同目录实现与调用处的参数说明 |

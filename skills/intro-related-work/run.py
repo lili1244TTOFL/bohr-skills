@@ -25,6 +25,8 @@ from pathlib import Path
 import compose
 
 VERSION = "2.0.0"
+# 调用方不给 judgments.json 时的默认行为：规则代行，产物照出，但如实标 provisional
+PROVISIONAL_NOTE = "判断未提供，本条/本节由内置规则代行，调用方可按工作单升级"
 SECTIONS = compose.SECTIONS
 
 # 改稿上仍然残留、但属于"要作者补材料"的码：进 gaps 与 §D，不压状态（阈值不变）
@@ -560,7 +562,8 @@ def main(argv=None) -> int:
                                 f"悬空指向 {_audit['n_x02']} 处，见 result.json 引用一致性")
                 _gw = _load("group_worklist")
                 _wl = _gw.build(_src.read_text(encoding="utf-8-sig", errors="replace"))
-                # 判断层：读调用方填好的 judgments.json；没填就标 pending，不替它下结论
+                # 判断层：有 judgments.json 用模型的 group；没有则按原文维度词代行分组，
+                # 逐条标 provisional（不改产物，revised.md 的分组仍由 compose 规则给）
                 _jf = Path(root) / "judgments.json"
                 _items = _wl["items"]
                 if _jf.exists():
@@ -570,25 +573,48 @@ def main(argv=None) -> int:
                 else:
                     _filled = {}
                 _rows, _np = [], 0
+                _n_caller, _n_rule = 0, 0
+                _prev_group = None
                 for _it in _items:
                     _j = ((_filled.get(_it["id"]) or {}).get("judgment") or {})
                     if not _j.get("group"):
-                        _np += 1
-                        _rows.append({"id": _it["id"], "value": None,
-                                      "basis": None, "filled_by": None,
-                                      "status": "pending"})
-                    else:
-                        _rows.append({"id": _it["id"], "value": _j.get("group"),
-                                      "basis": _j.get("rationale"),
-                                      "filled_by": _j.get("filled_by"),
-                                      "status": "filled"})
+                        # 规则代行：维度名一律取自原文（与 compose.regroup 同一函数）
+                        _g, _why = compose.dimension_of(_it.get("sentence") or "")
+                        if _g == "未标维度" and _prev_group:
+                            _g, _why = _prev_group, f"原文未另给维度词，沿用上一句维度「{_prev_group}」"
+                        _cites = [c["key"] for c in (_it.get("candidate_keys") or [])]
+                        _rows.append({"id": _it["id"],
+                                      "value": _g,
+                                      "basis": _why,
+                                      "cite": _cites[0] if _cites else None,
+                                      "filled_by": "内置规则（代行）",
+                                      "status": "provisional",
+                                      "provisional": True})
+                        _prev_group = _g
+                        _n_rule += 1
+                        continue
+                    _rows.append({"id": _it["id"], "value": _j.get("group"),
+                                  "basis": _j.get("rationale"),
+                                  "cite": _j.get("cite"),
+                                  "filled_by": _j.get("filled_by"),
+                                  "status": "filled", "provisional": False})
+                    _prev_group = str(_j.get("group") or _prev_group)
+                    _n_caller += 1
                 result["判断层"] = {
                     "item": "相关工作按方法路线分组",
-                    "n": len(_rows), "filled": len(_rows) - _np, "pending": _np,
+                    "status": "filled" if _n_caller else "provisional",
+                    "n": len(_rows), "filled": len(_rows), "pending": 0,
+                    "provisional": _n_rule,
+                    "source": (str(_jf) if _jf.exists() else
+                               f"未提供 judgments.json：按原文维度词代行（{_n_rule} 条）"),
                     "rows": _rows,
-                    "note": "group/rationale 由调用方模型填，脚本只核引用键与依据回指"}
-                if _np:
-                    gaps.append(f"判断层：{_np} 条待调用方模型判断（起因为材料未给分组依据或未提供 judgments.json）")
+                    "note": "group/rationale 优先由调用方模型填；没有判断文件时按原文维度词"
+                            "（compose.dimension_of）代行分组，脚本只核引用键与依据回指"}
+                if _n_rule:
+                    gaps.append(PROVISIONAL_NOTE)
+                    gaps.append(f"判断层：{_n_rule} 条相关工作分组由原文维度词代行"
+                                f"（判断层 status=provisional），"
+                                f"可按 分组工作单 升级为模型判断")
                 result["分组工作单"] = {
                     "n": _wl["n"], "how": _wl["how"],
                     "verify_after_fill": _wl["verify_after_fill"],

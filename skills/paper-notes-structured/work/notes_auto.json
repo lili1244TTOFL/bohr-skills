@@ -1,0 +1,523 @@
+{
+ "sections": [
+  {
+   "sec_id": "S01",
+   "title": "（题名与摘要）",
+   "level": 0,
+   "page": 1,
+   "role": "limitation",
+   "role_basis": {
+    "source": "signals",
+    "field": "limitation",
+    "hits": 2
+   },
+   "first_anchor": "P1-0",
+   "last_anchor": "P1-28",
+   "heading_anchor": "P1-0",
+   "n_paras": 29,
+   "n_tables": 0,
+   "carry": {
+    "to": "S02",
+    "to_title": "### ## 2 Results（p.1，1 段）",
+    "to_anchor": "P1-29",
+    "to_first": "- finding: We found a 15% decline (p<0.01). `[P1-2]`",
+    "from_anchor": "P1-28",
+    "from_last": "## 章节笔记"
+   },
+   "candidates": {
+    "question": [],
+    "data": [
+     {
+      "id": "P1-2",
+      "page": 1,
+      "span": [
+       0,
+       53
+      ],
+      "quote": "`examples/paper.md`：4 节小论文（摘要、方法、结果、局限），含数字、样本量与否定表述。",
+      "text": "`examples/paper.md`：4 节小论文（摘要、方法、结果、局限），含数字、样本量与否定表述。",
+      "why": {
+       "rule": "1_数据与样本",
+       "match": "样本量",
+       "match_span": [
+        44,
+        47
+       ]
+      },
+      "weak": false,
+      "truncated": false
+     }
+    ],
+    "method": [],
+    "finding": [
+     {
+      "id": "P1-26",
+      "page": 1,
+      "span": [
+       0,
+       61
+      ],
+      "quote": "- **主要发现**（## 2 Results，p.1）：We found a 15% decline (p<0.01).",
+      "text": "- **主要发现**（## 2 Results，p.1）：We found a 15% decline (p<0.01).",
+      "why": {
+       "rule": "1_结果自述",
+       "match": "We found",
+       "match_span": [
+        29,
+        37
+       ]
+      },
+      "weak": false,
+      "truncated": false
+     }
+    ],
+    "conclusion": [],
+    "limitation": [
+     {
+      "id": "P1-2",
+      "page": 1,
+      "span": [
+       0,
+       53
+      ],
+      "quote": "`examples/paper.md`：4 节小论文（摘要、方法、结果、局限），含数字、样本量与否定表述。",
+      "text": "`examples/paper.md`：4 节小论文（摘要、方法、结果、局限），含数字、样本量与否定表述。",
+      "why": {
+       "rule": "2_否定表述",
+       "match": "局限",
+       "match_span": [
+        36,
+        38
+       ]
+      },
+      "weak": false,
+      "truncated": false
+     },
+     {
+      "id": "P1-27",
+      "page": 1,
+      "span": [
+       0,
+       21
+      ],
+      "quote": "- **局限**：not_reported",
+      "text": "- **局限**：not_reported",
+      "why": {
+       "rule": "2_否定表述",
+       "match": "局限",
+       "match_span": [
+        4,
+        6
+       ]
+      },
+      "weak": false,
+      "truncated": false
+     }
+    ]
+   }
+  },
+  {
+   "sec_id": "S02",
+   "title": "### ## 2 Results（p.1，1 段）",
+   "level": 1,
+   "page": 1,
+   "role": "result",
+   "role_basis": {
+    "source": "title",
+    "match": "Results"
+   },
+   "first_anchor": "P1-29",
+   "last_anchor": "P1-31",
+   "heading_anchor": null,
+   "n_paras": 3,
+   "n_tables": 0,
+   "carry": null,
+   "candidates": {
+    "question": [],
+    "data": [],
+    "method": [],
+    "finding": [
+     {
+      "id": "P1-29",
+      "page": 1,
+      "span": [
+       0,
+       43
+      ],
+      "quote": "- finding: We found a 15% decline (p<0.01).",
+      "text": "- finding: We found a 15% decline (p<0.01).",
+      "why": {
+       "rule": "1_结果自述",
+       "match": "We found",
+       "match_span": [
+        11,
+        19
+       ]
+      },
+      "weak": false,
+      "truncated": false
+     }
+    ],
+    "conclusion": [],
+    "limitation": []
+   }
+  }
+ ],
+ "card": {
+  "研究问题": {
+   "status": "not_reported",
+   "items": [],
+   "signal_rules": [
+    "1_自述研究动作",
+    "2_目的状语"
+   ],
+   "machine_checkable": false,
+   "handoff": [
+    {
+     "action": "人工补齐或确认确实未报告",
+     "why": "全篇未命中该字段信号；可能未报告，也可能信号表未覆盖",
+     "sections_checked": [
+      "S01 （题名与摘要）",
+      "S02 ### ## 2 Results（p.1，1 段）"
+     ],
+     "search_terms": [
+      "we ask",
+      "aim",
+      "objective",
+      "研究问题"
+     ]
+    }
+   ]
+  },
+  "数据": {
+   "status": "auto",
+   "items": [
+    {
+     "text": "`examples/paper.md`：4 节小论文（摘要、方法、结果、局限），含数字、样本量与否定表述。",
+     "quote": "`examples/paper.md`：4 节小论文（摘要、方法、结果、局限），含数字、样本量与否定表述。",
+     "anchor": "P1-2",
+     "span": [
+      0,
+      53
+     ],
+     "page": 1,
+     "section": "（题名与摘要）",
+     "sec_id": "S01",
+     "why": {
+      "rule": "1_数据与样本",
+      "match": "样本量",
+      "match_span": [
+       44,
+       47
+      ]
+     }
+    }
+   ],
+   "signal_rules": [
+    "1_数据与样本",
+    "2_数据来源"
+   ],
+   "machine_checkable": true,
+   "handoff": []
+  },
+  "方法条件": {
+   "status": "not_reported",
+   "items": [],
+   "signal_rules": [
+    "1_方法动作",
+    "2_条件限定"
+   ],
+   "machine_checkable": false,
+   "handoff": [
+    {
+     "action": "人工补齐或确认确实未报告",
+     "why": "全篇未命中该字段信号；可能未报告，也可能信号表未覆盖",
+     "sections_checked": [
+      "S01 （题名与摘要）",
+      "S02 ### ## 2 Results（p.1，1 段）"
+     ],
+     "search_terms": [
+      "we use",
+      "method",
+      "protocol",
+      "方法"
+     ]
+    }
+   ]
+  },
+  "主要发现": {
+   "status": "auto",
+   "items": [
+    {
+     "text": "- **主要发现**（## 2 Results，p.1）：We found a 15% decline (p<0.01).",
+     "quote": "- **主要发现**（## 2 Results，p.1）：We found a 15% decline (p<0.01).",
+     "anchor": "P1-26",
+     "span": [
+      0,
+      61
+     ],
+     "page": 1,
+     "section": "（题名与摘要）",
+     "sec_id": "S01",
+     "why": {
+      "rule": "1_结果自述",
+      "match": "We found",
+      "match_span": [
+       29,
+       37
+      ]
+     }
+    },
+    {
+     "text": "- finding: We found a 15% decline (p<0.01).",
+     "quote": "- finding: We found a 15% decline (p<0.01).",
+     "anchor": "P1-29",
+     "span": [
+      0,
+      43
+     ],
+     "page": 1,
+     "section": "### ## 2 Results（p.1，1 段）",
+     "sec_id": "S02",
+     "why": {
+      "rule": "1_结果自述",
+      "match": "We found",
+      "match_span": [
+       11,
+       19
+      ]
+     }
+    }
+   ],
+   "signal_rules": [
+    "1_结果自述",
+    "2_统计表述"
+   ],
+   "machine_checkable": true,
+   "handoff": []
+  },
+  "结论": {
+   "status": "not_reported",
+   "items": [],
+   "signal_rules": [
+    "1_结论自述",
+    "2_总结语"
+   ],
+   "machine_checkable": false,
+   "handoff": [
+    {
+     "action": "人工补齐或确认确实未报告",
+     "why": "全篇未命中该字段信号；可能未报告，也可能信号表未覆盖",
+     "sections_checked": [
+      "S01 （题名与摘要）",
+      "S02 ### ## 2 Results（p.1，1 段）"
+     ],
+     "search_terms": [
+      "in conclusion",
+      "overall",
+      "结论"
+     ]
+    }
+   ]
+  },
+  "局限": {
+   "status": "auto",
+   "items": [
+    {
+     "text": "`examples/paper.md`：4 节小论文（摘要、方法、结果、局限），含数字、样本量与否定表述。",
+     "quote": "`examples/paper.md`：4 节小论文（摘要、方法、结果、局限），含数字、样本量与否定表述。",
+     "anchor": "P1-2",
+     "span": [
+      0,
+      53
+     ],
+     "page": 1,
+     "section": "（题名与摘要）",
+     "sec_id": "S01",
+     "why": {
+      "rule": "2_否定表述",
+      "match": "局限",
+      "match_span": [
+       36,
+       38
+      ]
+     }
+    },
+    {
+     "text": "- **局限**：not_reported",
+     "quote": "- **局限**：not_reported",
+     "anchor": "P1-27",
+     "span": [
+      0,
+      21
+     ],
+     "page": 1,
+     "section": "（题名与摘要）",
+     "sec_id": "S01",
+     "why": {
+      "rule": "2_否定表述",
+      "match": "局限",
+      "match_span": [
+       4,
+       6
+      ]
+     }
+    }
+   ],
+   "signal_rules": [
+    "1_局限自述",
+    "2_否定表述"
+   ],
+   "machine_checkable": true,
+   "handoff": []
+  }
+ },
+ "knowledge": [
+  {
+   "kind": "limitation",
+   "section": "（题名与摘要）",
+   "sec_id": "S01",
+   "page": 1,
+   "anchor": "P1-2",
+   "span": [
+    0,
+    53
+   ],
+   "quote": "`examples/paper.md`：4 节小论文（摘要、方法、结果、局限），含数字、样本量与否定表述。",
+   "text": "`examples/paper.md`：4 节小论文（摘要、方法、结果、局限），含数字、样本量与否定表述。",
+   "key": "examples paper md 4 节小论文 摘要 方法 结果 局限 含数字 样本量与否定表述",
+   "why": {
+    "rule": "2_否定表述",
+    "match": "局限",
+    "match_span": [
+     36,
+     38
+    ]
+   },
+   "id": "K01",
+   "tokens": [
+    "examples",
+    "paper",
+    "节小",
+    "小论",
+    "论文",
+    "文摘",
+    "摘要",
+    "要方",
+    "方法",
+    "法结",
+    "结果",
+    "果局",
+    "局限",
+    "限含",
+    "含数",
+    "数字",
+    "字样",
+    "样本",
+    "本量",
+    "量与",
+    "与否",
+    "否定",
+    "定表",
+    "表述"
+   ],
+   "alias": [
+    "examples paper md 4 节小论文 摘要 方法 结果 局限 含数字 样本量与否定表述"
+   ]
+  },
+  {
+   "kind": "finding",
+   "section": "### ## 2 Results（p.1，1 段）",
+   "sec_id": "S02",
+   "page": 1,
+   "anchor": "P1-29",
+   "span": [
+    0,
+    43
+   ],
+   "quote": "- finding: We found a 15% decline (p<0.01).",
+   "text": "- finding: We found a 15% decline (p<0.01).",
+   "key": "finding we found a 15 decline p 0 01",
+   "why": {
+    "rule": "1_结果自述",
+    "match": "We found",
+    "match_span": [
+     11,
+     19
+    ]
+   },
+   "id": "K02",
+   "tokens": [
+    "finding",
+    "found",
+    "decline"
+   ],
+   "alias": [
+    "finding we found a 15 decline p 0 01"
+   ]
+  }
+ ],
+ "conflicts": [
+  {
+   "field": "主要发现",
+   "kind": "多值点",
+   "values": [
+    "0.01",
+    "1",
+    "15",
+    "2"
+   ],
+   "items": [
+    {
+     "anchor": "P1-26",
+     "page": 1,
+     "quote": "- **主要发现**（## 2 Results，p.1）：We found a 15% decline (p<0.01).",
+     "numbers": [
+      "2",
+      "1",
+      "15",
+      "0.01"
+     ]
+    },
+    {
+     "anchor": "P1-29",
+     "page": 1,
+     "quote": "- finding: We found a 15% decline (p<0.01).",
+     "numbers": [
+      "15",
+      "0.01"
+     ]
+    }
+   ],
+   "machine_verdict": "无法判定哪个取值对应哪个条件",
+   "todo": "人工核对：确认每个数值的口径（数据集/设置/指标）"
+  }
+ ],
+ "coverage": {
+  "headings": 1,
+  "sections": 2,
+  "matched_titles": 1,
+  "ratio": 1.0,
+  "order_ok": true,
+  "blocks_kept": 32,
+  "blocks_assigned": 32,
+  "excluded_by_role": {},
+  "missing_headings": []
+ },
+ "meta": {
+  "version": "2.0.0",
+  "fields": [
+   "研究问题",
+   "数据",
+   "方法条件",
+   "主要发现",
+   "结论",
+   "局限"
+  ],
+  "evidence_unit": "block id + span（P<页>-<序> / T<页>-<序> / F<页>-<序>）",
+  "notes_status": "auto",
+  "thresholds": {
+   "N03_heading_coverage": 0.8
+  }
+ }
+}
