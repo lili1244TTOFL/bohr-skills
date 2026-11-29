@@ -95,20 +95,20 @@ def repair(g: dict, paras: dict) -> tuple[dict, list]:
     for e in edges:
         q = str(e.get("quote") or "")
         sid, pid = str(e.get("source_id") or ""), str(e.get("paragraph_id") or "")
-        pool = paras.get((sid, pid)) or " ".join(paras.values())
+        pool = paras.get((sid, pid)) or ""
         if q and q in pool:
             continue
-        if not q:
-            for k, v in paras.items():
-                if k[1] == pid:
-                    pool = v
-                    break
-        first = re.split(r"(?<=[。.!?])\s*", pool.strip())[0][:80] if pool else ""
-        if first:
+        if not pool:
+            e["evidence_missing"] = True
+            log.append({"code": "P3", "detail": "同源段落取不到，标 evidence_missing，不借别源原文"})
+            continue
+        _sents = re.split(r"(?<=[。！？!?])\s*|(?<=[.])\s+(?=[A-Z])", pool.strip())
+        first = (_sents[0] if _sents else pool.strip())[:80]
+        if first and first != q:
             e["quote_original"] = q
             e["quote"] = first
             e["evidence_repaired"] = True
-            log.append({"code": "P3", "detail": f"证据替换为原文首句 {first[:24]}"})
+            log.append({"code": "P3", "detail": "证据替换为同源首句 " + first[:24]})
 
     # P6 每条边标归属：自述 / 转述 / 未知
     for e in edges:
@@ -148,8 +148,8 @@ def check(g: dict, paras: dict) -> list:
     for e in edges:
         q = str(e.get("quote") or "")
         sid, pid = str(e.get("source_id") or ""), str(e.get("paragraph_id") or "")
-        pool = paras.get((sid, pid)) or " ".join(paras.values())
-        if q and q not in pool:
+        pool = paras.get((sid, pid)) or ""
+        if not pool or (q and q not in pool):
             miss.append(e)
     out.append({"code": "G06", "ok": not miss, "detail": f"证据非原文子串 {len(miss)}"})
     dups = {}
@@ -162,6 +162,13 @@ def check(g: dict, paras: dict) -> list:
     out.append({"code": "G08", "ok": qn >= 3, "detail": f"查询 {qn} 条"})
     out.append({"code": "G09", "ok": bool(g.get("merges") or g.get("conflicts")),
                 "detail": "合并/冲突记录存在"})
+    bad_cand = []
+    for m in g.get("merges") or []:
+        for c in (m.get("candidates") or []):
+            if str(c) not in ids:
+                bad_cand.append(str(c))
+    out.append({"code": "G14", "ok": not bad_cand,
+                "detail": "merge 候选不是节点 id：%d 个" % len(bad_cand)})
     nopid = [n for n in nodes if not n.get("paragraph_id")]
     out.append({"code": "G10", "ok": not nopid,
                 "detail": "节点缺 paragraph_id %d/%d" % (len(nopid), len(nodes))})
@@ -203,7 +210,8 @@ def main(argv=None) -> int:
         print(json.dumps({"ok": False, "status": "blocked"}, ensure_ascii=False))
         return 1
 
-    g = json.loads(gp.read_text(encoding="utf-8-sig"))
+    d0 = json.loads(gp.read_text(encoding="utf-8-sig"))
+    g = d0
     paras = load_paras(inp)
     _case_json = inp / "case.json"
     if _case_json.exists():
@@ -216,7 +224,15 @@ def main(argv=None) -> int:
     g, log = repair(g, paras)
     ck = check(g, paras)
     failed = [c for c in ck if not c["ok"] and c["code"] != "G13"]
-    status = "success" if not failed else "partial"
+    _sources = {str(n.get("source_id") or "") for n in g.get("nodes") or []} - {""}
+    if not paras:
+        status = "blocked"
+        (out / "missing_input.md").write_text("# 缺输入\n\n/app/output 下没有可读材料。\n", encoding="utf-8")
+    elif len(_sources) < 2:
+        status = "partial"
+        failed = failed + [{"code": "G15", "ok": False, "detail": "只有 %d 篇来源，缺另一篇" % len(_sources)}]
+    else:
+        status = "success" if not failed else "partial"
 
     (out / "graph.json").write_text(json.dumps(g, ensure_ascii=False, indent=1), encoding="utf-8")
     rep = ["# 校验报告", "", "| 码 | 通过 | 说明 |", "|-|-|-|"]
@@ -258,6 +274,8 @@ def main(argv=None) -> int:
         "output_contract": {k: (result_ref.get(k) if isinstance(result_ref, dict) else None)
                             for k in _contract} if _contract else {},
         "entity_coverage": g.get("entity_coverage") or {},
+        "未报告项": g.get("unreported") or d0.get("unreported") or [],
+        "不确定项": [r.get("basis") for r in _basis_rows if r.get("decision") == "undetermined"],
     }
     for _k in _contract:
         if _k not in result:
