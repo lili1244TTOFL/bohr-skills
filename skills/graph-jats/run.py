@@ -122,6 +122,19 @@ def repair(g: dict, paras: dict) -> tuple[dict, list]:
             e["evidence_repaired"] = True
             log.append({"code": "P3", "detail": "证据替换为同源首句 " + first[:24]})
 
+    # P7 跨篇边：把 other_side_* 合成第二条 evidence，供「两侧证据」校验
+    for e in edges:
+        if not e.get("other_side_quote"):
+            continue
+        ev = e.get("evidence")
+        if not isinstance(ev, list):
+            ev = [{"source_id": e.get("source_id"), "paragraph_id": e.get("paragraph_id"), "quote": e.get("quote")}]
+        if not any(x.get("source_id") == e.get("other_side_source_id") for x in ev):
+            ev.append({"source_id": e.get("other_side_source_id"),
+                       "paragraph_id": e.get("other_side_paragraph_id"),
+                       "quote": e.get("other_side_quote")})
+        e["evidence"] = ev
+
     # P6 每条边标归属：自述 / 转述 / 未知
     for e in edges:
         if not e.get("attribution"):
@@ -227,13 +240,24 @@ def main(argv=None) -> int:
     g = d0
     paras = load_paras(inp)
     _case_json = inp / "case.json"
+    _case_obj = {}
     if _case_json.exists():
         try:
-            _cid = str(json.loads(_case_json.read_text(encoding="utf-8-sig")).get("case_id") or "")
+            _raw = json.loads(_case_json.read_text(encoding="utf-8-sig"))
+            if isinstance(_raw, list):
+                for _x in _raw:
+                    if isinstance(_x, dict) and _x.get("case_id"):
+                        _case_obj = _x
+                        break
+                else:
+                    _case_obj = next((_x for _x in _raw if isinstance(_x, dict)), {})
+            elif isinstance(_raw, dict):
+                _case_obj = _raw
+            _cid = str(_case_obj.get("case_id") or "")
             if _cid:
                 g["case_id"] = _cid
         except Exception:
-            pass
+            _case_obj = {}
     g, log = repair(g, paras)
     ck = check(g, paras)
     failed = [c for c in ck if not c["ok"] and c["code"] != "G13"]

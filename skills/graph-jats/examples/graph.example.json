@@ -169,21 +169,21 @@
    "paragraph_id": "JATS-P-0017"
   },
   {
-   "id": "paper:primary",
+   "id": "paper",
    "type": "paper",
    "label": "primary paper",
    "source_id": "primary",
    "paragraph_id": "JATS-P-0007"
   },
   {
-   "id": "paper:secondary",
+   "id": "paper-2",
    "type": "paper",
    "label": "secondary paper",
    "source_id": "secondary",
    "paragraph_id": "JATS-P-0012"
   },
   {
-   "id": "metric:accuracy@primary",
+   "id": "metric:accuracy",
    "type": "metric",
    "label": "accuracy",
    "source_id": "primary",
@@ -191,7 +191,7 @@
    "node_evidence": "We fine-tune BERT on SST-2 and report accuracy of 0.91 in our classification exp"
   },
   {
-   "id": "metric:f1@secondary",
+   "id": "metric:f1",
    "type": "metric",
    "label": "F1",
    "source_id": "secondary",
@@ -199,7 +199,7 @@
    "node_evidence": "We evaluate BERT on SST-2 as well, and report F1 scores across datasets."
   },
   {
-   "id": "material:corpus@primary",
+   "id": "material:corpus",
    "type": "material",
    "label": "corpus",
    "source_id": "primary",
@@ -207,7 +207,7 @@
    "node_evidence": "Our annotated corpus contains 12 000 abstracts from computational linguistics."
   },
   {
-   "id": "material:corpus@secondary",
+   "id": "material:corpus-2",
    "type": "material",
    "label": "corpus",
    "source_id": "secondary",
@@ -409,14 +409,29 @@
    "source": "primary:finding-attention-gain",
    "target": "secondary:finding-ablation-contrastive",
    "type": "contradicts",
-   "source_id": "secondary",
-   "paragraph_id": "JATS-P-0016",
-   "quote": "BERT benefits from contrastive learning on SST-2",
-   "attribution": "unknown"
+   "source_id": "primary",
+   "paragraph_id": "JATS-P-0011",
+   "quote": "We find that attention accounts for most of the gain on SST-2 classification.",
+   "attribution": "unknown",
+   "other_side_source_id": "secondary",
+   "other_side_paragraph_id": "JATS-P-0016",
+   "other_side_quote": "Our ablation confirms that BERT benefits from contrastive learning on SST-2.",
+   "evidence": [
+    {
+     "source_id": "primary",
+     "paragraph_id": "JATS-P-0011",
+     "quote": "We find that attention accounts for most of the gain on SST-2 classification."
+    },
+    {
+     "source_id": "secondary",
+     "paragraph_id": "JATS-P-0016",
+     "quote": "Our ablation confirms that BERT benefits from contrastive learning on SST-2."
+    }
+   ]
   },
   {
    "source": "primary:SST-2",
-   "target": "paper:secondary",
+   "target": "paper-2",
    "type": "compares_with",
    "source_id": "primary",
    "paragraph_id": "JATS-P-0007",
@@ -425,11 +440,23 @@
    "other_side_paragraph_id": "JATS-P-0012",
    "other_side_quote": "We evaluate BERT on SST-2 as well, and report F1 scores across datasets.",
    "attribution": "reported",
-   "basis": "两篇都提到 SST-2，各自设评"
+   "basis": "两篇都提到 SST-2，各自设评",
+   "evidence": [
+    {
+     "source_id": "primary",
+     "paragraph_id": "JATS-P-0007",
+     "quote": "We fine-tune BERT on SST-2 and report accuracy of 0.91 in our classification experiments."
+    },
+    {
+     "source_id": "secondary",
+     "paragraph_id": "JATS-P-0012",
+     "quote": "We evaluate BERT on SST-2 as well, and report F1 scores across datasets."
+    }
+   ]
   },
   {
    "source": "primary:BERT",
-   "target": "paper:secondary",
+   "target": "paper-2",
    "type": "compares_with",
    "source_id": "primary",
    "paragraph_id": "JATS-P-0007",
@@ -438,7 +465,19 @@
    "other_side_paragraph_id": "JATS-P-0012",
    "other_side_quote": "We evaluate BERT on SST-2 as well, and report F1 scores across datasets.",
    "attribution": "reported",
-   "basis": "两篇都提到 BERT，各自设评"
+   "basis": "两篇都提到 BERT，各自设评",
+   "evidence": [
+    {
+     "source_id": "primary",
+     "paragraph_id": "JATS-P-0007",
+     "quote": "We fine-tune BERT on SST-2 and report accuracy of 0.91 in our classification experiments."
+    },
+    {
+     "source_id": "secondary",
+     "paragraph_id": "JATS-P-0012",
+     "quote": "We evaluate BERT on SST-2 as well, and report F1 scores across datasets."
+    }
+   ]
   },
   {
    "source": "primary:annotated-corpus",
@@ -451,7 +490,7 @@
    "basis": "补连孤立节点"
   },
   {
-   "source": "paper:primary",
+   "source": "paper",
    "target": "primary:BERT",
    "type": "supports",
    "source_id": "primary",
@@ -463,7 +502,7 @@
    "evidence_repaired": true
   },
   {
-   "source": "metric:accuracy@primary",
+   "source": "metric:accuracy",
    "target": "primary:BERT",
    "type": "supports",
    "source_id": "primary",
@@ -473,32 +512,12 @@
    "basis": "补连孤立节点"
   },
   {
-   "source": "metric:f1@secondary",
-   "target": "primary:BERT",
-   "type": "supports",
-   "source_id": "secondary",
-   "paragraph_id": "JATS-P-0012",
-   "quote": "We evaluate BERT on SST-2 as well, and report F1 scores across datasets.",
-   "attribution": "unknown",
-   "basis": "补连孤立节点"
-  },
-  {
-   "source": "material:corpus@primary",
+   "source": "material:corpus",
    "target": "primary:BERT",
    "type": "supports",
    "source_id": "primary",
    "paragraph_id": "JATS-P-0010",
    "quote": "Our annotated corpus contains 12 000 abstracts from computational linguistics.",
-   "attribution": "unknown",
-   "basis": "补连孤立节点"
-  },
-  {
-   "source": "material:corpus@secondary",
-   "target": "primary:BERT",
-   "type": "supports",
-   "source_id": "secondary",
-   "paragraph_id": "JATS-P-0017",
-   "quote": "The annotated corpus is released with sentence-level classification labels.",
    "attribution": "unknown",
    "basis": "补连孤立节点"
   }

@@ -1,0 +1,202 @@
+{
+ "case_id": "graph-demo",
+ "阅读/解析结果": {
+  "nodes": 30,
+  "edges": 28,
+  "queries": 4
+ },
+ "证据与边界": {
+  "checks": [
+   {
+    "code": "G01",
+    "ok": true,
+    "detail": "节点 30"
+   },
+   {
+    "code": "G02",
+    "ok": true,
+    "detail": "边 28"
+   },
+   {
+    "code": "G03",
+    "ok": true,
+    "detail": "类型越界 0"
+   },
+   {
+    "code": "G04",
+    "ok": true,
+    "detail": "悬空边 0"
+   },
+   {
+    "code": "G05",
+    "ok": true,
+    "detail": "缺证据边 0"
+   },
+   {
+    "code": "G06",
+    "ok": true,
+    "detail": "证据非原文子串 0"
+   },
+   {
+    "code": "G07",
+    "ok": true,
+    "detail": "重复节点 0"
+   },
+   {
+    "code": "G08",
+    "ok": true,
+    "detail": "查询 4 条"
+   },
+   {
+    "code": "G09",
+    "ok": true,
+    "detail": "合并/冲突记录存在"
+   },
+   {
+    "code": "G14",
+    "ok": true,
+    "detail": "merge 候选不是节点 id：0 个"
+   },
+   {
+    "code": "G10",
+    "ok": true,
+    "detail": "节点缺 paragraph_id 0/30"
+   },
+   {
+    "code": "G13",
+    "ok": true,
+    "detail": "缺席实体类型 无"
+   },
+   {
+    "code": "G12",
+    "ok": true,
+    "detail": "跨篇边缺两侧证据 0 条"
+   },
+   {
+    "code": "G11",
+    "ok": true,
+    "detail": "case_id=graph-demo"
+   }
+  ],
+  "repairs": [],
+  "gaps": []
+ },
+ "运行状态": "success",
+ "status": "success",
+ "gaps": [],
+ "uncertainty": [],
+ "判断层": {
+  "n": 10,
+  "rows": [
+   {
+    "item": "同名判断",
+    "candidates": [
+     "primary:BERT",
+     "secondary:BERT"
+    ],
+    "decision": "keep_separate",
+    "basis": "We fine-tune BERT on SST-2",
+    "filled_by": "graph.json"
+   },
+   {
+    "item": "同名判断",
+    "candidates": [
+     "primary:SST-2",
+     "secondary:SST-2"
+    ],
+    "decision": "keep_separate",
+    "basis": "We evaluate BERT on SST-2 as well",
+    "filled_by": "graph.json"
+   },
+   {
+    "item": "同名判断",
+    "candidates": [
+     "primary:annotated-corpus",
+     "secondary:annotated-corpus"
+    ],
+    "decision": "keep_separate",
+    "basis": "Our annotated corpus contains 12 000 abstracts from computational linguistics.",
+    "filled_by": "graph.json"
+   },
+   {
+    "item": "同名判断",
+    "candidates": [
+     "primary:contrastive-learning",
+     "secondary:contrastive-learning"
+    ],
+    "decision": "keep_separate",
+    "basis": "The transformer encoder is trained with a contrastive learning objective on Wikitext.",
+    "filled_by": "graph.json"
+   },
+   {
+    "item": "同名判断",
+    "candidates": [
+     "primary:transformer-encoder",
+     "primary:BERT"
+    ],
+    "decision": "keep_separate",
+    "basis": "The transformer encoder is trained with a contrastive learning objective on Wikitext.",
+    "filled_by": "graph.json"
+   },
+   {
+    "item": "同名判断",
+    "candidates": [
+     "primary:classification-task",
+     "secondary:classification-task"
+    ],
+    "decision": "keep_separate",
+    "basis": "in our classification experiments",
+    "filled_by": "graph.json"
+   },
+   {
+    "item": "冲突记录",
+    "about": "SST-2 上 2.1 个 accuracy 点的优势算谁的实验",
+    "kind": "attribution",
+    "basis": "前句是 'We fine-tune' 与 'our classification experiments'，后句 'Devlin et al. reported' 把 2.1 点转给第三方；本论文没有自己的 CNN 基线数字。",
+    "filled_by": "graph.json"
+   },
+   {
+    "item": "冲突记录",
+    "about": "SST-2 上 accuracy 与 F1 无法对齐",
+    "kind": "metric",
+    "basis": "'report accuracy of 0.91' 与 'report F1 scores across datasets' 是不同指标，后者还没有给出任何数值，不能换算或直接比较。",
+    "filled_by": "graph.json"
+   },
+   {
+    "item": "冲突记录",
+    "about": "SST-2 分类增益的来源：attention 还是 contrastive learning",
+    "kind": "missing_common_ground",
+    "basis": "'attention accounts for most of the gain' 与 'BERT benefits from contrastive learning' 都声称解释 SST-2 的增益，但两篇没有共同的消融设置、共享基线或同一 tokenizer 说明。",
+    "filled_by": "graph.json"
+   },
+   {
+    "item": "冲突记录",
+    "about": "secondary 的 F1 结论缺少数值与数据集范围",
+    "kind": "metric",
+    "basis": "'report F1 scores across datasets' 声称跨数据集 F1，但正文只出现 SST-2 与 MS MARCO；'does not improve F1 on MS MARCO' 没给基线与本方法的分数。",
+    "filled_by": "graph.json"
+   }
+  ]
+ },
+ "output_contract": {
+  "阅读/解析结果": null,
+  "证据与边界": null,
+  "运行状态": null
+ },
+ "entity_coverage": {
+  "present": [
+   "author",
+   "dataset",
+   "finding",
+   "material",
+   "method",
+   "metric",
+   "paper",
+   "task"
+  ],
+  "absent": [],
+  "n_types": 8
+ },
+ "未报告项": [],
+ "不确定项": []
+}
