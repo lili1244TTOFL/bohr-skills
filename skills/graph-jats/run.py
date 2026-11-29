@@ -201,8 +201,9 @@ def check(g: dict, paras: dict) -> list:
     _node_src = {n.get("id"): str(n.get("source_id") or "") for n in nodes}
     for e in edges:
         s, tg = _node_src.get(e.get("source"), ""), _node_src.get(e.get("target"), "")
-        if s and tg and s != tg:
-            if not e.get("quote") or not e.get("paragraph_id"):
+        if (s and tg and s != tg) or e.get("other_side_quote"):
+            if not e.get("quote") or not e.get("paragraph_id") or (
+                    e.get("other_side_quote") and not e.get("other_side_source_id")):
                 _side.append(e)
     _types = {"paper", "dataset", "method", "task", "finding", "author", "material", "metric"}
     _present = {str(n.get("type")) for n in nodes}
@@ -214,6 +215,10 @@ def check(g: dict, paras: dict) -> list:
                             "n_types": len(_present)}
     out.append({"code": "G12", "ok": not _side,
                 "detail": "跨篇边缺两侧证据 %d 条" % len(_side)})
+    _qbad = [q for q in (g.get("queries") or [])
+             if not str(q.get("result") or "").strip()]
+    out.append({"code": "G16", "ok": not _qbad,
+                "detail": "查询缺结果 %d/%d" % (len(_qbad), len(g.get("queries") or []))})
     cid = str(g.get("case_id") or "")
     out.append({"code": "G11", "ok": bool(cid), "detail": "case_id=%s" % (cid or "空")})
     return out
@@ -306,7 +311,9 @@ def main(argv=None) -> int:
         "运行状态": status,
         "status": status,
         "gaps": [c["detail"] for c in failed],
-        "uncertainty": [c["detail"] for c in failed],
+        "uncertainty": ([x.get("what") for x in (g.get("unreported") or []) if isinstance(x, dict)]
+                        + [str(r.get("basis")) for r in _basis_rows if r.get("decision") == "undetermined"]
+                        + [c["detail"] for c in failed]),
         "判断层": {"n": len(_basis_rows), "rows": _basis_rows},
         "output_contract": {k: (result_ref.get(k) if isinstance(result_ref, dict) else None)
                             for k in _contract} if _contract else {},

@@ -1,6 +1,6 @@
 ---
 name: graph-jats
-description: 把两篇论文的段落材料合成一张可查询、可复核的知识图谱。当任务要求抽实体与关系、判同名与冲突、为每条边绑原文证据、或产出 graph.json / 三元组 / 可执行查询时使用。你自己写图，脚本只做修补与九项校验。
+description: 把两篇论文的段落材料合成一张可查询、可复核的知识图谱。当任务要求抽实体与关系、判同名与冲突、为每条边绑原文证据、或产出 graph.json / 三元组 / 可执行查询时使用。你自己写图，脚本只做修补与14 项校验。
 ---
 
 # 构建可查询知识图谱
@@ -22,9 +22,11 @@ description: 把两篇论文的段落材料合成一张可查询、可复核的�
   "case_id": "从 case.json 取，没有就用目录名",
   "nodes": [{"id":"method:bert","type":"method","label":"BERT","source_id":"primary","paragraph_id":"JATS-P-0007"}],
   "edges": [{"source":"method:bert","target":"method:cnn","type":"outperforms","source_id":"primary","paragraph_id":"JATS-P-0011","quote":"原文里真实出现的一段"}],
-  "merges": [{"candidates":["a","b"],"decision":"merge|keep_separate","bbasis":"原文短句"}],
-  "conflicts": [{"kind":"attribution|metric|missing_common_ground","about":"...","claims":[{"text":"...","source_id":"primary"}],"bbasis":"..."}],
-  "queries": [{"question":"...","expression":"...","result":"..."}]
+  "merges": [{"candidates":["a","b"],"decision":"merge|keep_separate","basis":"原文短句"}],
+  "conflicts": [{"kind":"attribution|metric|missing_common_ground","about":"...","claims":[{"text":"...","source_id":"primary"}],"basis":"..."}],
+  "queries": [{"question":"...","expression":"...","result":"..."}],
+  "unreported": [{"what":"材料未报告的事项","source_id":"primary"}],
+  "uncertainty": ["无法判断的判断及其原因"]
 }
 ```
 
@@ -56,9 +58,9 @@ description: 把两篇论文的段落材料合成一张可查询、可复核的�
 至少 4 条查询，其中 1 条跨篇。每条给问题、表达式、结果。
 查询跑不出结果时保留语句与空结果，写明原因。
 
-## 九项校验
+## 14 项校验
 
-`run.py` 查九项：节点非空、边非空、类型白名单、悬空边、缺证据边、证据是否原文子串、重复节点、查询条数、合并与冲突记录存在。
+`run.py` 查14 项：节点非空、边非空、类型白名单、悬空边、缺证据边、证据是否原文子串、重复节点、查询条数、合并与冲突记录存在。
 
 不过项会写进 `check_report.md`，`result.json` 的 `运行状态` 变 `partial`。
 
@@ -73,13 +75,13 @@ description: 把两篇论文的段落材料合成一张可查询、可复核的�
 ## 限制
 
 - 脚本查不出关系成不成立，只查有没有对不上的地方。
-- 包内示例是自造的 20 节点材料，未经平台案例验证。
+- 包内示例是自造的 23 节点材料，未经平台案例验证。
 
 ## 三种状态
 
 | 状态 | 触发条件 | 写到哪 |
 |-|-|-|
-| `success` | 九项校验全过，`gaps` 为空或只含实体缺席说明 | `result.json` 的 `运行状态` |
+| `success` | 14 项校验全过，`gaps` 为空或只含实体缺席说明 | `result.json` 的 `运行状态` |
 | `partial` | 有校验不过项，或材料不全、单篇建图、证据被替换过 | 同上，`gaps` 逐条写原因 |
 | `blocked` | 输入目录为空、找不到模型产出的 `graph.json`、材料全部不可读 | 同上，附可人工接管位置 |
 
@@ -98,10 +100,10 @@ description: 把两篇论文的段落材料合成一张可查询、可复核的�
 odes[] | 脚本查类型白名单、节点定位 |
 | 建哪些关系、方向与类型 | 你 | edges[] 的 source/target/type/quote | 脚本查 quote 是否该段原文子串 |
 | 两条同名记录合不合 | 你 | merges[].decision 与 basis | 脚本查候选是否为节点 id |
-| 冲突怎么记 | 你 | conflicts[].kind/claims | 脚本查 source_id 是否存在 |
-| 查询问什么 | 你 | queries[] | 脚本查条数 ≥3 |
+| 冲突怎么记 | 你 | conflicts[].kind/claims | 由模型自查，脚本只校验候选 id 是否在节点里 |
+| 查询问什么 | 你 | queries[] | 脚本查条数 ≥4 |
 
-脚本只做修补与校验；其中 P1（同篇重复合并）、P3（证据取同源首句）、P4（关系类型归一）、P6（归属推断）四处是机械规则，会改变图的内容，所以补过的 quote 一律把状态降为 partial，并在 result.json 里标 evidence_repaired。
+脚本只做修补与校验；其中 P1（同篇重复合并）、P2（悬空边丢弃与端点重映射）、P3（证据取同源首句）、P4（关系类型归一）、P5（节点补定位）、P6（归属推断）、P7（跨篇证据合成）七处是机械规则，会改变图的内容，所以补过的 quote 一律把状态降为 partial，并在 result.json 里标 evidence_repaired。
 
 ## 自检怎么走
 
@@ -110,3 +112,7 @@ odes[] | 脚本查类型白名单、节点定位 |
 ## 不需要 judgments.json
 
 本包没有两趟跑的设计。判断直接体现在你写的 graph.json 里：实体、关系、合并决策、冲突记录都是图的一部分，脚本只读图不读额外的判断文件。前一版那套 judgments.json 已废弃。
+
+## uncertainty 从哪里来
+
+`result.json` 的 `uncertainty` 汇总两处：`merges[].decision == "undetermined"` 的记录，以及 `graph.json` 的 `unreported[]`。两者都没有时写空数组，不要留 null。

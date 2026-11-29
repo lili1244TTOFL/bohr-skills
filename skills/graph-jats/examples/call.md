@@ -23,7 +23,7 @@ python run.py --input /input --graph /app/output/graph.json --out /app/output
 | 码 | 通过 | 说明 |
 |-|-|-|
 | G06 | 是 | 证据非原文子串 0 |
-| G10 | 是 | 节点缺 paragraph_id 0/26 |
+| G10 | 是 | 节点缺 paragraph_id 0/23 |
 | G14 | 是 | merge 候选不是节点 id 0 个 |
 
 单篇输入时 `status=partial` 并列出缺哪篇；输入目录空时 `status=blocked` 并写 `missing_input.md`。
