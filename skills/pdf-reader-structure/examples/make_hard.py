@@ -13,7 +13,7 @@
 字体：F1 Helvetica、F2 Helvetica-Bold、F3 STSong-Light（中文）、
 F4 Helvetica + /Differences（希腊字母与 ± ° ≤ ≥ ·，无需嵌入字体文件）。
 
-同时把生成时的"标准答案"写在 GT 里，供 scripts/benchmark.py 做公平对照；
+同时把生成时的"标准答案"写在同目录的 GT 文件里，供人工或外部脚本对照；
 GT 是生成器自己写下的内容，不是解析结果反推。
 
 用法：

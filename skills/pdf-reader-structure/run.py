@@ -505,6 +505,7 @@ def write_result(out: Path, case_id: str, contract: dict, res: dict, pack: dict)
         echo_status[key] = {"status": st, "source": kind}
 
     result = {
+        "output_contract": echo,
         "output_contract_echo": echo_status,
         "case_id": case_id,
         "status": status,

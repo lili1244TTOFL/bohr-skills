@@ -54,10 +54,14 @@ def load(path: Path):
 
 
 def find_src(d: Path) -> Path | None:
-    for p in sorted(d.rglob("*")):
-        if p.is_file() and p.suffix.lower() in SRC_EXT:
-            return p
-    return None
+    SKIP = {"call.md", "readme.md", "missing_input.md", "notes.example.md"}
+    cands = [p for p in sorted(d.rglob("*"))
+             if p.is_file() and p.suffix.lower() in SRC_EXT
+             and p.name.lower() not in SKIP
+             and ".example." not in p.name.lower()]
+    pref = [p for p in cands if p.stem.lower() in ("paper", "manuscript", "main", "draft")]
+    picked = (pref or cands or [None])[0]
+    return picked
 
 
 def text_to_parse(path: Path) -> dict:

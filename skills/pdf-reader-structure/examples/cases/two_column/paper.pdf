@@ -1,0 +1,96 @@
+%PDF-1.4
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [8 0 R 10 0 R] /Count 2 >>
+endobj
+3 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>
+endobj
+4 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>
+endobj
+5 0 obj
+<< /Type /Font /Subtype /Type0 /BaseFont /STSong-Light /Encoding /UniGB-UCS2-H /DescendantFonts [6 0 R] >>
+endobj
+6 0 obj
+<< /Type /Font /Subtype /CIDFontType0 /BaseFont /STSong-Light /CIDSystemInfo << /Registry (Adobe) /Ordering (GB1) /Supplement 2 >> /DW 1000 >>
+endobj
+7 0 obj
+<< /Length 1942 >>
+stream
+BT /F1 8 Tf 50 800 Td (Journal of Layout Testing, Vol. 12, No. 3, 2024) Tj ET
+BT /F2 16 Tf 50 762 Td (Reading Order in Two-Column Papers) Tj ET
+BT /F1 10 Tf 50 740 Td (D. Reader, E. Author) Tj ET
+BT /F1 8 Tf 50 726 Td (Institute of Document Engineering, Example University) Tj ET
+BT /F2 10 Tf 50 700 Td (Abstract) Tj ET
+BT /F1 9 Tf 50 684 Td (Two-column pages must be read left column first. A sorter that ignores) Tj ET
+BT /F1 9 Tf 50 671 Td (column bounds splices sentences from different columns together.) Tj ET
+BT /F2 11 Tf 50 640 Td (1 Introduction) Tj ET
+BT /F1 9 Tf 50 623 Td (Two-column papers are common in science.) Tj ET
+BT /F1 9 Tf 50 609 Td (A reader must follow the left column before the right one,) Tj ET
+BT /F1 9 Tf 50 595 Td (otherwise sentences from different columns get spliced.) Tj ET
+BT /F1 9 Tf 50 581 Td (This paragraph continues for several lines so that the) Tj ET
+BT /F1 9 Tf 50 567 Td (column detector has enough material to work with.) Tj ET
+BT /F2 10 Tf 50 540 Td (1.1 Motivation) Tj ET
+BT /F1 9 Tf 50 523 Td (Layout errors are frequent when text is read with naive) Tj ET
+BT /F1 9 Tf 50 509 Td (sorters that ignore column bounds entirely.) Tj ET
+BT /F1 9 Tf 50 495 Td (The error is visible in the first joined sentence.) Tj ET
+BT /F2 11 Tf 310 640 Td (2 Method) Tj ET
+BT /F1 9 Tf 310 623 Td (We cluster lines by baseline, then search for a vertical) Tj ET
+BT /F1 9 Tf 310 609 Td (split crossed by few lines. Lines that span both columns) Tj ET
+BT /F1 9 Tf 310 595 Td (flush the band and start a new one.) Tj ET
+BT /F2 10 Tf 310 560 Td (2.1 Table extraction) Tj ET
+BT /F1 9 Tf 310 543 Td (Rules detect the grid and assign text by cell centre.) Tj ET
+BT /F1 9 Tf 310 529 Td (Table 1 Parse accuracy by layout type) Tj ET
+BT /F1 9 Tf 310 515 Td (The caption sits above the grid in this layout.) Tj ET
+BT /F1 7 Tf 50 40 Td (Preprint submitted to Journal of Layout Testing) Tj ET
+BT /F1 8 Tf 520 26 Td (- 1 -) Tj ET
+endstream
+endobj
+8 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R /F2 4 0 R /F3 5 0 R >> /ProcSet [/PDF /Text] >> /Contents 7 0 R >>
+endobj
+9 0 obj
+<< /Length 1031 >>
+stream
+BT /F1 8 Tf 50 800 Td (Journal of Layout Testing, Vol. 12, No. 3, 2024) Tj ET
+BT /F2 11 Tf 50 760 Td (3 Results) Tj ET
+BT /F1 9 Tf 50 743 Td (The score is computed from aligned characters:) Tj ET
+BT /F2 10 Tf 110 715 Td (S = A / N) Tj ET
+BT /F1 9 Tf 220 715 Td (\(1\)) Tj ET
+BT /F1 9 Tf 50 698 Td (where A counts aligned characters and N counts all) Tj ET
+BT /F1 9 Tf 50 684 Td (characters in the reference text.) Tj ET
+BT /F2 11 Tf 310 760 Td (4 Discussion) Tj ET
+BT /F1 9 Tf 310 743 Td (Column order is recovered before roles are assigned,) Tj ET
+BT /F1 9 Tf 310 729 Td (so a heading never absorbs the line below the band.) Tj ET
+BT /F1 9 Tf 310 715 Td (The formula number is merged back into its equation.) Tj ET
+BT /F2 11 Tf 310 660 Td (References) Tj ET
+BT /F1 8 Tf 310 643 Td ([1] A. Author. Layout parsing. J. Testing, 2024.) Tj ET
+BT /F1 8 Tf 310 630 Td ([2] B. Li. Column detection. Proc. DocEng, 2023.) Tj ET
+BT /F1 7 Tf 50 40 Td (Preprint submitted to Journal of Layout Testing) Tj ET
+BT /F1 8 Tf 520 26 Td (- 2 -) Tj ET
+endstream
+endobj
+10 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R /F2 4 0 R /F3 5 0 R >> /ProcSet [/PDF /Text] >> /Contents 9 0 R >>
+endobj
+xref
+0 11
+0000000000 65535 f 
+0000000009 00000 n 
+0000000058 00000 n 
+0000000122 00000 n 
+0000000192 00000 n 
+0000000267 00000 n 
+0000000389 00000 n 
+0000000547 00000 n 
+0000002541 00000 n 
+0000002709 00000 n 
+0000003792 00000 n 
+trailer
+<< /Size 11 /Root 1 0 R >>
+startxref
+3961
+%%EOF

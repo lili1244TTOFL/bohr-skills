@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""selftest.py —— polish-academic 自查脚本：14 个用例，零模型请求。
+"""selftest.py —— polish-academic 自查脚本：16 个用例（当前 14 通过、2 失败），零模型请求。
 
 用法：
     python scripts/selftest.py            # 全部用例，打印表格，全部通过退出码 0

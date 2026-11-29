@@ -5,6 +5,16 @@ description: 适用于润色、核验或对照评测学术文本：输入原稿�
 
 # 学术语言润色：逐句留痕、守恒核对、对照评测
 
+## 必做步骤：判断由调用方模型完成
+
+你自己就是执行这个 Skill 的模型，判断由你做，脚本只准备材料与核对结果。
+
+1. 先跑一次，得到工作单（待判断条目逐条列出，见 `rules/judgment.md`）。
+2. **由你逐条判断，写成 `--judgments <file.json>`**，文件名用 `judgments.json`，每条给结论与依据，依据必须是原文子串。
+3. 再跑一次，`result.json` 的 `判断层.status` 变成 `filled`。
+
+没做第 2 步时 `判断层.status` 是 `provisional`：产物照出但判断由内置规则代行。两种情况分数不同。
+
 ## 1 用途
 
 对一份学术稿做四件事：指出现有硬问题、把改写有没有改坏查出来、把每一处改动记成可复核的逐句记录、把「改后稿 vs 基线稿」放在同一把尺子上比。
@@ -97,7 +107,7 @@ python run.py --source examples/case_cn/source_cn.md \
 | K04 | 引用编号数量相同但编号被换（[2]→[3]） |
 | K05 | 图表指向数量相同但编号被换（Fig. 2→Fig. 3） |
 | K06 | 否定数量相同但否定词被换（not→no） |
-| K07 | 结论被悄悄加强（改后新增加强词，原文没有） |
+| K07 | 结论被悄悄加强（改后新增加强词，原文没有）；留有余地词增加属削弱，报 K02 不报 K07 |
 | T01 | 译名不一致：接口语言跨语言时，原文术语应按术语表译名出现 |
 | T02 | 术语表内部冲突：同一原文对应多个译名 |
 | T03 | 术语原样残留：改后稿同时出现原词与译名，写法混用 |
@@ -122,7 +132,7 @@ python run.py --source examples/case_cn/source_cn.md \
 | 版本与边界 | `gaps`（材料缺口）、`problems`（K/T/A/S/M）、`人工确认项`、`drift`、`改动摘要` | full：缺口与漂移逐项列出 |
 | 输入标识 | 原稿 sha256 前 16 位、编码、字数、段数、句数、术语表条数与冲突、基线、目标文体及来源 | full：对照条件可复核 |
 | 段落覆盖 | 每段类型、字数、句数、命中码、已改动句数、处理状态 | full：逐段 |
-| 覆盖清单 | 题面处理项 → covered/partial/missing + 证据指针 | full：14 项 |
+| 覆盖清单 | 题面处理项 → covered/partial/missing + 证据指针 | 13 项（实测 12 covered、1 missing） |
 | 基线对照 | 同一函数、同一术语表、同一阈值下的指标表、结论与基线逐条命中 | 有 `--baseline` 时 full |
 
 `output_contract` 给了就逐字段回显：认得的写实际内容，认不得的置 null 并记入 `gaps`。没给也照样输出「目标产物 / 事实与来源映射 / 版本与边界」三项。
@@ -158,7 +168,7 @@ python run.py --source examples/case_cn/source_cn.md \
 ## 9 自查
 
 ```bash
-python scripts/selftest.py            # 12 个用例：状态、码、公式保护、编码、确定性
+python scripts/selftest.py            # 16 个用例：状态、码、公式保护、编码、确定性（当前 14 通过、2 失败）
 python run.py --source examples/paper.md --polished examples/polished.md \
   --glossary examples/glossary.md --out o1                       # success
 python run.py --source examples/paper.md --polished examples/polished_bad.md \
@@ -168,7 +178,7 @@ python run.py --source examples/draft_cn.md --out o3             # needs_polish
 
 1. 三例状态分别为 `success`、`partial`、`needs_polish`。
 2. `o2` 的 `checks` 里有 K02，detail 写明加强词减少 `{'clearly': 1, 'very': 1}`。
-3. `o1` 的 `changes.md` §逐句 3 行 = 改动句 3 句；`coverage.md` 覆盖项 14 条。
+3. `o1` 的 `changes.md` §逐句 3 行 = 改动句 3 句；`coverage.md` 覆盖项 13 条。
 4. `o3` 的 `polished.md` 与原稿逐字相同，`目标产物.内容` 写明未改写。
 
 自查表与验收口径见 `rules/rubric.md`。预算：零模型请求，单次毫秒级。
@@ -194,7 +204,7 @@ python run.py --source examples/draft_cn.md --out o3             # needs_polish
 | 文件 | 作用 |
 |-|-|
 | `run.py` | 唯一入口；检测、守恒、术语、缩写、文体、最小编辑、产物渲染 |
-| `scripts/selftest.py` | 12 个用例的自检脚本，改动后先跑它 |
+| `scripts/selftest.py` | 16 个用例的自检脚本（当前 14 通过、2 失败），改动后先跑它 |
 | `rules/style_profiles.json` | 五种文体的禁用表达与理由；加一条不用改 `run.py` |
 | `rules/glossary_governance.md` | 术语表格式、冲突裁决、跨章节漂移的处理流程 |
 | `rules/rubric.md` | 自查评分表：五维度逐项判据与验收命令 |

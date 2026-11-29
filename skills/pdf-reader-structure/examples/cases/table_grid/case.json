@@ -1,0 +1,8 @@
+{
+  "case_id": "table-grid",
+  "output_contract": [
+    "阅读/解析结果",
+    "证据与边界",
+    "运行状态"
+  ]
+}

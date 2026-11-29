@@ -363,8 +363,8 @@ def conservation(ps: dict, pp: dict, translated: bool = False) -> tuple:
             probs.append({"code": "K02", "detail":
                           f"留有余地词数量减少：{hb} → {hh}（跨语言，只比数量）"})
         elif hh > hb:
-            probs.append({"code": "K07", "detail":
-                          f"留有余地词数量增加：{hb} → {hh}（跨语言，只比数量）"})
+            probs.append({"code": "K02", "detail":
+                          f"留有余地词数量增加：{hb} → {hh}（跨语言，属削弱，不报加强）"})
         lost_boost = add_boost = {}
         lost_hedge = add_hedge = {}
     else:

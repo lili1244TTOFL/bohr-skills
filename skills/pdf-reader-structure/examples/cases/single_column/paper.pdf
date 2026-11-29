@@ -1,0 +1,98 @@
+%PDF-1.4
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [8 0 R 10 0 R] /Count 2 >>
+endobj
+3 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>
+endobj
+4 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>
+endobj
+5 0 obj
+<< /Type /Font /Subtype /Type0 /BaseFont /STSong-Light /Encoding /UniGB-UCS2-H /DescendantFonts [6 0 R] >>
+endobj
+6 0 obj
+<< /Type /Font /Subtype /CIDFontType0 /BaseFont /STSong-Light /CIDSystemInfo << /Registry (Adobe) /Ordering (GB1) /Supplement 2 >> /DW 1000 >>
+endobj
+7 0 obj
+<< /Length 2764 >>
+stream
+BT /F1 8 Tf 50 800 Td (Journal of Structural Parsing, Vol. 7, No. 2, 2023) Tj ET
+BT /F2 17 Tf 50 755 Td (Reading Order and Structure Recovery for) Tj ET
+BT /F2 17 Tf 50 735 Td (Single-Column Scientific Papers) Tj ET
+BT /F1 10 Tf 50 710 Td (Alice Zhang, Bob Li, Chen Wu) Tj ET
+BT /F1 8 Tf 50 695 Td (Department of Computer Science, Example University, Beijing 100084, China) Tj ET
+BT /F2 10 Tf 50 672 Td (Abstract) Tj ET
+BT /F1 9 Tf 50 655 Td (We study how a single-column scientific page can be parsed into sections,) Tj ET
+BT /F1 9 Tf 50 642 Td (captions, references and measured character boxes. A rule pipeline first) Tj ET
+BT /F1 9 Tf 50 629 Td (groups characters into lines, then clusters line starts into reading-order) Tj ET
+BT /F1 9 Tf 50 616 Td (bands, and finally labels each band with a structural role. On four layouts) Tj ET
+BT /F1 9 Tf 50 603 Td (the pipeline recovers every numbered heading and both running heads.) Tj ET
+BT /F1 8 Tf 50 578 Td (Keywords: layout analysis; reading order; section hierarchy) Tj ET
+BT /F2 11 Tf 50 548 Td (1. Introduction) Tj ET
+BT /F1 9 Tf 50 531 Td (Scientific papers are read in a strict order: title, authors, abstract,) Tj ET
+BT /F1 9 Tf 50 517 Td (numbered sections, then references. A parser that ignores the numbering) Tj ET
+BT /F1 9 Tf 50 503 Td (turns every "1. Introduction" line into a reference entry and loses the) Tj ET
+BT /F1 9 Tf 50 489 Td (whole section tree without raising an error.) Tj ET
+BT /F1 9 Tf 50 475 Td (This article reports a measured baseline for that failure mode and the) Tj ET
+BT /F1 9 Tf 50 461 Td (rules that repair it on single-column pages.) Tj ET
+BT /F2 10 Tf 50 437 Td (1.1. Motivation) Tj ET
+BT /F1 9 Tf 50 420 Td (Reading order errors are cheap to detect but expensive to correct later.) Tj ET
+BT /F1 9 Tf 50 406 Td (We therefore log a measured box for every emitted block.) Tj ET
+BT /F1 9 Tf 50 392 Td (The log is what a reviewer checks first, so it must be true.) Tj ET
+BT /F2 11 Tf 50 355 Td (2. Methods) Tj ET
+BT /F1 9 Tf 50 338 Td (Characters arrive with a text matrix, so their origin is measured rather) Tj ET
+BT /F1 9 Tf 50 324 Td (than inferred. Lines are formed when baselines differ by less than a third) Tj ET
+BT /F1 9 Tf 50 310 Td (of the font size and the horizontal gap stays below the same bound.) Tj ET
+BT /F1 9 Tf 50 296 Td (Bands are then found by clustering the left edge of every line.) Tj ET
+BT /F2 10 Tf 50 262 Td (2.1. Dataset) Tj ET
+BT /F1 9 Tf 50 245 Td (Four pages from two journals, one Chinese and three English, were used.) Tj ET
+BT /F1 9 Tf 50 231 Td (Each page carries a running head and a footer line that must not leak.) Tj ET
+BT /F1 7 Tf 50 40 Td (Preprint submitted to Journal of Structural Parsing) Tj ET
+BT /F1 8 Tf 520 26 Td (- 1 -) Tj ET
+endstream
+endobj
+8 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R /F2 4 0 R /F3 5 0 R >> /ProcSet [/PDF /Text] >> /Contents 7 0 R >>
+endobj
+9 0 obj
+<< /Length 958 >>
+stream
+BT /F1 8 Tf 50 800 Td (Journal of Structural Parsing, Vol. 7, No. 2, 2023) Tj ET
+BT /F2 11 Tf 50 760 Td (3. Results) Tj ET
+BT /F1 9 Tf 50 743 Td (All four numbered headings were recovered, and both running heads were) Tj ET
+BT /F1 9 Tf 50 729 Td (removed before the body text was written. The measured box of the title) Tj ET
+BT /F1 9 Tf 50 715 Td (block starts at the left margin and is 17 points tall, which matches the) Tj ET
+BT /F1 9 Tf 50 701 Td (generator that produced the page.) Tj ET
+BT /F2 11 Tf 50 660 Td (References) Tj ET
+BT /F1 8 Tf 50 643 Td ([1] A. Author. Layout parsing for single-column papers. J. Struct. Parsing, 2022.) Tj ET
+BT /F1 8 Tf 50 630 Td ([2] B. Li. Measured boxes in PDF text extraction. Proc. DocEng, 2021.) Tj ET
+BT /F1 8 Tf 50 617 Td ([3] C. Wu. Section trees from numbered headings. Preprint, 2023.) Tj ET
+BT /F1 7 Tf 50 40 Td (Preprint submitted to Journal of Structural Parsing) Tj ET
+BT /F1 8 Tf 520 26 Td (- 2 -) Tj ET
+endstream
+endobj
+10 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R /F2 4 0 R /F3 5 0 R >> /ProcSet [/PDF /Text] >> /Contents 9 0 R >>
+endobj
+xref
+0 11
+0000000000 65535 f 
+0000000009 00000 n 
+0000000058 00000 n 
+0000000122 00000 n 
+0000000192 00000 n 
+0000000267 00000 n 
+0000000389 00000 n 
+0000000547 00000 n 
+0000003363 00000 n 
+0000003531 00000 n 
+0000004540 00000 n 
+trailer
+<< /Size 11 /Root 1 0 R >>
+startxref
+4709
+%%EOF
