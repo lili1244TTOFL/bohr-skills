@@ -1,0 +1,8 @@
+﻿{
+  "case_id": "demo-citation",
+  "output_contract": {
+    "目标产物": "manuscript_cited.docx",
+    "事实与来源映射": "fact_source_map",
+    "版本与边界": "version_boundary"
+  }
+}

@@ -21,7 +21,7 @@ python run.py --docx /tmp/sample.docx --refs examples/refs.txt \
 python run.py --docx /tmp/sample.docx --refs examples/refs.txt \
               --lib examples/lib/core.bib examples/lib/sample_refs.bib \
               --work /tmp/work --out /tmp/out --case-id demo \
-              --no-model --pass1 examples/pass1_out.txt --match examples/pass3_match.txt
+（无模型重放示例已移除：`pass1_out.txt` 与 `pass3_match.txt` 不再随包提供，重放请用 `--judgments` 走正常流程。）
 
 # 什么模型输出都不给：两步各走内置规则替身，成品照出
 python run.py --docx /tmp/sample.docx --refs examples/refs.txt \

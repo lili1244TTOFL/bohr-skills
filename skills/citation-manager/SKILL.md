@@ -254,7 +254,7 @@ python -c "import json;r=json.load(open('output/result.json'));print(r['status']
 
 | 项 | 值 |
 |-|-|
-| 版本 | 3.1.0（与 `environment/resources.yaml` 的 `version` 同步） |
+| 版本 | 3.2.0（与 `environment/resources.yaml` 的 `version` 同步） |
 | 维护者 | 本包作者 |
 | 变更记录 | 见 `docs/notes.md` |
 | 依赖 | Python 3.10+ 标准库；无网络依赖（`--online-doi` 显式开启才联网） |
