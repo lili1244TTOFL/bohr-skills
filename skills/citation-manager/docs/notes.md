@@ -9,7 +9,7 @@
 - `result.json` 顶层补 `gaps`
 - 缺 DOI 由不合格降为提示（`warns`），不影响格式合规判定
 - `SKILL.md` 限定「只改引用标记与文献表」，删掉判断层 filled 时的 provisional 旧文案
-- 新增 `docs/ab_test.md` 与维护信息一节
+- 新增 `本文件（docs/notes.md）` 与维护信息一节
 
 ## 3.0.0
 
@@ -17,7 +17,7 @@
 
 ---
 
-<!-- merged from docs/ab_test.md -->
+<!-- merged from 本文件（docs/notes.md） -->
 ﻿# 同输入对照：base vs skill
 
 输入：`examples/` 的睡眠限制稿（11 处 `[n]`）+ `lib/core.bib`、`lib/sample_refs.bib`。
@@ -110,5 +110,5 @@ Wechsler 2008 与原句的另一个量表是并列陈述，按第一条应当补
 - 缺 DOI 由不合格降为 `warns` 提示，不影响格式合规判定
 - `SKILL.md` 限定「只改正文以外的引用标记与文献表」，删除判断层 filled 时的 provisional 旧文案；补维护信息一节
 - 新增 `tests/expect.json` 回归基线，五项断言全过（status、样式条目数、样式通过率、契约键、编号行数）
-- 文档合并：`changelog`、`ab_test`、`failure_modes`、`unused_library_items` 并入本文件；删除 `examples/pass1_out.txt`、`examples/pass3_match.txt`
+- 文档合并：`changelog`、`ab_test`、`failure_modes`、`unused_library_items` 并入本文件；删除 `（已移除，见 notes.md 3.2.0）`、`（已移除，见 notes.md 3.2.0）`
 - 包内文件 49 个，在上限 50 以内

@@ -5,7 +5,7 @@
 - `examples/sample.md`：样例稿（中文，含原引用标记 `[1]`…`[11]`）
 - `examples/refs.txt`：样例稿原有文献表
 - `examples/lib/core.bib`、`examples/lib/sample_refs.bib`：小文献库（12 条，含与稿件重复的条目与一个重复副本）
-- `examples/pass1_out.txt`、`examples/pass3_match.txt`：两次模型请求的示例输出（用于免模型重放）
+- `（已移除，见 notes.md 3.2.0）`、`（已移除，见 notes.md 3.2.0）`：两次模型请求的示例输出（用于免模型重放）
 
 ## 命令
 
@@ -21,7 +21,7 @@ python run.py --docx /tmp/sample.docx --refs examples/refs.txt \
 python run.py --docx /tmp/sample.docx --refs examples/refs.txt \
               --lib examples/lib/core.bib examples/lib/sample_refs.bib \
               --work /tmp/work --out /tmp/out --case-id demo \
-（无模型重放示例已移除：`pass1_out.txt` 与 `pass3_match.txt` 不再随包提供，重放请用 `--judgments` 走正常流程。）
+（无模型重放示例已移除：`pass1_out.txt`（已移除） 与 `pass3_match.txt`（已移除） 不再随包提供，重放请用 `--judgments` 走正常流程。）
 
 # 什么模型输出都不给：两步各走内置规则替身，成品照出
 python run.py --docx /tmp/sample.docx --refs examples/refs.txt \

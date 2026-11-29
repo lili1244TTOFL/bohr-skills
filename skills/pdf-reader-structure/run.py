@@ -34,6 +34,23 @@ CJK = re.compile(r"[\u4e00-\u9fff]")
 MOJI = re.compile(r"[\ufffd\u25a1]")          # 替换符、方块：字体缺字的典型信号
 
 
+def _join_lines(parts: list) -> str:
+    """中文行之间不加空格（CJK 无词间空格），两侧都是 ASCII 才补一个空格。"""
+    out = ""
+    for s in parts:
+        s = (s or "").strip()
+        if not s:
+            continue
+        if not out:
+            out = s
+            continue
+        a, b = out[-1], s[0]
+        if ord(a) < 128 and ord(b) < 128:
+            out += " " + s
+        else:
+            out += s
+    return out
+
 def _utf8() -> None:
     try:
         sys.stdout.reconfigure(encoding="utf-8")  # type: ignore[attr-defined]
@@ -245,7 +262,7 @@ def docmeta(pages: list[dict]) -> dict:
               if b["role"] not in ("header", "footer", "page_number", "table")]
     titles = [b["text"] for b in blocks if b["role"] == "title"]
     if titles:
-        meta["title"] = " ".join(titles).strip()
+        meta["title"] = _join_lines(titles)
         idx = max(i for i, b in enumerate(blocks) if b["role"] == "title")
         after = blocks[idx + 1: idx + 4]
         if after:
@@ -265,7 +282,7 @@ def docmeta(pages: list[dict]) -> dict:
                 if c["role"] in ("heading", "title"):
                     break
                 buf.append(c["text"])
-            meta["abstract"] = " ".join(buf).strip()[:1200]
+            meta["abstract"] = _join_lines(buf)[:1200]
             break
     for b in blocks:
         if re.match(r"(?i)^(keywords?|关键词)", b["text"].strip()):
@@ -792,6 +809,15 @@ def main(argv: list[str] | None = None) -> int:
     hf = [b["text"] for b in blocks if b["role"] in ("header", "footer")]
     leaked = [t for t in hf if t and t in md]
     ok_formula = sum(1 for f in formulas if f["original"] in md)
+    _out_of_band = []
+    for _pg in res.get("pages") or []:
+        _h = _pg.get("height") or 0
+        for _b in _pg.get("blocks") or []:
+            _bb = _b.get("bbox") or []
+            if len(_bb) < 4 or not _h or _b.get("role") in ("header", "footer", "page_number"):
+                continue
+            if _bb[1] > _h * 0.92 or _bb[3] < _h * 0.08:
+                _out_of_band.append(f"p{_pg.get('page')} {_b.get('role')} {(_b.get('text') or '')[:24]}")
     checks = {
         "页覆盖": {"ok": res["pages_parsed"] == res["n_pages"],
                    "detail": f"{res['pages_parsed']}/{res['n_pages']}"},
@@ -808,9 +834,15 @@ def main(argv: list[str] | None = None) -> int:
         "表格单元归属": {"ok": not orphans,
                          "detail": f"未归属文字 {len(orphans)} 块"
                                    + ("（已列进 gaps 与 result.json）" if orphans else "")},
+        "正文区外的块": {"ok": not _out_of_band, "detail": (
+            "块框落在正文区外但未判为页眉页脚：" + "；".join(_out_of_band[:5])
+            if _out_of_band else "全部块要么在正文区，要么已判为页眉页脚")},
         "区块均有依据": {"ok": all(b.get("why") for b in blocks),
                          "detail": f"{sum(1 for b in blocks if b.get('why'))}/{len(blocks)} 块带 why"},
     }
+    if _out_of_band:
+        gaps.append(f"{len(_out_of_band)} 个块框落在正文区外但未判为页眉页脚："
+                    + "；".join(_out_of_band[:5]) + "（可能是上下标、脚注标记或页眉残留，需人工核）")
 
     # 读不出的页要有一份可读清单：哪几页、为什么读不出、需要什么才能继续。
     # 状态看交付物：只要有页解析出来且抽到了文字，parsed.md 就是真产物；

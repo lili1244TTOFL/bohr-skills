@@ -144,7 +144,7 @@ def build_index(notes: dict, case_id: str) -> dict:
             tokens.setdefault(t, []).append(kid)
     rev = {t: ids[:20] for t, ids in tokens.items()}
     return {"case_id": case_id, "n_items": len(items), "n_tokens": len(rev),
-            "如何查": "python scripts/query.py --index index.json --q <词>",
+            "如何查": "index.json 是 词->块 id 的映射，可用任意 JSON 工具按词取块；本包不提供独立查询脚本",
             "items": items, "tokens": rev}
 
 

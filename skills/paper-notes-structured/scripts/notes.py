@@ -712,7 +712,7 @@ def to_markdown(res: dict) -> str:
                  f"顺序一致：{cov.get('order_ok')}")
     lines.append(f"- 正文块 {cov.get('blocks_kept')} 个，归节 {cov.get('blocks_assigned')} 个；"
                  f"按角色排除 {cov.get('excluded_by_role')}")
-    lines.append(f"- 知识点 {len(know)} 条；索引词条见 `index.json`（`scripts/query.py` 可查）")
+    lines.append(f"- 知识点 {len(know)} 条；索引词条见 `index.json`（词 -> 块 id，可用任意 JSON 工具按词取块）")
     return "\n".join(lines) + "\n"
 
 
