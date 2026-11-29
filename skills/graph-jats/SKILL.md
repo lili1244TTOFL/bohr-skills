@@ -88,11 +88,11 @@ python run.py --input <材料目录> --graph <输出目录>/graph.json --out <�
 | G08 | 查询至少 4 条 |
 | G09 | 合并与冲突记录存在 |
 | G10 | 每个节点有 paragraph_id |
-| G11 | case_id 非空 |
-| G12 | 跨篇边与带 other_side 的边证据齐 |
-| G13 | 八类实体覆盖情况（记录，不压状态）|
+| G11 | case_id 非空，且能对应到输入材料（不是目录名兜底） |
+| G12 | 两端来源不同的边、以及任何带 other_side_quote 的边，两侧都要有 source_id 与 quote |
+| G13 | 八类实体各出现几次；缺席的类型只记录进 entity_coverage.absent，不压状态 |
 | G14 | merge 候选是节点 id |
-| G16 | 每条查询有 result |
+| G16 | 每条查询都有非空 result；空 result 说明查询没真跑 |
 
 不过项会写进 `check_report.md`，`result.json` 的 `运行状态` 变 `partial`。
 
