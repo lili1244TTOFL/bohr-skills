@@ -372,7 +372,7 @@ def main(argv=None) -> int:
     for p in residual:
         if p["code"] in AUTHOR_CODES:
             gaps.append(f"改稿残留（需作者补，不压状态）：{p['code']} {p['detail']}")
-    status = "success" if revised.strip() and not blocking else "partial"
+    status = "success" if (revised.strip() and not blocking and not residual) else "partial"
     if not bib:
         status = "partial"      # 题面点名「文献库为空」：不核引用就不能称完成
 

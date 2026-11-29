@@ -601,7 +601,7 @@ def add_cites(lines_by_section: dict, bib: dict, draft_keys: list[str]) -> dict:
                 core = sent.rstrip(PUNCT)
                 tail = sent[len(core):]
                 tag = fmt_keys(keys)
-                rebuilt.append(f"{core} {tag}〔补引 B{len(records) + 1}〕{tail}")
+                rebuilt.append(f"{core} {tag}{tail}")
                 records.append({"index": len(records) + 1, "section": name, "line": no,
                                 "sentence": sent, "added": keys, "rule": rule, "basis": basis})
             new_lines.append((no, join_parts(rebuilt) if rebuilt else line))
@@ -960,7 +960,7 @@ def render(secs, grp, cites, evid, bib, draft, gap_rows, crit_rows,
     L = ["# 引言与相关工作（改写稿）", "",
          "> 由 `compose.py` 依原稿与 bib 生成：去套话、分组、补引、证据指向、转述对照、空白推导六件事；"
          "不改写有内容的原句，不编编号、不编条目字段。",
-         "> 句中〔补引 Bn〕〔补指向 Cn〕〔空白出处待补〕是工具插入的标注，编号对应文末 §B/§C/§G；"
+"> 句中〔补指向 Cn〕〔空白出处待补〕是工具插入的待办标注，编号对应文末 §C/§G；补引已写成引用标记，不插占位符。"
          "定稿前逐条处理。", ""]
     out = sections_out(secs, grp, cites, evid)
 
@@ -987,7 +987,7 @@ def render(secs, grp, cites, evid, bib, draft, gap_rows, crit_rows,
                  f"{cell(r['claim'])} | {cell(r['cond'])} | {cell(r['limit'])} | "
                  f"{cell('、'.join(r['missing']) or '无')} |")
 
-    L += ["", "## B 补引记录（文中〔补引 n〕对应此处编号）", ""]
+    L += ["", "## B 补引记录（正文引用标记与条目对应表）", ""]
     if cites["records"]:
         L += ["| # | 段 | 原稿行 | 补入条目 | 判据 | 依据 | 原句 |", "|-|-|-|-|-|-|-|"]
         for r in cites["records"]:

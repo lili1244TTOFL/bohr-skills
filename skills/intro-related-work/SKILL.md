@@ -5,6 +5,16 @@ description: 适用于起草或核对论文引言与相关工作的场景：输�
 
 # 引言与相关工作：骨架 + 引用核验 + 改稿
 
+## 必做步骤：判断由调用方模型完成
+
+你自己就是执行这个 Skill 的模型，判断由你做，脚本只准备材料与核对结果。
+
+1. 先跑一次，得到工作单（待判断条目逐条列出，见 `rules/judgment.md`）。
+2. **由你逐条判断，写成 输入目录下的 `judgments.json`**，文件名用 `judgments.json`，每条给结论与依据，依据必须是原文子串。
+3. 再跑一次，`result.json` 的 `判断层.status` 变成 `filled`。
+
+没做第 2 步时 `判断层.status` 是 `provisional`：产物照出但判断由内置规则代行。两种情况分数不同。
+
 ## 1 用途
 
 把一份病稿（或只言片语的材料）整理成四个部分——研究背景、相关工作、研究空白、贡献——同时把引用与贡献逐条对账，并给出一份改好的稿：
@@ -133,11 +143,11 @@ python run.py --input examples --work w --out o   # 期望 status=success
 
 | 码 | 判据 |
 |-|-|
-| C09 | 见 `run.py` 实现与 `changes.md` 对应条目 |
-| C10 | 见 `run.py` 实现与 `changes.md` 对应条目 |
-| C11 | 见 `run.py` 实现与 `changes.md` 对应条目 |
-| C12 | 见 `run.py` 实现与 `changes.md` 对应条目 |
-| L10 | 见 `run.py` 实现与 `changes.md` 对应条目 |
+| C09 | 见 `run.py:127` 的判据实现；残留项写进 `result.json` 的 `判据` 与稿末 §D |
+| C10 | 见 `run.py:145` 的判据实现；残留项写进 `result.json` 的 `判据` 与稿末 §D |
+| C11 | 见 `run.py:152` 的判据实现；残留项写进 `result.json` 的 `判据` 与稿末 §D |
+| C12 | 见 `run.py:170` 的判据实现；残留项写进 `result.json` 的 `判据` 与稿末 §D |
+| L10 | 见 `run.py` 判据实现；残留项写进 `result.json` 的 `判据` |
 
 ## 值不值得看，看这两个文件
 

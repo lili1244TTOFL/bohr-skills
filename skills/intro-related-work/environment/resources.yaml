@@ -1,5 +1,5 @@
 skill: ../SKILL.md
-version: 1.1.0
+version: 2.0.0
 install: 无需安装，纯标准库（Python 3.10+）
 entry: run.py
 source: 自制，语法依据 Python 官方文档 re/json/pathlib 模块
