@@ -1,21 +1,21 @@
 {
  "case_id": "graph-demo",
  "阅读/解析结果": {
-  "nodes": 30,
-  "edges": 28,
-  "queries": 4
+  "nodes": 23,
+  "edges": 23,
+  "queries": 6
  },
  "证据与边界": {
   "checks": [
    {
     "code": "G01",
     "ok": true,
-    "detail": "节点 30"
+    "detail": "节点 23"
    },
    {
     "code": "G02",
     "ok": true,
-    "detail": "边 28"
+    "detail": "边 23"
    },
    {
     "code": "G03",
@@ -45,7 +45,7 @@
    {
     "code": "G08",
     "ok": true,
-    "detail": "查询 4 条"
+    "detail": "查询 6 条"
    },
    {
     "code": "G09",
@@ -60,7 +60,7 @@
    {
     "code": "G10",
     "ok": true,
-    "detail": "节点缺 paragraph_id 0/30"
+    "detail": "节点缺 paragraph_id 0/23"
    },
    {
     "code": "G13",
@@ -86,94 +86,84 @@
  "gaps": [],
  "uncertainty": [],
  "判断层": {
-  "n": 10,
+  "n": 9,
   "rows": [
    {
     "item": "同名判断",
     "candidates": [
-     "primary:BERT",
-     "secondary:BERT"
+     "dataset:sst-2-primary",
+     "dataset:sst-2-secondary"
     ],
     "decision": "keep_separate",
-    "basis": "We fine-tune BERT on SST-2",
+    "basis": "primary JATS-P-0007 写 \"We fine-tune BERT on SST-2 and report accuracy of 0.91\"，secondary JATS-P-0012 写 \"We evaluate BERT on SST-2 as well, and report F1 scores across datasets.\"；两篇指标不同（accuracy 与 F1），都没报版次和划分，是两个评测实例。",
     "filled_by": "graph.json"
    },
    {
     "item": "同名判断",
     "candidates": [
-     "primary:SST-2",
-     "secondary:SST-2"
+     "material:annotated-corpus-primary",
+     "material:annotated-corpus-secondary"
     ],
     "decision": "keep_separate",
-    "basis": "We evaluate BERT on SST-2 as well",
+    "basis": "primary JATS-P-0010 写 \"Our annotated corpus contains 12 000 abstracts from computational linguistics.\"，secondary JATS-P-0017 写 \"The annotated corpus is released with sentence-level classification labels.\"；规模、来源、发布方式都对不上，没有共享标识，不是同一份语料。",
     "filled_by": "graph.json"
    },
    {
     "item": "同名判断",
     "candidates": [
-     "primary:annotated-corpus",
-     "secondary:annotated-corpus"
+     "method:bert",
+     "method:transformer-encoder"
     ],
     "decision": "keep_separate",
-    "basis": "Our annotated corpus contains 12 000 abstracts from computational linguistics.",
+    "basis": "泛指的 \"The transformer encoder\"（JATS-P-0008）与具名模型 \"BERT\"（JATS-P-0007 \"We fine-tune BERT on SST-2\"）不是同一对象；同类类别与具体模型不合并。",
     "filled_by": "graph.json"
    },
    {
     "item": "同名判断",
     "candidates": [
-     "primary:contrastive-learning",
-     "secondary:contrastive-learning"
+     "method:cnn-baseline",
+     "method:gnn-baseline"
     ],
     "decision": "keep_separate",
-    "basis": "The transformer encoder is trained with a contrastive learning objective on Wikitext.",
+    "basis": "两个基线架构不同、评在不同数据上：JATS-P-0009 的 \"the CNN baseline\" 在 SST-2，JATS-P-0013 的 \"graph neural network baseline\" 在 MS MARCO；无实例级同一性证据。",
     "filled_by": "graph.json"
    },
    {
     "item": "同名判断",
     "candidates": [
-     "primary:transformer-encoder",
-     "primary:BERT"
+     "metric:accuracy",
+     "metric:f1"
     ],
     "decision": "keep_separate",
-    "basis": "The transformer encoder is trained with a contrastive learning objective on Wikitext.",
-    "filled_by": "graph.json"
-   },
-   {
-    "item": "同名判断",
-    "candidates": [
-     "primary:classification-task",
-     "secondary:classification-task"
-    ],
-    "decision": "keep_separate",
-    "basis": "in our classification experiments",
+    "basis": "JATS-P-0007 报 \"accuracy of 0.91\"，JATS-P-0012 报 \"F1 scores\"；两个指标不是别名，数值不可直接并列。",
     "filled_by": "graph.json"
    },
    {
     "item": "冲突记录",
-    "about": "SST-2 上 2.1 个 accuracy 点的优势算谁的实验",
-    "kind": "attribution",
-    "basis": "前句是 'We fine-tune' 与 'our classification experiments'，后句 'Devlin et al. reported' 把 2.1 点转给第三方；本论文没有自己的 CNN 基线数字。",
-    "filled_by": "graph.json"
-   },
-   {
-    "item": "冲突记录",
-    "about": "SST-2 上 accuracy 与 F1 无法对齐",
+    "about": "SST-2 两篇报的指标不可比",
     "kind": "metric",
-    "basis": "'report accuracy of 0.91' 与 'report F1 scores across datasets' 是不同指标，后者还没有给出任何数值，不能换算或直接比较。",
+    "basis": "同一 benchmark 名下一个报 accuracy、一个报 F1，两篇都没给数据划分和版次；不能把 0.91 与 F1 并列或合成一个结论。",
     "filled_by": "graph.json"
    },
    {
     "item": "冲突记录",
-    "about": "SST-2 分类增益的来源：attention 还是 contrastive learning",
+    "about": "对比学习证据不能跨篇合成",
     "kind": "missing_common_ground",
-    "basis": "'attention accounts for most of the gain' 与 'BERT benefits from contrastive learning' 都声称解释 SST-2 的增益，但两篇没有共同的消融设置、共享基线或同一 tokenizer 说明。",
+    "basis": "一边是 Wikitext 上 transformer encoder 的训练目标，一边是 SST-2 上 BERT 的 ablation；语料与模型都不同，只留跨篇 supports 边并分开写条件，不合成一个结论。",
     "filled_by": "graph.json"
    },
    {
     "item": "冲突记录",
-    "about": "secondary 的 F1 结论缺少数值与数据集范围",
-    "kind": "metric",
-    "basis": "'report F1 scores across datasets' 声称跨数据集 F1，但正文只出现 SST-2 与 MS MARCO；'does not improve F1 on MS MARCO' 没给基线与本方法的分数。",
+    "about": "BERT 领先 CNN 的 2.1 点是转述",
+    "kind": "attribution",
+    "basis": "句首是 \"Devlin et al. reported\"，属他人转述；该 outperforms 边 attribution 记 reported，不是 primary 自己的复现，图里也没有 primary 自己的 CNN 对照数值。",
+    "filled_by": "graph.json"
+   },
+   {
+    "item": "冲突记录",
+    "about": "GNN 在 MS MARCO 未提升 F1 与 SST-2 上的转述结论不互斥",
+    "kind": "missing_common_ground",
+    "basis": "数据集、模型、指标都不同，两句可以同真，不是互斥断言；所以不建 contradicts 边，否定结果只留在 secondary 内部（finding + evaluates_on）。",
     "filled_by": "graph.json"
    }
   ]
