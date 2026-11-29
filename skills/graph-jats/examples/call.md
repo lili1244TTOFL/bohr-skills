@@ -7,7 +7,8 @@
 ## 命令
 
 ```bash
-python run.py --input /input --graph /app/output/graph.json --out /app/output
+python run.py --input <材料目录> --graph <输出目录>/graph.json --out <输出目录>
+# 容器内用 /input 与 /app/output；本机必须换绝对路径，二选一
 ```
 
 先由模型写出 `/app/output/graph.json`，再跑这条命令做修补与校验。

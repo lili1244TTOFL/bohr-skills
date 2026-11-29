@@ -1,6 +1,6 @@
 ---
 name: graph-jats
-description: 把两篇论文的段落材料合成一张可查询、可复核的知识图谱。当任务要求抽实体与关系、判同名与冲突、为每条边绑原文证据、或产出 graph.json / 三元组 / 可执行查询时使用。你自己写图，脚本只做修补与14 项校验。
+description: 把两篇论文的段落材料合成一张可查询、可复核的知识图谱。当任务要求抽实体与关系、判同名与冲突、为每条边绑原文证据、或产出 graph.json / 三元组 / 可执行查询时使用。你自己写图，脚本只做修补与15 项校验。
 ---
 
 # 构建可查询知识图谱
@@ -11,9 +11,23 @@ description: 把两篇论文的段落材料合成一张可查询、可复核的�
 
 - [ ] 1. 读 `/input` 下全部材料：`primary-material.json`、`secondary-material.json`、`corpus-manifest.json`、`case.json`。段落 id 用材料里的 `paragraph_id`，它是 JATS 段落 ID，不是 PDF 页码。
 - [ ] 2. 自己写出 `/app/output/graph.json`，格式见下节。
-- [ ] 3. 跑校验：`python run.py --input /input --graph /app/output/graph.json --out /app/output`
+- [ ] 3. 跑校验，命令见下方「两种环境」一节。
 - [ ] 4. 读 `/app/output/check_report.md`，有不过项就改 `graph.json` 再跑一次，最多两轮。
 - [ ] 5. 校验通过后确认 `result.json` 有三个契约键。
+
+## 两种环境
+
+**平台容器内**（`/input` 只读挂载，`/app/output` 为输出）：
+
+```bash
+python run.py --input /input --graph /app/output/graph.json --out /app/output
+```
+
+**本机执行**（`/input`、`/app/output` 会被当成盘符路径，必须换绝对路径）。两条命令二选一，不要都跑：
+
+```bash
+python run.py --input <材料目录> --graph <输出目录>/graph.json --out <输出目录>
+```
 
 ## graph.json 格式
 
@@ -58,9 +72,27 @@ description: 把两篇论文的段落材料合成一张可查询、可复核的�
 至少 4 条查询，其中 1 条跨篇。每条给问题、表达式、结果。
 查询跑不出结果时保留语句与空结果，写明原因。
 
-## 14 项校验
+## 15 项校验
 
-`run.py` 查14 项：节点非空、边非空、类型白名单、悬空边、缺证据边、证据是否原文子串、重复节点、查询条数、合并与冲突记录存在。
+`run.py` 查 15 个码，逐项判过不过：
+
+| 码 | 查什么 |
+|-|-|
+| G01 | 节点非空 |
+| G02 | 边非空 |
+| G03 | 实体类型在白名单内 |
+| G04 | 无悬空边 |
+| G05 | 每条边带 quote |
+| G06 | quote 是该段落原文子串 |
+| G07 | 同篇无重复节点 |
+| G08 | 查询至少 4 条 |
+| G09 | 合并与冲突记录存在 |
+| G10 | 每个节点有 paragraph_id |
+| G11 | case_id 非空 |
+| G12 | 跨篇边与带 other_side 的边证据齐 |
+| G13 | 八类实体覆盖情况（记录，不压状态）|
+| G14 | merge 候选是节点 id |
+| G16 | 每条查询有 result |
 
 不过项会写进 `check_report.md`，`result.json` 的 `运行状态` 变 `partial`。
 
@@ -81,7 +113,7 @@ description: 把两篇论文的段落材料合成一张可查询、可复核的�
 
 | 状态 | 触发条件 | 写到哪 |
 |-|-|-|
-| `success` | 14 项校验全过，`gaps` 为空或只含实体缺席说明 | `result.json` 的 `运行状态` |
+| `success` | 15 项校验全过，`gaps` 为空或只含实体缺席说明 | `result.json` 的 `运行状态` |
 | `partial` | 有校验不过项，或材料不全、单篇建图、证据被替换过 | 同上，`gaps` 逐条写原因 |
 | `blocked` | 输入目录为空、找不到模型产出的 `graph.json`、材料全部不可读 | 同上，附可人工接管位置 |
 

@@ -236,7 +236,8 @@ def main(argv=None) -> int:
     if not gp.exists():
         res = {"case_id": inp.name, "status": "blocked", "运行状态": "blocked",
                "阅读/解析结果": {}, "证据与边界": {"gaps": [f"未找到模型产出的图：{gp}"]},
-               "gaps": [f"未找到模型产出的图：{gp}"], "uncertainty": ["无图可校验"]}
+               "gaps": [f"未找到模型产出的图：{gp}"], "uncertainty": ["无图可校验"],
+               "output_contract": {"阅读/解析结果": None, "证据与边界": None, "运行状态": None}}
         (out / "result.json").write_text(json.dumps(res, ensure_ascii=False, indent=1), encoding="utf-8")
         print(json.dumps({"ok": False, "status": "blocked"}, ensure_ascii=False))
         return 1
@@ -315,7 +316,7 @@ def main(argv=None) -> int:
                         + [str(r.get("basis")) for r in _basis_rows if r.get("decision") == "undetermined"]
                         + [c["detail"] for c in failed]),
         "判断层": {"n": len(_basis_rows), "rows": _basis_rows},
-        "output_contract": {k: (result_ref.get(k) if isinstance(result_ref, dict) else None)
+        "output_contract": {k: None
                             for k in _contract} if _contract else {},
         "entity_coverage": g.get("entity_coverage") or {},
         "未报告项": g.get("unreported") or d0.get("unreported") or [],
@@ -324,6 +325,9 @@ def main(argv=None) -> int:
     for _k in _contract:
         if _k not in result:
             result[_k] = None
+    # 主路径回填：把契约字段映射成顶层实际值
+    if isinstance(result.get("output_contract"), dict) and result["output_contract"]:
+        result["output_contract"] = {k: result.get(k) for k in list(result["output_contract"])}
     (out / "result.json").write_text(json.dumps(result, ensure_ascii=False, indent=1), encoding="utf-8")
     print(json.dumps({"ok": True, "status": status, "nodes": len(g["nodes"]),
                       "edges": len(g["edges"]), "repairs": len(log),
