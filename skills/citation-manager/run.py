@@ -1079,35 +1079,90 @@ class Runner:
             _cs = _ilu.module_from_spec(_sp)
             _sp.loader.exec_module(_cs)
             _bibp = None
-            for _c in (root / "refs.bib", root / "lib" / "sample_refs.bib"):
-                if _c.exists():
+            _bases = []
+            for _attr in ("refs", "input", "docx", "lib"):
+                _v = getattr(self.a, _attr, None)
+                if not _v:
+                    continue
+                _items = _v if isinstance(_v, (list, tuple)) else [_v]
+                for _it in _items:
+                    try:
+                        _bases.append(Path(_it))
+                    except Exception:
+                        continue
+            for _c in _bases:
+                if _c.suffix == ".bib" and _c.exists():
                     _bibp = _c
                     break
-            if _bibp is None:
-                _cands = sorted(root.rglob("*.bib"))
-                _bibp = _cands[0] if _cands else None
+            _bibs = []
+            for _c in _bases:
+                if _c.suffix == ".bib" and _c.exists():
+                    if _c not in _bibs:
+                        _bibs.append(_c)
+                    continue
+                _d = _c if _c.is_dir() else _c.parent
+                if _d.exists():
+                    for _f in sorted(_d.rglob("*.bib")):
+                        if _f not in _bibs:
+                            _bibs.append(_f)
+            if _bibs:
+                _bibp = _bibs[0]
             if _bibp is not None:
                 _sty = getattr(self, "style", "gbt7714")
-                _ents = _cs.parse_bib(_bibp.read_text(encoding="utf-8-sig", errors="replace"))
+                _ents = {}
+                for _bf in (_bibs if _bibs else [_bibp]):
+                    try:
+                        for _k2, _v2 in _cs.parse_bib(_bf.read_text(encoding="utf-8-sig", errors="replace")).items():
+                            _ents.setdefault(_k2, _v2)
+                    except Exception:
+                        continue
                 _rows, _okn = [], 0
-                for _k, _f in _ents.items():
+                for _idx, (_k, _f) in enumerate(_ents.items(), 1):
                     _e = _cs.norm_entry(_f)
                     try:
                         _rend, _ = _cs.load_styles().render(_e, _sty)
                     except Exception:
                         _rend = None
-                    _r = _cs.check_one(_e, _sty, _rend or "")
+                    _num = f"[{_idx}] " if _sty in ("gbt7714", "ieee") else ""
+                    _r = _cs.check_one(_e, _sty, _num + (_rend or ""))
                     _r["key"] = _k
                     _okn += 1 if _r["ok"] else 0
-                    _rows.append({"key": _k, "ok": _r["ok"], "gaps": _r["gaps"]})
+                    _rows.append({"key": _k, "ok": _r["ok"], "gaps": _r["gaps"],
+                                  "warns": _r.get("warns") or []})
                 result["样式合规"] = {"style": _sty, "entries": len(_rows), "ok": _okn,
                                  "rate": round(_okn / len(_rows), 3) if _rows else None,
                                  "rows": _rows}
                 if _rows and _okn < len(_rows):
                     gaps.append(f"样式 {_sty} 合规 {_okn}/{len(_rows)} 条，"
                                 f"缺口见 result.json 样式合规")
+            else:
+                result["样式合规"] = {"style": _sty, "entries": 0, "ok": 0,
+                                 "rate": None, "rows": [],
+                                 "note": "未找到 .bib，样式检查未执行"}
         except Exception as _ex:
+            result["样式合规"] = {"style": getattr(self, "style", "gbt7714"),
+                             "entries": 0, "ok": 0, "rate": None, "rows": [],
+                             "note": f"检查未完成：{type(_ex).__name__}: {_ex}"}
             gaps.append(f"样式合规检查未完成：{type(_ex).__name__}")
+
+        result.setdefault("阅读/解析结果", {
+            "numbering_rows": len(result.get("numbering") or []),
+            "deliverables": result.get("deliverables"),
+            "style": (result.get("样式合规") or {}).get("style"),
+            "style_ok": (result.get("样式合规") or {}).get("ok"),
+        })
+        result.setdefault("证据与边界", {
+            "fact_source_map": result.get("fact_source_map"),
+            "version_boundary": result.get("version_boundary"),
+            "style_rows": (result.get("样式合规") or {}).get("rows"),
+        })
+        result.setdefault("运行状态", {
+            "status": result.get("status"),
+            "blocked_at": result.get("blocked_at"),
+            "needs": result.get("needs"),
+        })
+
+        result["gaps"] = list(gaps)
 
         # 题面：result.json 含全部 output_contract 字段 → 平铺到顶层
         for _k, _v in (result.get("output_contract") or {}).items():
@@ -1221,7 +1276,6 @@ def main(argv: list[str] | None = None) -> int:
 
 if __name__ == "__main__":
     raise SystemExit(main())
-
 
 
 

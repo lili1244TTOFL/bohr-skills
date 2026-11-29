@@ -1,0 +1,23 @@
+{
+  "case": "examples",
+  "expect": {
+    "status_in": [
+      "success",
+      "partial"
+    ],
+    "segments_min": 1,
+    "numbering_rows_min": 1,
+    "style_entries_min": 10,
+    "style_rate_min": 0.8,
+    "result_keys": [
+      "case_id",
+      "status",
+      "阅读/解析结果",
+      "证据与边界",
+      "运行状态",
+      "gaps"
+    ],
+    "no_error_gap": true
+  },
+  "run": "python run.py --input examples --work _w --out _o"
+}

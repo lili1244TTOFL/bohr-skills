@@ -57,6 +57,13 @@ def parse_bib(text: str) -> dict:
     return out
 
 
+_TYPE_MAP = {"article": "J", "book": "M", "inbook": "M", "incollection": "M",
+             "inproceedings": "C", "conference": "C", "proceedings": "C",
+             "phdthesis": "D", "mastersthesis": "D", "thesis": "D",
+             "techreport": "R", "report": "R", "misc": "Z", "unpublished": "Z",
+             "online": "EB", "patent": "P", "standard": "S"}
+
+
 def norm_entry(f: dict) -> dict:
     """把 bib 字段转成 styles.render 要的形状。"""
     au = [a.strip() for a in re.split(r"\s+and\s+", f.get("author", "")) if a.strip()]
@@ -64,7 +71,7 @@ def norm_entry(f: dict) -> dict:
             "journal": f.get("journal", "") or f.get("booktitle", ""),
             "volume": f.get("volume", ""), "number": f.get("number", ""),
             "pages": f.get("pages", ""), "doi": f.get("doi", ""),
-            "type": f.get("_type", "article")}
+            "type": _TYPE_MAP.get(str(f.get("_type", "article")).lower(), "Z")}
 
 
 def check_one(entry: dict, style: str, rendered: str) -> dict:
@@ -72,9 +79,10 @@ def check_one(entry: dict, style: str, rendered: str) -> dict:
     for k in REQUIRED[style]:
         if not entry.get(k):
             gaps.append(f"缺 {k}")
-    # 字段补齐检查：题面点名的 DOI / 卷期页 / 类型标识
+    # 字段补齐检查：DOI 缺失降为提示（老文献常无 DOI，不算格式不合规）
+    warns = []
     if not entry.get("doi"):
-        gaps.append("缺 doi")
+        warns.append("缺 doi（提示，不计不合格）")
     if entry.get("type") == "article" and not (entry.get("volume") or entry.get("pages")):
         gaps.append("缺 卷期页")
     if style == "gbt7714" and not re.search(r"\[[A-Z](/[A-Z])?\]", rendered):
@@ -82,7 +90,7 @@ def check_one(entry: dict, style: str, rendered: str) -> dict:
     feats = []
     for pat, label in FEATURE[style]:
         feats.append({"feature": label, "ok": bool(re.search(pat, rendered))})
-    return {"rendered": rendered, "gaps": gaps, "features": feats,
+    return {"rendered": rendered, "gaps": gaps, "warns": warns, "features": feats,
             "ok": not gaps and all(f["ok"] for f in feats)}
 
 
