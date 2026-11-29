@@ -44,7 +44,7 @@ import texcheck  # noqa: E402
 # autofix 能修的码：修复稿上还在 = 修复失败，压状态
 TOOL_CODES = {"T01", "T02", "T06", "T09", "T10", "T13"}
 # 结构性/编译必坏的码：规则不替作者决定，修复稿上还在 = 这份源码还不能用，压状态
-BLOCK_CODES = {"T07", "T08", "T11", "T12", "T18"}
+BLOCK_CODES = {"T07", "T08", "T11", "T12", "T18", "T19", "T20"}
 JUNK = (".aux", ".log", ".out", ".toc", ".lof", ".lot", ".bbl", ".blg", ".fls",
         ".fdb_latexmk", ".synctex.gz", ".nav", ".snm", ".vrb", ".bcf", ".run.xml",
         ".idx", ".ind", ".ilg", ".glo", ".gls", ".xdv")
@@ -493,7 +493,7 @@ def _run(args, t0: float) -> int:
 
     # ---------- 状态与门槛 ----------
     # 编译不参与 status：编译失败/跳过只进 compile 与 gaps，交付判定只看 fixed.tex 的结构闸门
-    status = "success" if (not left_tool and not left_block) else "partial"
+    status = ("success" if (not left_tool and not left_block and compile_state == "pass") else "partial")
     gates = {
         "静态结构": {"ok": not left_block, "n": len(left_block),
                      "codes": sorted({p["code"] for p in left_block})},
@@ -927,10 +927,11 @@ def _report_md(case_id: str, result: dict, info: dict, c1: dict, c2: dict, fx: d
     if build.get("skipped") == "no_compile":
         L.append("- `--no-compile`：未编译。")
     elif build.get("skipped") == "no_tex_distribution":
-        L.append(f"- 本机没有 `{build.get('engine')}`（也没有 latexmk）：未编译、未生成 PDF。")
-        L.append("- 用固定结构闸门替代：T07 环境配对 / T08 花括号 / T11 表格列数 / "
-                 "T12 数学定界符 / T18 文档骨架 全过 = 结构上可编译；"
-                 f"修复稿这几项残留 {len(result['规则命中']['结构性残留'])} 条。")
+        L.append(f"- 本机没有 `{build.get('engine')}`（也没有 latexmk）：未编译、未生成 PDF，**编译结果无从验证**。")
+        L.append("- 只做了静态结构闸门：T07 环境配对 / T08 花括号 / T11 表格列数 / "
+                 "T12 数学定界符 / T18 文档骨架。这几项全过不等于能编译通过，"
+                 "缺 `\\bibliography`、`\\input` 目标缺失、编码声明缺失这类问题闸门不查。"
+                 f"修复稿结构性残留 {len(result['规则命中']['结构性残留'])} 条。")
     else:
         base = build.get("baseline") or {}
         L += [f"- 引擎：`{build.get('engine')}`；轮次：{len(build.get('rounds') or [])}",

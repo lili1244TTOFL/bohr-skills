@@ -5,6 +5,16 @@ description: 适用于需要核对 LaTeX 稿件能否编译、并把修好的源
 
 # LaTeX 编译守卫
 
+## 必做步骤：判断由调用方模型完成
+
+你自己就是执行这个 Skill 的模型，判断由你做，脚本只准备材料与核对结果。
+
+1. 先跑一次，得到工作单（待判断条目逐条列出，见 `rules/judgment.md`）。
+2. **由你逐条判断，写成 输入目录下的 `judgments.json`**，文件名用 `judgments.json`，每条给结论与依据，依据必须是原文子串。
+3. 再跑一次，`result.json` 的 `判断层.status` 变成 `filled`。
+
+没做第 2 步时 `判断层.status` 是 `provisional`：产物照出但判断由内置规则代行。两种情况分数不同。
+
 ## 1 用途
 
 输入一份 `.tex`（可带 `.bib`），产出以下 5 项（PDF 有条件）：
@@ -224,13 +234,13 @@ python run.py --input examples --out output --work work
 |-|-|
 | F07 | 见代码实现 |
 | F08 | 见代码实现 |
-| T12 | 见代码实现 |
-| T13 | 见代码实现 |
-| T14 | 见代码实现 |
-| T15 | 见代码实现 |
-| T16 | 见代码实现 |
-| T17 | 见代码实现 |
-| T18 | 见代码实现 |
+| T12 | 数学定界符不闭合（`$`、`\[\]`、`\(`、equation 环境） | error |
+| T13 | 标签冲突（同一 label 被多处定义或层级错位） | error |
+| T14 | 文献缺条（cite 键在 bib 与模板里都找不到） | error |
+| T15 | 文献缺条且标签冲突同时出现 | error |
+| T16 | 模板必填项缺失 | error |
+| T17 | 素材缺失（图片/表格/数据文件找不到） | error |
+| T18 | 文档骨架缺失（`\documentclass`、`\begin{document}`/`\end{document}`） | error |
 
 脚本：`scripts/build.py`（编译，失败时收集全部错误）、`scripts/project.py`（工程扫描）、`rules/templates.json`（模板必填项）。
 模板必填项与编译证据落到 `report.md` 与 `result.json`。
