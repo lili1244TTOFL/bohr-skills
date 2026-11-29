@@ -1026,8 +1026,10 @@ def render(secs, grp, cites, evid, bib, draft, gap_rows, crit_rows,
         pend.append(f"相关工作 {'、'.join('L' + str(x) for x in sorted(set(lines_)))}："
                     f"@{k} 未写局限 —— 转述对照缺一项，空白推导要用它，请作者补一句适用范围或失效条件")
     if pend:
-        for i, p in enumerate(pend, 1):
+        for i, p in enumerate(pend[:5], 1):
             L.append(f"{i}. {p}")
+        if len(pend) > 5:
+            L.append(f"（共 {len(pend)} 条，余下 {len(pend) - 5} 条见 result.json 的 判据 与 版本与边界）")
     else:
         L.append("（无。）")
 
