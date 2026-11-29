@@ -58,7 +58,7 @@ NEG_ZH_EXCEPT = ("不同", "不断", "不仅", "不但", "不论", "无论", "�
                  "未来")
 HEDGE_RE = re.compile(
     r"\b(?:may|might|could|possibly|likely|probably|suggests?|suggested|appears?|"
-    r"appeared|seems?|seemed|tends? to)\b|可能|或许|似乎|大概", re.I)
+    r"seems?|seemed|tends? to)\b|可能|或许|似乎|大概|推测|暗示|提示", re.I)
 PRONOUN_RE = re.compile(r"\b(?:it|its|they|them|their|this|these|those)\b", re.I)
 
 # 单位别名：原文/译文两侧都归一到同一 canonical，中文单位与英文单位等价
@@ -683,7 +683,7 @@ def compare_segment(seg: dict) -> list[dict]:
                     "src": missing, "tgt": extra})
     for kind, fn in (("neg", count_neg), ("hedge", lambda t: len(HEDGE_RE.findall(t)))):
         n1, n2 = fn(src), fn(tgt)
-        if n1 != n2:
+        if (n1 != n2) if kind == "neg" else ((n1 > 0) != (n2 > 0)):
             out.append({"code": "Q03", "seg": seg["id"], "kind": kind,
                         "detail": f"{'否定' if kind == 'neg' else '限定/模糊'}数量不一致："
                                   f"原文 {n1} → 译文 {n2}",
