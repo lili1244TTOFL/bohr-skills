@@ -505,6 +505,13 @@ def unit_pairs(text: str) -> list[dict]:
     return out
 
 
+def _nfkc(s: str) -> str:
+    """全角转半角、兼容字符归一，供比对用（不改原文）。"""
+    import unicodedata as _u
+    s = _u.normalize("NFKC", str(s))
+    return s.replace("（", "(").replace("）", ")").replace("［", "[").replace("］", "]")
+
+
 def tokens_of(text: str, role: str = "body") -> dict:
     """逐类抽保护标记：数字 / 数字-单位 / 引用 / 图表编号 / 公式编号 / 行内公式。"""
     eqs = [m.group(1) for m in EQ_MENTION_RE.finditer(text)]
@@ -668,7 +675,7 @@ def compare_segment(seg: dict) -> list[dict]:
     if not tgt:
         return []
     out: list[dict] = []
-    st, tt = tokens_of(src, seg["role"]), tokens_of(tgt, seg["role"])
+    st, tt = tokens_of(_nfkc(src), seg["role"]), tokens_of(_nfkc(tgt), seg["role"])
     for kind in ("num", "unit", "cite", "figtab", "eqno", "math"):
         a, b = multiset(st[kind]), multiset(tt[kind])
         if a == b:
