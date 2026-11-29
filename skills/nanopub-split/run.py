@@ -1287,9 +1287,17 @@ def main(argv=None) -> int:
     _jf = root / "judgments.json"
     if _jf.exists():
         try:
-            _filled = {x.get("id"): x for x in
-                       (json.loads(_jf.read_text(encoding="utf-8-sig")).get("items") or [])
-                       if x.get("id")}
+            _raw_items = json.loads(_jf.read_text(encoding="utf-8-sig")).get("items") or []
+            _filled, _badkeys = {}, []
+            for x in _raw_items:
+                _k = x.get("id") or x.get("item") or x.get("sentence_id")
+                if _k:
+                    _filled[_k] = x
+                else:
+                    _badkeys.append(sorted(x.keys()))
+            if _badkeys:
+                gaps.append("judgments.json 有 %d 条缺 id/item 键，已跳过：%s"
+                            % (len(_badkeys), _badkeys[:3]))
         except Exception:
             _filled = {}
     else:
