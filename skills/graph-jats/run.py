@@ -85,11 +85,23 @@ def repair(g: dict, paras: dict) -> tuple[dict, list]:
 
     # P2 悬空边：端点不存在则丢弃
     edges = []
+    _alias = {}
+    for n in keep:
+        _alias[str(n.get("id"))] = n.get("id")
+        for k in (n.get("label"), str(n.get("label") or "").lower()):
+            if k:
+                _alias.setdefault(str(k), n.get("id"))
+                _alias.setdefault(str(n.get("type")) + ":" + str(k), n.get("id"))
     for e in g.get("edges") or []:
-        if e.get("source") in ids and e.get("target") in ids:
+        s, tg = e.get("source"), e.get("target")
+        if s not in ids and s in _alias:
+            e["source"] = s = _alias[s]
+        if tg not in ids and tg in _alias:
+            e["target"] = tg = _alias[tg]
+        if s in ids and tg in ids:
             edges.append(e)
         else:
-            log.append({"code": "P2", "detail": f"丢弃悬空边 {e.get('source')}->{e.get('target')}"})
+            log.append({"code": "P2", "detail": "丢弃悬空边 %s->%s" % (s, tg)})
 
     # P3 证据修补：quote 不是原文子串时，用该段落首句替换并标明
     for e in edges:

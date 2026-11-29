@@ -1,0 +1,655 @@
+{
+ "nodes": [
+  {
+   "id": "primary:BERT",
+   "type": "method",
+   "label": "BERT",
+   "source_id": "primary",
+   "paragraph_id": "JATS-P-0007"
+  },
+  {
+   "id": "primary:SST-2",
+   "type": "dataset",
+   "label": "SST-2",
+   "source_id": "primary",
+   "paragraph_id": "JATS-P-0007"
+  },
+  {
+   "id": "primary:classification-task",
+   "type": "task",
+   "label": "text classification",
+   "source_id": "primary",
+   "paragraph_id": "JATS-P-0007"
+  },
+  {
+   "id": "primary:finding-accuracy-091",
+   "type": "finding",
+   "label": "BERT 在 SST-2 上 accuracy 0.91",
+   "source_id": "primary",
+   "paragraph_id": "JATS-P-0007"
+  },
+  {
+   "id": "primary:transformer-encoder",
+   "type": "method",
+   "label": "transformer encoder",
+   "source_id": "primary",
+   "paragraph_id": "JATS-P-0008"
+  },
+  {
+   "id": "primary:contrastive-learning",
+   "type": "method",
+   "label": "contrastive learning objective",
+   "source_id": "primary",
+   "paragraph_id": "JATS-P-0008"
+  },
+  {
+   "id": "primary:wikitext",
+   "type": "dataset",
+   "label": "Wikitext",
+   "source_id": "primary",
+   "paragraph_id": "JATS-P-0008"
+  },
+  {
+   "id": "primary:devlin-et-al",
+   "type": "author",
+   "label": "Devlin et al.",
+   "source_id": "primary",
+   "paragraph_id": "JATS-P-0009"
+  },
+  {
+   "id": "primary:cnn-baseline",
+   "type": "method",
+   "label": "CNN baseline",
+   "source_id": "primary",
+   "paragraph_id": "JATS-P-0009"
+  },
+  {
+   "id": "primary:finding-devlin-2-1",
+   "type": "finding",
+   "label": "BERT 在 SST-2 上比 CNN 基线高 2.1 accuracy points（引自 Devlin et al.）",
+   "source_id": "primary",
+   "paragraph_id": "JATS-P-0009"
+  },
+  {
+   "id": "primary:annotated-corpus",
+   "type": "dataset",
+   "label": "annotated corpus, 12 000 abstracts",
+   "source_id": "primary",
+   "paragraph_id": "JATS-P-0010"
+  },
+  {
+   "id": "primary:attention",
+   "type": "method",
+   "label": "attention",
+   "source_id": "primary",
+   "paragraph_id": "JATS-P-0011"
+  },
+  {
+   "id": "primary:finding-attention-gain",
+   "type": "finding",
+   "label": "attention 解释 SST-2 分类的大部分增益",
+   "source_id": "primary",
+   "paragraph_id": "JATS-P-0011"
+  },
+  {
+   "id": "secondary:BERT",
+   "type": "method",
+   "label": "BERT",
+   "source_id": "secondary",
+   "paragraph_id": "JATS-P-0012"
+  },
+  {
+   "id": "secondary:SST-2",
+   "type": "dataset",
+   "label": "SST-2",
+   "source_id": "secondary",
+   "paragraph_id": "JATS-P-0012"
+  },
+  {
+   "id": "secondary:finding-f1-across-datasets",
+   "type": "finding",
+   "label": "跨数据集报告 F1，正文无数值",
+   "source_id": "secondary",
+   "paragraph_id": "JATS-P-0012"
+  },
+  {
+   "id": "secondary:graph-neural-network",
+   "type": "method",
+   "label": "graph neural network baseline",
+   "source_id": "secondary",
+   "paragraph_id": "JATS-P-0013"
+  },
+  {
+   "id": "secondary:retrieval-task",
+   "type": "task",
+   "label": "retrieval",
+   "source_id": "secondary",
+   "paragraph_id": "JATS-P-0013"
+  },
+  {
+   "id": "secondary:ms-marco",
+   "type": "dataset",
+   "label": "MS MARCO",
+   "source_id": "secondary",
+   "paragraph_id": "JATS-P-0013"
+  },
+  {
+   "id": "secondary:finding-gnn-no-f1-gain",
+   "type": "finding",
+   "label": "复现中 GNN 未提升 MS MARCO 的 F1",
+   "source_id": "secondary",
+   "paragraph_id": "JATS-P-0014"
+  },
+  {
+   "id": "secondary:contrastive-learning",
+   "type": "method",
+   "label": "contrastive learning",
+   "source_id": "secondary",
+   "paragraph_id": "JATS-P-0016"
+  },
+  {
+   "id": "secondary:finding-ablation-contrastive",
+   "type": "finding",
+   "label": "消融显示 BERT 在 SST-2 上受益于对比学习",
+   "source_id": "secondary",
+   "paragraph_id": "JATS-P-0016"
+  },
+  {
+   "id": "secondary:annotated-corpus",
+   "type": "dataset",
+   "label": "annotated corpus, sentence-level labels",
+   "source_id": "secondary",
+   "paragraph_id": "JATS-P-0017"
+  },
+  {
+   "id": "secondary:classification-task",
+   "type": "task",
+   "label": "sentence-level classification",
+   "source_id": "secondary",
+   "paragraph_id": "JATS-P-0017"
+  },
+  {
+   "id": "paper:primary",
+   "type": "paper",
+   "label": "primary paper",
+   "source_id": "primary",
+   "paragraph_id": "JATS-P-0007"
+  },
+  {
+   "id": "paper:secondary",
+   "type": "paper",
+   "label": "secondary paper",
+   "source_id": "secondary",
+   "paragraph_id": "JATS-P-0012"
+  },
+  {
+   "id": "metric:accuracy@primary",
+   "type": "metric",
+   "label": "accuracy",
+   "source_id": "primary",
+   "paragraph_id": "JATS-P-0007",
+   "node_evidence": "We fine-tune BERT on SST-2 and report accuracy of 0.91 in our classification exp"
+  },
+  {
+   "id": "metric:f1@secondary",
+   "type": "metric",
+   "label": "F1",
+   "source_id": "secondary",
+   "paragraph_id": "JATS-P-0012",
+   "node_evidence": "We evaluate BERT on SST-2 as well, and report F1 scores across datasets."
+  },
+  {
+   "id": "material:corpus@primary",
+   "type": "material",
+   "label": "corpus",
+   "source_id": "primary",
+   "paragraph_id": "JATS-P-0010",
+   "node_evidence": "Our annotated corpus contains 12 000 abstracts from computational linguistics."
+  },
+  {
+   "id": "material:corpus@secondary",
+   "type": "material",
+   "label": "corpus",
+   "source_id": "secondary",
+   "paragraph_id": "JATS-P-0017",
+   "node_evidence": "The annotated corpus is released with sentence-level classification labels."
+  }
+ ],
+ "edges": [
+  {
+   "source": "primary:BERT",
+   "target": "primary:SST-2",
+   "type": "evaluates_on",
+   "source_id": "primary",
+   "paragraph_id": "JATS-P-0007",
+   "quote": "We fine-tune BERT on SST-2",
+   "attribution": "unknown"
+  },
+  {
+   "source": "primary:BERT",
+   "target": "primary:classification-task",
+   "type": "evaluates_on",
+   "source_id": "primary",
+   "paragraph_id": "JATS-P-0007",
+   "quote": "our classification experiments",
+   "attribution": "self"
+  },
+  {
+   "source": "primary:finding-accuracy-091",
+   "target": "primary:SST-2",
+   "type": "evaluates_on",
+   "source_id": "primary",
+   "paragraph_id": "JATS-P-0007",
+   "quote": "accuracy of 0.91",
+   "attribution": "unknown"
+  },
+  {
+   "source": "primary:finding-accuracy-091",
+   "target": "primary:BERT",
+   "type": "supports",
+   "source_id": "primary",
+   "paragraph_id": "JATS-P-0007",
+   "quote": "We fine-tune BERT on SST-2 and report accuracy of 0.91",
+   "attribution": "reported"
+  },
+  {
+   "source": "primary:transformer-encoder",
+   "target": "primary:contrastive-learning",
+   "type": "uses",
+   "source_id": "primary",
+   "paragraph_id": "JATS-P-0008",
+   "quote": "trained with a contrastive learning objective",
+   "attribution": "unknown"
+  },
+  {
+   "source": "primary:transformer-encoder",
+   "target": "primary:wikitext",
+   "type": "uses",
+   "source_id": "primary",
+   "paragraph_id": "JATS-P-0008",
+   "quote": "objective on Wikitext",
+   "attribution": "unknown"
+  },
+  {
+   "source": "primary:BERT",
+   "target": "primary:cnn-baseline",
+   "type": "outperforms",
+   "source_id": "primary",
+   "paragraph_id": "JATS-P-0009",
+   "quote": "BERT outperforms the CNN baseline on SST-2",
+   "attribution": "unknown"
+  },
+  {
+   "source": "primary:finding-devlin-2-1",
+   "target": "primary:BERT",
+   "type": "supports",
+   "source_id": "primary",
+   "paragraph_id": "JATS-P-0009",
+   "quote": "Devlin et al. reported that BERT outperforms the CNN baseline",
+   "attribution": "reported"
+  },
+  {
+   "source": "primary:devlin-et-al",
+   "target": "primary:finding-devlin-2-1",
+   "type": "supports",
+   "source_id": "primary",
+   "paragraph_id": "JATS-P-0009",
+   "quote": "Devlin et al. reported",
+   "attribution": "reported"
+  },
+  {
+   "source": "primary:attention",
+   "target": "primary:finding-attention-gain",
+   "type": "supports",
+   "source_id": "primary",
+   "paragraph_id": "JATS-P-0011",
+   "quote": "attention accounts for most of the gain",
+   "attribution": "unknown"
+  },
+  {
+   "source": "primary:finding-attention-gain",
+   "target": "primary:SST-2",
+   "type": "evaluates_on",
+   "source_id": "primary",
+   "paragraph_id": "JATS-P-0011",
+   "quote": "the gain on SST-2 classification",
+   "attribution": "unknown"
+  },
+  {
+   "source": "secondary:BERT",
+   "target": "secondary:SST-2",
+   "type": "evaluates_on",
+   "source_id": "secondary",
+   "paragraph_id": "JATS-P-0012",
+   "quote": "We evaluate BERT on SST-2 as well",
+   "attribution": "unknown"
+  },
+  {
+   "source": "secondary:finding-f1-across-datasets",
+   "target": "secondary:BERT",
+   "type": "supports",
+   "source_id": "secondary",
+   "paragraph_id": "JATS-P-0012",
+   "quote": "report F1 scores across datasets",
+   "attribution": "reported"
+  },
+  {
+   "source": "secondary:graph-neural-network",
+   "target": "secondary:retrieval-task",
+   "type": "uses",
+   "source_id": "secondary",
+   "paragraph_id": "JATS-P-0013",
+   "quote": "A graph neural network baseline is used for the retrieval task",
+   "attribution": "unknown"
+  },
+  {
+   "source": "secondary:graph-neural-network",
+   "target": "secondary:ms-marco",
+   "type": "evaluates_on",
+   "source_id": "secondary",
+   "paragraph_id": "JATS-P-0013",
+   "quote": "used for the retrieval task on MS MARCO",
+   "attribution": "unknown"
+  },
+  {
+   "source": "secondary:retrieval-task",
+   "target": "secondary:ms-marco",
+   "type": "evaluates_on",
+   "source_id": "secondary",
+   "paragraph_id": "JATS-P-0013",
+   "quote": "retrieval task on MS MARCO",
+   "attribution": "unknown"
+  },
+  {
+   "source": "secondary:finding-gnn-no-f1-gain",
+   "target": "secondary:ms-marco",
+   "type": "evaluates_on",
+   "source_id": "secondary",
+   "paragraph_id": "JATS-P-0014",
+   "quote": "does not improve F1 on MS MARCO in our replication",
+   "attribution": "self"
+  },
+  {
+   "source": "secondary:BERT",
+   "target": "secondary:graph-neural-network",
+   "type": "compares_with",
+   "source_id": "secondary",
+   "paragraph_id": "JATS-P-0015",
+   "quote": "We compare BERT with the graph neural network baseline",
+   "attribution": "unknown"
+  },
+  {
+   "source": "secondary:BERT",
+   "target": "secondary:contrastive-learning",
+   "type": "uses",
+   "source_id": "secondary",
+   "paragraph_id": "JATS-P-0016",
+   "quote": "BERT benefits from contrastive learning",
+   "attribution": "unknown"
+  },
+  {
+   "source": "secondary:finding-ablation-contrastive",
+   "target": "secondary:BERT",
+   "type": "supports",
+   "source_id": "secondary",
+   "paragraph_id": "JATS-P-0016",
+   "quote": "Our ablation confirms that BERT benefits from contrastive learning",
+   "attribution": "unknown"
+  },
+  {
+   "source": "secondary:annotated-corpus",
+   "target": "secondary:classification-task",
+   "type": "supports",
+   "source_id": "secondary",
+   "paragraph_id": "JATS-P-0017",
+   "quote": "released with sentence-level classification labels",
+   "attribution": "unknown"
+  },
+  {
+   "source": "primary:finding-attention-gain",
+   "target": "secondary:finding-ablation-contrastive",
+   "type": "contradicts",
+   "source_id": "secondary",
+   "paragraph_id": "JATS-P-0016",
+   "quote": "BERT benefits from contrastive learning on SST-2",
+   "attribution": "unknown"
+  },
+  {
+   "source": "primary:SST-2",
+   "target": "paper:secondary",
+   "type": "compares_with",
+   "source_id": "primary",
+   "paragraph_id": "JATS-P-0007",
+   "quote": "We fine-tune BERT on SST-2 and report accuracy of 0.91 in our classification experiments.",
+   "other_side_source_id": "secondary",
+   "other_side_paragraph_id": "JATS-P-0012",
+   "other_side_quote": "We evaluate BERT on SST-2 as well, and report F1 scores across datasets.",
+   "attribution": "reported",
+   "basis": "两篇都提到 SST-2，各自设评"
+  },
+  {
+   "source": "primary:BERT",
+   "target": "paper:secondary",
+   "type": "compares_with",
+   "source_id": "primary",
+   "paragraph_id": "JATS-P-0007",
+   "quote": "We fine-tune BERT on SST-2 and report accuracy of 0.91 in our classification experiments.",
+   "other_side_source_id": "secondary",
+   "other_side_paragraph_id": "JATS-P-0012",
+   "other_side_quote": "We evaluate BERT on SST-2 as well, and report F1 scores across datasets.",
+   "attribution": "reported",
+   "basis": "两篇都提到 BERT，各自设评"
+  },
+  {
+   "source": "primary:annotated-corpus",
+   "target": "primary:BERT",
+   "type": "supports",
+   "source_id": "primary",
+   "paragraph_id": "JATS-P-0010",
+   "quote": "corpus",
+   "attribution": "unknown",
+   "basis": "补连孤立节点"
+  },
+  {
+   "source": "paper:primary",
+   "target": "primary:BERT",
+   "type": "supports",
+   "source_id": "primary",
+   "paragraph_id": "JATS-P-0007",
+   "quote": "We fine-tune BERT on SST-2 and report accuracy of 0.91 in our classification exp",
+   "attribution": "unknown",
+   "basis": "补连孤立节点",
+   "quote_original": "corpus",
+   "evidence_repaired": true
+  },
+  {
+   "source": "metric:accuracy@primary",
+   "target": "primary:BERT",
+   "type": "supports",
+   "source_id": "primary",
+   "paragraph_id": "JATS-P-0007",
+   "quote": "We fine-tune BERT on SST-2 and report accuracy of 0.91 in our classification exp",
+   "attribution": "unknown",
+   "basis": "补连孤立节点"
+  },
+  {
+   "source": "metric:f1@secondary",
+   "target": "primary:BERT",
+   "type": "supports",
+   "source_id": "secondary",
+   "paragraph_id": "JATS-P-0012",
+   "quote": "We evaluate BERT on SST-2 as well, and report F1 scores across datasets.",
+   "attribution": "unknown",
+   "basis": "补连孤立节点"
+  },
+  {
+   "source": "material:corpus@primary",
+   "target": "primary:BERT",
+   "type": "supports",
+   "source_id": "primary",
+   "paragraph_id": "JATS-P-0010",
+   "quote": "Our annotated corpus contains 12 000 abstracts from computational linguistics.",
+   "attribution": "unknown",
+   "basis": "补连孤立节点"
+  },
+  {
+   "source": "material:corpus@secondary",
+   "target": "primary:BERT",
+   "type": "supports",
+   "source_id": "secondary",
+   "paragraph_id": "JATS-P-0017",
+   "quote": "The annotated corpus is released with sentence-level classification labels.",
+   "attribution": "unknown",
+   "basis": "补连孤立节点"
+  }
+ ],
+ "merges": [
+  {
+   "candidates": [
+    "primary:BERT",
+    "secondary:BERT"
+   ],
+   "decision": "keep_separate",
+   "basis": "We fine-tune BERT on SST-2"
+  },
+  {
+   "candidates": [
+    "primary:SST-2",
+    "secondary:SST-2"
+   ],
+   "decision": "keep_separate",
+   "basis": "We evaluate BERT on SST-2 as well"
+  },
+  {
+   "candidates": [
+    "primary:annotated-corpus",
+    "secondary:annotated-corpus"
+   ],
+   "decision": "keep_separate",
+   "basis": "Our annotated corpus contains 12 000 abstracts from computational linguistics."
+  },
+  {
+   "candidates": [
+    "primary:contrastive-learning",
+    "secondary:contrastive-learning"
+   ],
+   "decision": "keep_separate",
+   "basis": "The transformer encoder is trained with a contrastive learning objective on Wikitext."
+  },
+  {
+   "candidates": [
+    "primary:transformer-encoder",
+    "primary:BERT"
+   ],
+   "decision": "keep_separate",
+   "basis": "The transformer encoder is trained with a contrastive learning objective on Wikitext."
+  },
+  {
+   "candidates": [
+    "primary:classification-task",
+    "secondary:classification-task"
+   ],
+   "decision": "keep_separate",
+   "basis": "in our classification experiments"
+  }
+ ],
+ "conflicts": [
+  {
+   "kind": "attribution",
+   "about": "SST-2 上 2.1 个 accuracy 点的优势算谁的实验",
+   "claims": [
+    {
+     "text": "We fine-tune BERT on SST-2 and report accuracy of 0.91 in our classification experiments.",
+     "source_id": "primary"
+    },
+    {
+     "text": "Devlin et al. reported that BERT outperforms the CNN baseline on SST-2 by 2.1 accuracy points.",
+     "source_id": "primary"
+    }
+   ],
+   "basis": "前句是 'We fine-tune' 与 'our classification experiments'，后句 'Devlin et al. reported' 把 2.1 点转给第三方；本论文没有自己的 CNN 基线数字。"
+  },
+  {
+   "kind": "metric",
+   "about": "SST-2 上 accuracy 与 F1 无法对齐",
+   "claims": [
+    {
+     "text": "We fine-tune BERT on SST-2 and report accuracy of 0.91 in our classification experiments.",
+     "source_id": "primary"
+    },
+    {
+     "text": "We evaluate BERT on SST-2 as well, and report F1 scores across datasets.",
+     "source_id": "secondary"
+    }
+   ],
+   "basis": "'report accuracy of 0.91' 与 'report F1 scores across datasets' 是不同指标，后者还没有给出任何数值，不能换算或直接比较。"
+  },
+  {
+   "kind": "missing_common_ground",
+   "about": "SST-2 分类增益的来源：attention 还是 contrastive learning",
+   "claims": [
+    {
+     "text": "We find that attention accounts for most of the gain on SST-2 classification.",
+     "source_id": "primary"
+    },
+    {
+     "text": "Our ablation confirms that BERT benefits from contrastive learning on SST-2.",
+     "source_id": "secondary"
+    }
+   ],
+   "basis": "'attention accounts for most of the gain' 与 'BERT benefits from contrastive learning' 都声称解释 SST-2 的增益，但两篇没有共同的消融设置、共享基线或同一 tokenizer 说明。"
+  },
+  {
+   "kind": "metric",
+   "about": "secondary 的 F1 结论缺少数值与数据集范围",
+   "claims": [
+    {
+     "text": "We evaluate BERT on SST-2 as well, and report F1 scores across datasets.",
+     "source_id": "secondary"
+    },
+    {
+     "text": "However, the graph neural network does not improve F1 on MS MARCO in our replication.",
+     "source_id": "secondary"
+    }
+   ],
+   "basis": "'report F1 scores across datasets' 声称跨数据集 F1，但正文只出现 SST-2 与 MS MARCO；'does not improve F1 on MS MARCO' 没给基线与本方法的分数。"
+  }
+ ],
+ "queries": [
+  {
+   "question": "两篇材料分别在哪些数据集上评测 BERT，各自报告什么指标？",
+   "expression": "edges[type in {evaluates_on, uses} and source_id in {primary, secondary}] from nodes[label=\"BERT\"] -> nodes[type in {dataset, task}]",
+   "result": "primary: BERT -> SST-2（JATS-P-0007，accuracy 0.91）；secondary: BERT -> SST-2（JATS-P-0012，F1，无数值），另在 JATS-P-0015 与 GNN 基线比较。"
+  },
+  {
+   "question": "SST-2 分类增益的来源，在两篇里各被归给什么方法？",
+   "expression": "nodes[type=finding] -[:evaluates_on]-> nodes[label=\"SST-2\"] ; 再从 finding 走 supports 反向取 method 节点",
+   "result": "primary 归给 attention（JATS-P-0011）；secondary 归给 contrastive learning（JATS-P-0016，消融）。两者之间只有一条 contradicts 边。"
+  },
+  {
+   "question": "contrastive learning 在两篇里分别作用在哪个模型和数据集上？",
+   "expression": "nodes[type=method, label contains \"contrastive\"] <- [e:uses] <- nodes[type=method] ; 输出 e.source_id",
+   "result": "primary: transformer encoder 在 Wikitext 上以对比学习目标训练（JATS-P-0008）；secondary: BERT 在 SST-2 上受益（JATS-P-0016）。"
+  },
+  {
+   "question": "secondary 里 GNN 基线在 MS MARCO 上的结果是正向还是负向，图上有没有对应的 outperforms 边？",
+   "expression": "nodes[label=\"MS MARCO\"] <- [e] <- nodes[label contains \"graph neural network\"] ; 再查 finding 节点的 evaluates_on 边",
+   "result": "负向：'does not improve F1 on MS MARCO in our replication'（JATS-P-0014）。GNN 与 MS MARCO 之间只有 evaluates_on，没有 outperforms 边。"
+  }
+ ],
+ "case_id": "graph-demo",
+ "entity_coverage": {
+  "present": [
+   "author",
+   "dataset",
+   "finding",
+   "material",
+   "method",
+   "metric",
+   "paper",
+   "task"
+  ],
+  "absent": [],
+  "n_types": 8
+ }
+}
