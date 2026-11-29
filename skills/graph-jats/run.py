@@ -204,7 +204,8 @@ def main(argv=None) -> int:
     inp, gp, out = Path(a.input), Path(a.graph), Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
     if not gp.exists():
-        res = {"case_id": inp.name, "status": "blocked",
+        res = {"case_id": inp.name, "status": "blocked", "运行状态": "blocked",
+               "阅读/解析结果": {}, "证据与边界": {"gaps": [f"未找到模型产出的图：{gp}"]},
                "gaps": [f"未找到模型产出的图：{gp}"], "uncertainty": ["无图可校验"]}
         (out / "result.json").write_text(json.dumps(res, ensure_ascii=False, indent=1), encoding="utf-8")
         print(json.dumps({"ok": False, "status": "blocked"}, ensure_ascii=False))
@@ -232,7 +233,7 @@ def main(argv=None) -> int:
         status = "partial"
         failed = failed + [{"code": "G15", "ok": False, "detail": "只有 %d 篇来源，缺另一篇" % len(_sources)}]
     else:
-        status = "success" if not failed else "partial"
+        status = "partial" if (any(x.get("code") == "P3" for x in log) or failed) else "success"
 
     (out / "graph.json").write_text(json.dumps(g, ensure_ascii=False, indent=1), encoding="utf-8")
     rep = ["# 校验报告", "", "| 码 | 通过 | 说明 |", "|-|-|-|"]

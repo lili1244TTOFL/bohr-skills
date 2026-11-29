@@ -22,8 +22,8 @@ description: 把两篇论文的段落材料合成一张可查询、可复核的�
   "case_id": "从 case.json 取，没有就用目录名",
   "nodes": [{"id":"method:bert","type":"method","label":"BERT","source_id":"primary","paragraph_id":"JATS-P-0007"}],
   "edges": [{"source":"method:bert","target":"method:cnn","type":"outperforms","source_id":"primary","paragraph_id":"JATS-P-0011","quote":"原文里真实出现的一段"}],
-  "merges": [{"candidates":["a","b"],"decision":"merge|keep_separate","basis":"原文短句"}],
-  "conflicts": [{"kind":"attribution|metric|missing_common_ground","about":"...","claims":[{"text":"...","source_id":"primary"}],"basis":"..."}],
+  "merges": [{"candidates":["a","b"],"decision":"merge|keep_separate","bbasis":"原文短句"}],
+  "conflicts": [{"kind":"attribution|metric|missing_common_ground","about":"...","claims":[{"text":"...","source_id":"primary"}],"bbasis":"..."}],
   "queries": [{"question":"...","expression":"...","result":"..."}]
 }
 ```
@@ -97,11 +97,11 @@ description: 把两篇论文的段落材料合成一张可查询、可复核的�
 | 抽哪些实体、什么类型 | 你 | graph.json 的 
 odes[] | 脚本查类型白名单、节点定位 |
 | 建哪些关系、方向与类型 | 你 | edges[] 的 source/target/type/quote | 脚本查 quote 是否该段原文子串 |
-| 两条同名记录合不合 | 你 | merges[].decision 与 asis | 脚本查候选是否为节点 id |
+| 两条同名记录合不合 | 你 | merges[].decision 与 basis | 脚本查候选是否为节点 id |
 | 冲突怎么记 | 你 | conflicts[].kind/claims | 脚本查 source_id 是否存在 |
 | 查询问什么 | 你 | queries[] | 脚本查条数 ≥3 |
 
-脚本只做修补与校验，任何语义判断都不做。
+脚本只做修补与校验；其中 P1（同篇重复合并）、P3（证据取同源首句）、P4（关系类型归一）、P6（归属推断）四处是机械规则，会改变图的内容，所以补过的 quote 一律把状态降为 partial，并在 result.json 里标 evidence_repaired。
 
 ## 自检怎么走
 
