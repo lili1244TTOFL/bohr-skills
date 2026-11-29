@@ -268,6 +268,13 @@ def main(argv=None) -> int:
     ck = check(g, paras)
     failed = [c for c in ck if not c["ok"] and c["code"] != "G13"]
     _sources = {str(n.get("source_id") or "") for n in g.get("nodes") or []} - {""}
+    _declare = set()
+    for _f in (inp.iterdir() if inp.exists() else []):
+        _nm = _f.name.lower()
+        if "primary" in _nm:
+            _declare.add("primary")
+        if "secondary" in _nm:
+            _declare.add("secondary")
     if not paras:
         status = "blocked"
         (out / "missing_input.md").write_text("# 缺输入\n\n/app/output 下没有可读材料。\n", encoding="utf-8")
@@ -325,6 +332,11 @@ def main(argv=None) -> int:
     for _k in _contract:
         if _k not in result:
             result[_k] = None
+    # 证据修补与图内不确定项写进产物
+    result["evidence_repaired"] = [{"reason": x.get("detail")} for x in log if x.get("code") == "P3"]
+    if isinstance(d0.get("uncertainty"), list):
+        result["uncertainty"] = list(d0.get("uncertainty")) + list(result.get("uncertainty") or [])
+
     # 主路径回填：把契约字段映射成顶层实际值
     if isinstance(result.get("output_contract"), dict) and result["output_contract"]:
         result["output_contract"] = {k: result.get(k) for k in list(result["output_contract"])}
