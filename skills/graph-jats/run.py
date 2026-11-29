@@ -308,6 +308,16 @@ def main(argv=None) -> int:
             _contract = json.loads(_cj.read_text(encoding="utf-8-sig")).get("output_contract") or {}
         except Exception:
             _contract = {}
+    _declared = set()
+    if inp.exists():
+        for _f in inp.iterdir():
+            _nm = _f.name.lower()
+            if "primary" in _nm:
+                _declared.add("primary")
+            if "secondary" in _nm:
+                _declared.add("secondary")
+    _in_graph = {str(n.get("source_id") or "") for n in g.get("nodes") or []} - {""}
+    _extra_src = sorted(_in_graph - _declared) if _declared else []
 
     result_ref = {}
     result = {
@@ -318,7 +328,7 @@ def main(argv=None) -> int:
                    "gaps": [c["detail"] for c in failed]},
         "运行状态": status,
         "status": status,
-        "gaps": [c["detail"] for c in failed],
+        "gaps": [c["detail"] for c in failed] + (["输入只声明了 " + "、".join(sorted(_declared)) + "，但图里有 " + "、".join(_extra_src) + " 的节点，这些节点的证据无法在本输入内回指"] if _extra_src else []),
         "uncertainty": ([x.get("what") for x in (g.get("unreported") or []) if isinstance(x, dict)]
                         + [str(r.get("basis")) for r in _basis_rows if r.get("decision") == "undetermined"]
                         + [c["detail"] for c in failed]),
