@@ -1,18 +1,18 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""make_cases.py — 造四份版式/语言不同的测试 PDF，写到 _cases/<name>/paper.pdf。
+"""make_cases.py — 造五份版式/语言不同的测试 PDF，每份写到 <输出根>/<name>/{paper.pdf,case.json}。
 
-四份分别覆盖：
-  single_column  单栏英文，期刊式「1. Introduction」编号、页眉页脚、作者单位、参考文献
+版面来源：旧包 `examples/make_cases.py`（只读搬入，未改旧包），四份原样保留：
+  single_column  单栏英文，编号小节、页眉页脚、作者单位、参考文献
   two_column     双栏英文，跨栏标题、左右栏各一节、公式编号、题注、页眉页脚
   table_grid     单栏英文，4 列 × 5 行带线表格 + 表题 + 表注 + 正文
   chinese        单栏中文，摘要/章节/参考文献，验证 CJK 无词间空格时的分段与排序
+新增第五份：
+  missing_glyph  单栏英文，符号字体的 /Differences 里有一个解析器不认的字形名（/notaglyph），
+                 用来验「读不出的字要如实记，不猜」
 
-字体：F1 Helvetica、F2 Helvetica-Bold、F3 STSong-Light（Type0 + UniGB-UCS2-H，
-pypdf 按预定义 CMap 解回 Unicode，不需要嵌入字体文件）。
-
-用法：
-  python make_cases.py <输出根目录>
+本脚本只造版式样本，不造答案；用法：
+  python tests/make_cases.py <输出根目录>
 """
 
 import sys
@@ -286,9 +286,38 @@ D2 += [ctext(LEFT, 40, "本预印本由结构解析学报编辑部排版", 7),
        text(520, 26, "- 2 -", 8)]
 
 
+# ---------------------------------------------------------------------------
+# E 缺字：符号字体里有一个不认的字形名
+# ---------------------------------------------------------------------------
+E1 = [text(LEFT, 800, "Journal of Missing Glyphs, Vol. 1, No. 1, 2025", 8)]
+E1 += [
+    text(LEFT, 752, "A Page with One Undecodable Glyph", 16, "F2"),
+    text(LEFT, 730, "Alice Zhang", 10),
+    text(LEFT, 714, "Institute of Glyph Studies, Example University", 8),
+    text(LEFT, 690, "Abstract", 10, "F2"),
+]
+E1 += rows([
+    "This page carries a symbol font whose difference table maps one code",
+    "to a glyph name the parser does not know. Known letters must still",
+    "decode; the unknown one must be reported as unread, never guessed.",
+], LEFT, 672, 13, 9)
+E1 += [text(LEFT, 600, "1. Measurement", 11, "F2")]
+E1 += rows(["The ratio below is set in the symbol font:"], LEFT, 578, 14, 9)
+E1 += [text(LEFT, 548, "G = 1.00 plus A = 0.50", 10, "F4")]
+E1 += rows([
+    "Only code 71 is unknown; 65 and 67 map to alpha and lambda.",
+    "The unknown glyph must appear in the unread list, not in the text.",
+], LEFT, 520, 13, 9)
+E1 += [line(LEFT, 120, 545, 120, 0.4)]
+E1 += [text(LEFT, 106, "* Corresponding author. az@example.edu.", 7)]
+E1 += [text(LEFT, 40, "Preprint submitted to Journal of Missing Glyphs", 7),
+       text(520, 26, "- 1 -", 8)]
+
+
 def build(pages) -> bytes:
+    """同一份生成器出所有页面；F4 是带 /Differences 的符号字体，含一个不认的字形名。"""
     objs = [b"<< /Type /Catalog /Pages 2 0 R >>"]
-    kids = " ".join(f"{8 + 2 * i} 0 R" for i in range(len(pages)))
+    kids = " ".join(f"{9 + 2 * i} 0 R" for i in range(len(pages)))
     objs.append(f"<< /Type /Pages /Kids [{kids}] /Count {len(pages)} >>".encode())
     objs.append(b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>")      # 3 F1
     objs.append(b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>")  # 4 F2
@@ -297,13 +326,17 @@ def build(pages) -> bytes:
     objs.append(b"<< /Type /Font /Subtype /CIDFontType0 /BaseFont /STSong-Light "
                 b"/CIDSystemInfo << /Registry (Adobe) /Ordering (GB1) /Supplement 2 >> "
                 b"/DW 1000 >>")                                                  # 6
+    objs.append(b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica "
+                b"/Encoding << /Type /Encoding /BaseEncoding /WinAnsiEncoding "
+                b"/Differences [65 /alpha 66 /beta 67 /lambda 68 /Sigma 70 /plusminus "
+                b"71 /notaglyph 72 /lessequal] >> >>")                           # 7 F4
     for i, ops in enumerate(pages):
         content = "\n".join(ops).encode("latin-1", "replace")
-        cnum = 7 + 2 * i
+        cnum = 8 + 2 * i
         objs.append(f"<< /Length {len(content)} >>\nstream\n".encode()
                     + content + b"\nendstream")
         objs.append((f"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {W} {H}] "
-                     f"/Resources << /Font << /F1 3 0 R /F2 4 0 R /F3 5 0 R >> "
+                     f"/Resources << /Font << /F1 3 0 R /F2 4 0 R /F3 5 0 R /F4 7 0 R >> "
                      f"/ProcSet [/PDF /Text] >> /Contents {cnum} 0 R >>").encode())
     body = bytearray(b"%PDF-1.4\n")
     offs = [0]
@@ -324,13 +357,22 @@ CASES = {
     "two_column": [B1, B2],
     "table_grid": [C1, C2],
     "chinese": [D1, D2],
+    "missing_glyph": [E1],
 }
 
 if __name__ == "__main__":
+    import json
+    from pathlib import Path
+
     root = Path(sys.argv[1]) if len(sys.argv) > 1 else Path("cases")
     for name, pages in CASES.items():
         d = root / name
         d.mkdir(parents=True, exist_ok=True)
         p = d / "paper.pdf"
         p.write_bytes(build(pages))
-        print(f"wrote {p} ({p.stat().st_size} bytes, {len(pages)} pages)")
+        (d / "case.json").write_text(json.dumps({
+            "case_id": name,
+            "output_contract": ["阅读/解析结果", "证据与边界", "运行状态"],
+            "说明": "make_cases.py 造的版式样本，不是平台正式案例",
+        }, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        print(f"wrote {p} ({p.stat().st_size} bytes, {len(pages)} pages) + case.json")

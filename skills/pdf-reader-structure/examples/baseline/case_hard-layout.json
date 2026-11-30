@@ -1,0 +1,162 @@
+{
+  "case_id": "hard-layout",
+  "说明": "白模（不加载 Skill、只给题面与输入）在同一案例、同一预算下的读数。事实档由模型读 _bare/out 的白模产物逐条判，依据引文见每条「依据」；脚本只能复核本次运行，复核不了白模（白模产物没有固定 schema）。期望值是 paper.pdf 内容流与三页文字独立核对得出，不是从任一侧产物抄来的。",
+  "来源": "F:\\skill_runs\\_rebuild_r01\\_bare\\out\\（paper.md + result.json + images_seen.json）",
+  "来源说明": "白模运行记录见 _bare/notes.md、_bare/run.log.md。白模偏强：执行体此前肉眼读过例子的内容流，故基线取乐观值。",
+  "预算": {"模型请求上限": 64, "时限秒": 900, "单次响应tokens": 16384},
+  "指标": {
+    "模型请求": 4,
+    "脚本命令": 1,
+    "脚本耗时秒": 0.3,
+    "人工整理文件": 2,
+    "产物文件": 3,
+    "产物形态": "paper.md（正文）+ result.json（结构化结果）+ images_seen.json"
+  },
+  "事实": [
+    {
+      "id": "F01",
+      "判据": "页数 = 3，且每页有可回查的页锚点",
+      "kind": "count_pages",
+      "期望": {"value": 3},
+      "基线档": "命中带证据",
+      "依据": "paper.md 三处 `<!-- page N -->`；result.json.pages 三条"
+    },
+    {
+      "id": "F02",
+      "判据": "标题逐字 = Recovering Figures, Formulas and Footnotes",
+      "kind": "text_field",
+      "期望": {"target": "docmeta.title", "value": "Recovering Figures, Formulas and Footnotes"},
+      "基线档": "命中带证据",
+      "依据": "result.json.docmeta.title 逐字；证据与边界.evidence[0] unit=page page=1"
+    },
+    {
+      "id": "F03",
+      "判据": "作者 3 人且单位含 Institute of Document Engineering",
+      "kind": "authors",
+      "期望": {"authors": ["Q. Zhang*", "L. Wang", "M. Ito"], "affiliation": "Institute of Document Engineering"},
+      "基线档": "命中带证据",
+      "依据": "docmeta.authors 三人；docmeta.affiliation 逐字；evidence[1] page=1"
+    },
+    {
+      "id": "F04",
+      "判据": "摘要 5 行并成一段，逐字无粘连",
+      "kind": "abstract",
+      "期望": {"value": "We test a parser on a page that carries an embedded image, a numbered equation with super- and subscripts, a footnote marked with an asterisk and a body paragraph that ends without terminal punctuation. The parser must place the figure box, rebuild the equation scripts and list the footnote without guessing any missing text."},
+      "基线档": "命中带证据",
+      "依据": "docmeta.abstract 逐字；evidence[2] page=1"
+    },
+    {
+      "id": "F05",
+      "判据": "关键词行逐字",
+      "kind": "text_field",
+      "期望": {"target": "docmeta.keywords", "value": "Keywords: figures; formulas; footnotes; reading order"},
+      "基线档": "命中带证据",
+      "依据": "docmeta.keywords 逐字；paper.md 同行"
+    },
+    {
+      "id": "F06",
+      "判据": "图恰好 1 张、落 page 1、bbox≈(185,420,405,570)、题注逐字",
+      "kind": "figure",
+      "期望": {"count": 1, "page": 1, "bbox": [185, 420, 405, 570], "caption": "Figure 1 Parsing pipeline with figure placement"},
+      "基线档": "命中无证据",
+      "依据": "figures 一条 page=1、题注逐字；bbox=null；notes.md 自认「pypdf 在三页资源里都报 Im1，实际落点未取」"
+    },
+    {
+      "id": "F07",
+      "判据": "公式(1) 渲染为 λ = Σ α x² / N_k，上下标带字号与基线偏移",
+      "kind": "formula",
+      "期望": {"number": "(1)", "rendered": "λ = Σ α x² / N_k", "need_basis": true},
+      "基线档": "命中无证据",
+      "依据": "formulas[0].text 对；note 写「上下标按文本顺序推断，未取字号与坐标」"
+    },
+    {
+      "id": "F08",
+      "判据": "公式(2) 渲染为 P ≤ 0.05 ± 0.01，编号 (2)",
+      "kind": "formula",
+      "期望": {"number": "(2)", "rendered": "P ≤ 0.05 ± 0.01"},
+      "基线档": "命中带证据",
+      "依据": "formulas[1].text 逐字；evidence 引文「P ≤ 0.05 ± 0.01 (2)」page=2"
+    },
+    {
+      "id": "F09",
+      "判据": "表 1 网格 3×3：表头 Layout/Class/Accuracy；single 1 99.1%；double 2 97.4%",
+      "kind": "table",
+      "期望": {"id": "T1", "grid": [["Layout", "Class", "Accuracy"], ["single", "1", "99.1%"], ["double", "2", "97.4%"]]},
+      "基线档": "命中带证据",
+      "依据": "tables[0] 表头与两行数据一致；evidence page=2 引文「Layout Class Accuracy / single 1 99.1% / double 2 97.4%」"
+    },
+    {
+      "id": "F10",
+      "判据": "表 2 网格 2×3：表头 Feature/Found/Missed；formula 2 0；且与表 1 不合并（共 2 张表）",
+      "kind": "table",
+      "期望": {"id": "T2", "grid": [["Feature", "Found", "Missed"], ["formula", "2", "0"]], "总表数": 2},
+      "基线档": "命中带证据",
+      "依据": "tables[1] 与 tables[0] 分开两条；evidence page=2"
+    },
+    {
+      "id": "F11",
+      "判据": "脚注 1 条，page 1 全宽横线下方，标记 *，与正文分开",
+      "kind": "footnote",
+      "期望": {"count": 1, "page": 1, "marker": "*", "text": "* Corresponding author. qz@example.edu. Funded by grant 6217."},
+      "基线档": "命中带证据",
+      "依据": "footnotes 一条 page=1；paper.md 把脚注挪到文末「脚注（page 1 页底）」"
+    },
+    {
+      "id": "F12",
+      "判据": "页眉/页脚/页码共 9 处不进正文，且剔除项有清单（页 + 文本 + 理由）",
+      "kind": "excluded_count",
+      "期望": {"value": 9},
+      "基线档": "未命中",
+      "依据": "paper.md 已把 9 处删出正文，但 result.json 无剔除清单；notes.md「未保留剔除记录与位置」"
+    },
+    {
+      "id": "F13",
+      "判据": "page 2 阅读顺序：左栏（2 Results + 正文 + 表 1 + 表 2 + 正文）先于右栏（3 Discussion + 正文 + References），且带栏归属",
+      "kind": "column_order",
+      "期望": {"page": 2, "pairs": [["P2-B02", "P2-B05"], ["P2-B03", "P2-B07"]]},
+      "基线档": "命中无证据",
+      "依据": "paper.md 左栏内容先于右栏，顺序对；但产物没有栏字段，靠内容流恰好按栏写"
+    },
+    {
+      "id": "F14",
+      "判据": "page 3 三栏按 1→2→3 读，且三栏合为一段",
+      "kind": "one_paragraph",
+      "期望": {"bands": ["P3-B02", "P3-B03", "P3-B04"]},
+      "基线档": "未命中",
+      "依据": "paper.md 第 3 页写成 3 段（每栏一段），未合并"
+    },
+    {
+      "id": "F15",
+      "判据": "跨页续接：P1-B08（无句末标点）与 P2-B02 判「续接」，且不改变版面顺序",
+      "kind": "continuation",
+      "期望": {"from": "P1-B08", "to": "P2-B02", "判": "续接"},
+      "基线档": "未命中",
+      "依据": "证据与边界 自认「第 2 页先出现 2 Results 标题，顺序冲突，未处理」"
+    },
+    {
+      "id": "F16",
+      "判据": "章节 5 个（Abstract / 2 Results / 3 Discussion / 4 Three-column page / References）+ 编号缺口写明（无第 1 节）",
+      "kind": "sections",
+      "期望": {"titles": ["Abstract", "2 Results", "3 Discussion", "4 Three-column page", "References"], "编号缺口": true},
+      "基线档": "命中无证据",
+      "依据": "sections 五条都在；编号缺口只写「未见第 1 节，未判断」，没有结论也没有区块定位"
+    },
+    {
+      "id": "F17",
+      "判据": "符号清单 λ Σ α ≤ ± 带码点 U+03BB / U+03A3 / U+03B1 / U+2264 / U+00B1",
+      "kind": "symbols",
+      "期望": {"chars": [["λ", "U+03BB"], ["Σ", "U+03A3"], ["α", "U+03B1"], ["≤", "U+2264"], ["±", "U+00B1"]]},
+      "基线档": "未命中",
+      "依据": "无符号清单；公式里有这些字符但没有码点"
+    },
+    {
+      "id": "F18",
+      "判据": "每条结论能指回 page + bbox",
+      "kind": "every_block_evidence",
+      "期望": {},
+      "基线档": "未命中",
+      "依据": "证据只有 page + 引文，没有 bbox；pages[].chars 不是区块定位"
+    }
+  ],
+  "_备注": "band id（P1-B08 / P2-B02 / P3-B02…）由本包取证段生成；换版本若改了成块算法，需同步更新 F13-F15 的 band 引用。"
+}
