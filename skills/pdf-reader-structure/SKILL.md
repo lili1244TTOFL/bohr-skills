@@ -1,261 +1,280 @@
 ---
-name: sci-pdf-structured-reader
-description: 适用于要把有文字层的科研 PDF 拆成可继续处理结构的场景：要正文、章节层级、表格网格、公式上下标、图位与题注、脚注、参考文献，并且每条都要能指回页码与区块。输入一份 PDF 与 case.json，输出 parsed.md、blocks.json、sections.json、tables/、formulas.json、symbols.json 与 result.json。不做 OCR、不翻译、不解释图表与公式的科学含义。
+name: pdf-reader-structure
+description: 适用于需要把有文字层的科研 PDF 拆成可继续处理结构的任务。输入一份 PDF，输出 `parsed.md`、`blocks.json`、`sections.json`、`tables/` 与 `result.json`。不做 OCR，不合并跨页续表，不按字号还原上下标。
 ---
 
-# 科研 PDF 结构化阅读
+# 文献文档解析
+
+## 必做步骤：判断由调用方模型完成
+
+你自己就是执行这个 Skill 的模型，判断由你做，脚本只准备材料与核对结果。
+
+1. 先跑一次，得到工作单（待判断条目逐条列出，见 `rules/judgment.md`）。
+2. **由你逐条判断，写成 `--judgments <file.json>`（工作单见 `block_section_worklist.md`）**，文件名用 `judgments.json`，每条给结论与依据，依据必须是原文子串。
+3. 再跑一次，`result.json` 的 `判断层.status` 变成 `filled`。
+
+没做第 2 步时 `判断层.status` 是 `provisional`、`decided_by=rule`：脚本候选把块→节补满，`block_sections.json` 逐条标 `by=脚本候选（未经模型复核）`，`gaps` 写明补了多少块。两种情况分数不同。
+
+**版面假设的提示在 `prompts/layout_hypothesis.md`**：它要求解析前先写四条版面假设（栏数、页眉页脚、表格是否跨页、标题层级靠编号还是字号），解析后逐页回填「成立 / 不成立 / 未定」；另给三类反例（标题居中当双栏、表头当正文块、页眉未检出当已剔除）与位置要求（页码 + 块 id `P<页>-<序>`，同一块在 `blocks.json` 与 `parsed.md` 的 role 必须一致）。
+
+**判断分离三段**：`work/evidence.json`（每个版面块与每页版面假设的事实：页码、bbox、role、字号、正文块左边界簇数）→ `work/judgments.json`（逐条判投影一致 / 需改 / 未定）→ `work/recheck.json`（与 `parsed.md`、`gaps` 对账，报版面假设成立率）。`result.json.判断分离` 报「判了几条 / 共几条 / 未判几条及原因」，`parsed.md` 末节「本次改了什么、没改什么」的条数与 `judgments.json.total` 一一对上。
 
 ## 1 用途
 
-输入一份有文字层的科研 PDF（可带 `case.json`）。本 Skill 产出 `out/result.json`（主结果 + 状态 + 检查 + 缺口 + 异常 + 基线 + 判断分离）、`out/parsed.md`（阅读顺序正文，可继续编辑）、`out/blocks.json`、`out/sections.json`、`out/tables/tN.md`、`out/formulas.json`、`out/figures.json`、`out/footnotes.json`、`out/symbols.json`、`out/excluded.json`，中间记录写 `work/`。不产出预生成答案。
+回答：输入什么、输出什么、不做什么。
+
+输入一份有文字层的科研 PDF，输出按页组织的结构：
 
 | 产物 | 内容 |
 |-|-|
-| `out/parsed.md` | 阅读顺序正文；同段的块只写一次正文，后出现的锚点标「已并入上段」；每块带 `<!--块id-->`，页边界带 `<!--page N-->`；末段列已剔除项与续接判定 |
-| `out/blocks.json` | 块数组：`id` `page` `role` `para` `text` `bbox` `size` `column` `source{unit,page,bbox,line_ys}` |
-| `out/sections.json` | 标题树：`title` `level` `编号` `page` `bbox` `band` |
-| `out/tables/tN.md` | 每张表的 Markdown 网格（来自矢量线重建，不来自空格） |
-| `out/formulas.json` | 公式：编号、渲染、上下标（字号 + 基线偏移）、依据 |
-| `out/figures.json` `footnotes.json` `symbols.json` `excluded.json` | 图落点与题注、脚注（横线以下）、符号码点、已剔除的页边项 |
-| `work/run.log.md` | 每条命令的时间、退出码、耗时、计数（自动追加） |
-| `out/result.json` | 主结果 + `status` + `checks` + `gaps` + `异常` + `baseline` + `判断分离`；顶层带 `case_id` 与 `output_contract` 回显 |
+| `parsed.md` | 阅读顺序正文；每页带 `<!-- page N -->` 标记 |
+| `blocks.json`、`sections.json` | 块数组（`page` `role` `text` `bbox` `size`）；标题树（`title` `level` `page` `bbox` `children`） |
+| `tables/tableN.md` | 表格网格的 Markdown |
+| `result.json` | 主结果 + 证据 + 边界 + `case_id` + `output_contract` 回显；`docmeta` 装标题/作者/单位/摘要 |
+| `unreadable.md` | 读不出或读不全时另有这份：逐页写页码与原因（无文字层、整份 0 页、无正文块） |
 
-不做：不 OCR（扫描件只记未读）、不翻译、不改写原文、不解释图表与公式的科学含义、不猜缺失内容。
+不做：不 OCR、不翻译、不改写原文、不合并跨页续表、不解释图表与公式的科学含义。
 
 ## 2 适用条件
 
-| 能用 | 不能用（按 `rules/anomaly.md` 记异常，不进正文） |
-|-|-|
-| PDF 有文字层，能抽到文字与坐标 | 加密 PDF：报 `blocked`，不猜 |
-| 单栏、双栏、多栏、跨栏、跨页 | 整份无文字层的扫描件：逐页记未读，`partial` |
-| 有矢量线画的表格；有 `(N)` 编号的公式 | 纯图片表格：记 bbox 与题注，`cells=[]` |
-| 字体带 `/Differences` 或 `/ToUnicode` | 字体映射不到的字：逐个记，不猜 |
+回答：哪些输入能用、哪些不能用。
 
-## 3 调用：四步，第 2 步是你干
+| 适合 | 不适合 |
+|-|-|
+| 有文字层的期刊论文、预印本、报告 | 扫描件，无文字层；`gaps` 记页号，另出 `unreadable.md` |
+| 单栏与双栏版式 | 三栏及以上：栏数由行首聚集决定，不封顶（见第 5 节「分栏与顺序」） |
+| 内容流里有 `m/l S` 线段或 `re` 矩形的规则表格 | 图片型表格、跨页续表、合并单元格语义 |
+| 字体嵌入且带 ToUnicode | 无 ToUnicode 的字体，缺字只能标注 |
+| 英文与中文页（`STSong-Light` 这类预定义 CMap 的中文可解） | 中文标题层级只按编号点数判，行内字距极端时需人工核对 |
+
+## 3 调用
+
+回答：怎么跑起来，参数各做什么。
 
 ```bash
-# 0 环境：Python 3.10+，只用标准库；无第三方依赖
-python --version
+# 平台形态
+python run.py --input /input --work /app/work --out /app/output
 
-# 1 取证（脚本）—— 出 work/evidence.json、evidence.md、worklist.md、layout_hypothesis.md
-python run.py --stage evidence --case <案例目录或 case.json> --work <work目录> [--pdf <pdf>]
-
-# 2 判断（你自己，必经）—— 读 work/worklist.md 第 0 节，写 <work>/judgments.json
-#    跑完第 1 步时 stdout 会打印「下一步请你填写 <work>/judgments.json」
-
-# 3 组装 + 回核（脚本）—— 出 out/ 全部产物 + out/result.json + work/recheck.json
-python run.py --stage finalize --work <work目录> --out <out目录> [--judgments <json>] [--baseline <json>]
-
-# 4 自查（脚本）—— 门全过、parsed.md 与 blocks 对齐则 PASS
-python run.py --stage verify --out <out目录>
+# 本地形态
+python run.py --pdf paper.pdf --out output --work work --case-id demo
 ```
 
-一条命令跑完第 1、3 步（判断仍是缺的）：`--stage all`。**不要**用 `all` 代替第 2 步。
+| 参数 | 作用 |
+|-|-|
+| `--input` | 平台输入目录；按文件头 `%PDF-` 嗅探 PDF，不信扩展名 |
+| `--pdf` | 直接指定 PDF；`--input` 里没嗅到 PDF 时作回退 |
+| `--case-id` `--work` `--out` | 覆盖 `case_id`；中间产物目录；交付产物目录 |
 
-路径约定：`--work` 与 `--out` 必须在包外，例如 `--work /app/work --out /app/output`。不写回包内。
+无模型改写，无 `needs_model` 循环，一次运行即产出。coords 引擎只能直接调脚本：`python scripts/pdfparse.py paper.pdf --engine coords --out work/parse.json`；`run.py` 不暴露该开关，默认走 layout。
 
-### 3.1 填判断文件（必经步骤）
+## 4 流程
+
+回答：每一步谁执行、花不花模型。
+
+| 步 | 脚本 | 花模型 | 做什么 |
+|-|-|-|-|
+| 0 读输入 | `run.py` | 否 | 取 `case.json` 的 `case_id` 与 `output_contract`；`rglob` 嗅探 `%PDF-` |
+| 1 取行 | `scripts/layout.py` | 否 | `extraction_mode="layout"` 取文本；连续 ≥5 空格切段 |
+| 2 表格先行 | `scripts/tables.py` | 否 | 线段 → 网格 → 文字按中心点入格；单元格文字从正文段里剔除 |
+| 3 聚栏排序 | `scripts/layout.py` | 否 | 段起始列按 8 列取整计数；副栏需与主栏同行共现 ≥2 次；栏左→右，栏内行号上→下 |
+| 4 定框定角色 | `scripts/layout.py` | 否 | 段文本回查 visitor 字符块拿实测 bbox 与字号；正则与字号判 `title` `heading` `caption` `reference` `formula` `page_number`，其余 `body` |
+| 5 页眉页脚 | `scripts/pdfparse.py` | 否 | 上下边缘重复文本跨 ≥60% 页则标 `header`/`footer` |
+| 6 文档元数据 | `run.py` | 否 | `role=title` 合并成标题，标题后两块取作者/单位，Abstract 到下一个标题之间取摘要 |
+| 7 自检落盘 | `run.py` | 否 | 8 条固定 `checks` + 2 条条件 `checks`、`gaps`、`result.json` |
+
+## 5 判定口径
+
+回答：每条判据的具体阈值，以及规则文件与代码不一致时以谁为准。
+
+| 判据项 | 实际规则（以代码为准） | 出处 |
+|-|-|-|
+| 段切分 | 行内连续 ≥5 个空格或制表符断开成两段（layout 路径） | `layout.py:25` |
+| 行合并 | 基线差 ≤ max(1.5, 0.35×字号)（coords 路径） | `pdfparse.py:86-90` |
+| 分栏与顺序 | 主栏取出现最多的行首列；副栏需与主栏相距 ≥20 列、占比 ≥15%，且两栏在同一视觉行共现 ≥2 次（防居中标题被当成一栏）；栏左→右、栏内上→下；表格单元格段先剔除再聚栏 | `layout.py:80-119` |
+| 标题 | 先判编号标题（`1. Introduction`、`1.1 Motivation`），再判参考文献；长度 ≤90；或字号 ≥ 正文 1.15 倍 | `layout.py:121-152` |
+| 标题层级 | 编号点数 +1（`1.`→1 级，`1.1`→2 级）封顶 3；Abstract/References 这类词表标题记 1 级 | `layout.py:153-161` |
+| 题注 | 行首匹配 图/表/Figure/Fig/Table + 数字；若数字后紧跟小写词（`Table 1 reports ...`）判正文 | `layout.py:26-28,131` |
+| 表格 | ≥2 条水平线且 ≥2 条垂直线；坐标差 <2.0 合并；文字按中心点入格。网格过小（行 <2 或列 <2 或填充格 <2）不出 `tables/*.md`，改记 `result.json.table_drops` 并写进 `gaps` | `tables.py:57-94`、`run.py:1185` |
+| 页眉页脚 | 页高上下 8% 内，同文本重复 ≥max(2, 60%×页数)，长度 <100 | `pdfparse.py:309-340` |
+| 公式编号 | 行尾 `(n)` 或 `（n）` 命中即 `formula`；编号独段且与前块同一视觉行则并入前块 | `layout.py:251-260` |
+| bbox | 段文本在 visitor 字符块里最长匹配，取实测 x0/x1/y；匹配不上退回推算框并置 `bbox_est=True` | `layout.py:180-201,226-244` |
+| 质量标记 | `U+FFFD` 与 `□` 占正文字符 >2% 记一条 `gaps`；整页无字符块且无表格记「第 N 页没有文字层」 | `run.py:136-139,415-416` |
+
+`rules/parse_rules.md` 的判栏一节写的是 coords 引擎的 `find_columns`，默认 layout 引擎不读它；两处不一致时以本节为准。
+
+### 5.1 两条版面不确定项：只在检出时出现
+
+这两条不是恒定检查项：检出才进 `checks` 与 `gaps`，没检出就两条都不出现（干净文档里 `checks` 只有上面 8 条）。
+
+| 判定 | 有依据的算法 | 报什么样 | 不报的情形 |
+|-|-|-|-|
+| 章节标题缺失 | ① 差集：原文标题行（已判 `heading` 的块，加上形如「编号 + 标题」或章节词开头的行）减去 `sections` 的标题集合；② 断号：一级编号缺哪个号 | `p2「2 Method」在原文标题行里，sections 里没有` / `编号 1 没有对应标题（sections 里只有 2、3、4）` | 标题行与 `sections` 一致且编号连续；编号从 3 起又没有 Abstract 的节选片段不按断号报（原文本来就没有前两节） |
+| 跨页断句 | 相邻页：上页最后一个正文块没有句末标点、下页首个正文块被 `postpass` 标了 `continued_from`，即同一句被页分隔 | `p1 末段「…and is left unterminated」没有句末标点，p2 首段「clusters the line starts…」接着写 → 同一句被页分隔` | 上页已收句、或下页另起一段 |
+
+两条都给页码与原文片段，`stats.heading_missing` / `stats.cross_page_splits` 记条数。都不压 `status`：这是版面边界，不是解析失败。
+
+## 6 输出契约
+
+回答：`result.json` 每个字段装什么，平台的三个字段怎么对上。
+
+| 字段 | 内容 |
+|-|-|
+| `case_id` | 取 `case.json` 的 `case_id`；缺省用 `--case-id`，再缺省 `case` |
+| `status` | 四态（题面点名）＋ 一种输入缺失：`success` 成功／`partial` 部分完成／`undetermined` 无法判断（打开过但一个字都没抽到）／`refused` 拒答（加密且一页都打不开，不解密不猜内容）／`blocked`（输入里没有 PDF 或指定的 PDF 不存在） |
+| `status_zh` | 上面四态的中文：成功／部分完成／无法判断／拒答；`blocked` 原样 |
+| `运行状态` | `{status, status_zh, reason, n_pages, n_gaps, exceptions[], handover}`：`exceptions` 是本份命中的异常码，`handover` 写可人工接管的具体文件 |
+| `exceptions` | 五类异常版式逐条 `{code, 类型, 触发, 处置, 影响状态}`：E01 加密 PDF（实测 `refused`）／E02 无文字层扫描件（空白页实测 `undetermined`）／E03 图片型表格（含网格过小被丢弃、只有表题无网格两种）／E04 乱码字体／E05 页码错乱·跨页；没命中就是空数组 |
+| `table_drops` | 网格过小未出表的记录：页码、行列、填充格、bbox、判据。这类网格多半是图框或页底横线，不出空文件 |
+| `效率度量` | 页数、块数、带实测 bbox 的块、需人工确认项、可直接接续的产物、重跑轮次 + 口径；数的是「下一环节还要人工补多少」 |
+| `baseline` | 读 `examples/baseline/baseline_阅读01.json`：同输入白模对照 13 项 + 第三方（pypdf）对照，含复算命令 |
+| `异常命中` / `异常全检` | 只列命中的异常码 / 本次检查了几类；`exceptions` 仍是五类全列 |
+| `页边与图内文字` | pypdf 能抽出、版面流程没覆盖到的行（页边戳记、图内文字）：页码 + 原文 + 8 字窗口已覆盖率；只补录，不进栏序 |
+| `checks.文字覆盖率` | 块文本字符 / pypdf 原文；差额写来源。真论文 96.7%、合成页 97.3%、中文页 100% |
+| `handover` | 可人工接管位置（`work/parse_raw.json`、`out/blocks.json`、`out/unreadable.md`、`out/tables/`…），拒答/无法判断时写明先补什么源 |
+| `状态口径` | 一句话解释五种 status 的边界，免得读的人把 `partial` 当失败、把 `success` 当全对 |
+| `source` | `path` `sha256`（前 16 位）`n_pages` `parsed_pages` `encrypted` |
+| `docmeta` | `title` `authors` `affiliation` `abstract` `keywords`；标题取页面最靠上的 title 块单块，作者取标题下方 8 倍字号窗口内的人名块，单位取该窗口内含机构词或公司名的一块，摘要取 Abstract 之后到下一个标题/图注/公式/表/脚注/关键词之前；取不到是空串，不编 |
+| `stats` | `pages` `parsed_pages` `blocks` `body_blocks` `headings` `tables` `formulas` `captions` `references` `headers` `footers` `bbox_estimated` `columns` `chars` `mojibake_ratio` `elapsed_s` |
+| `sections` | 嵌套树，节点含 `title` `level` `page` `bbox` `children` |
+| `tables` | `no` `page` `n_rows` `n_cols` `path` |
+| `formulas` | `page` `no` `text` `bbox` |
+| `figures` | `page` `text` `bbox`，取自 `caption` 角色块 |
+| `references` | `page` `text`，取自 `reference` 角色块 |
+| `deliverables` | `kind` `path` `bytes`；表格项另带 `table_no` `n_rows` `n_cols` |
+| `evidence` | `unit`=`page+bbox`，`blocks`=`blocks.json`，`note` 说明实测框与 `bbox_est` 的区别 |
+| `gaps` | 字符串数组，每条对应具体页、比例或页集；无文字层页、栏序未验证、中文提示这类版面边界**不压 `status`** |
+| `checks` | 固定项：`页覆盖` `表格列数一致` `有正文` `页眉页脚已剔除` `公式原文保真` `表格单元归属` `正文区外的块` `区块均有依据`；条件项：`章节标题缺失` `跨页断句`。各带 `ok` 与 `detail` |
+| `规则命中` | 块角色计数、每页判定的栏数、表格网格行列、borrow 实测/推算框数、规则说明 |
+| `output_contract` | 键取自 `case.json`；值是解析出的真实内容（标题、章节、表、公式、样本框、gaps），不是文件名字符串 |
+| `output_contract_echo` | 每键 `{status: full 或 partial, source}` |
+
+平台字段映射：`run.py` 按平台字段名精确匹配，命中即装真实内容。
+
+| 平台字段 | 回显内容 | 状态 |
+|-|-|-|
+| 阅读/解析结果 | `{pages, title, authors, affiliation, abstract_chars, headings[], tables[], formulas[], references}` | `full` |
+| 证据与边界 | `{unit, measured_blocks, estimated_blocks, sample[3], checks, gaps}` | `full`（有实测框时） |
+| 运行状态 | `{status, reason, n_pages, n_gaps}` | `full` |
+
+## 7 限制
+
+回答：没覆盖什么，已知但未修的缺陷有哪些。
+
+- 无 OCR：扫描页只记 `gaps`，不调外部识别。
+- 图片型表格与跨页续表不合并；合并单元格按最小网格输出，不推断跨行跨列；不做上下标还原，不转 LaTeX。
+- 只有表题、没有网格线的表（booktabs 等无线表）：无线表（只有表题、没有矢量线）：用 `chunks` 引擎的逐格坐标重建（右缘取短格 95 分位、整行 >70 字符截断、正文味格与填充率门槛）——同一 y（±3pt）的段归一行，列数取各行格数的众数，行内按 x 排序入列；重建后过三道门槛（填充率 ≥0.5、单字符碎片 ≤15%、2 列且行数 >12 判为双栏正文），过不了就退回只记表题（`why=table:caption_only`）。
+- 乱码率高（`stats.mojibake_ratio > 2%`）时状态降为 `partial`；样本可用 `python examples/make_garble.py --src <PDF> --out <乱码 PDF>` 现场造（把字体 /ToUnicode 全映射到 U+FFFD）。
+- 公式结构：用 `chunks` 引擎按「行」对齐公式文本，上下标按字号与基线偏移挂到最近的同向主段上；`formulas[].inline` 是带 `^{}`/`_{}` 的渲染串，`original` 保留原文。多行分式/根号仍可能挂错，产物里两者都留，不猜。
+- 旋转文字（页边页码、水印）：解析库（pypdf layout 模式）不提取，只把警告写进 `gaps`，不补猜。
+- 表格线围成的区域内、落不进任何单元格的文字仍会被丢弃（`assign` 的未归属列表没有接进 `gaps`）。
+- 中文标题层级只按编号点数判；行内字距极端时标题行分段可能不准，`gaps` 会写一条。
+
+### 已知缺陷（未修）
+
+| # | 缺陷 | 证据 | 使用时的含义 |
+|-|-|-|-|
+| 1 | bbox 分两种：`bbox_est=True` 的块仍是推算框（页宽 × 字符列 / 100） | `layout.py:235-244` | 这类块只作指示；未标 `bbox_est` 的块是 visitor 实测坐标 |
+| 2 | 落不进任何单元格的表格文字被丢弃：`assign` 返回未归属列表，两处调用都没接 | `tables.py:78-94`、`pdfparse.py:282` | 这类丢字不进 `gaps`，缺口看起来为空 |
+| 3 | 无 PDF 或 `--pdf` 指向的文件不存在时，写 `status=blocked` 的 `result.json` 与 `missing_input.md`，再退出 1 | `run.py:311-345` | 调用方直接读 `status`，不必靠文件缺失推断 |
+| 4 | 整宽单栏页不触发栏序提示；只有正文宽度 < 页宽 45% 的单栏页才写 `gaps` | `run.py:382-397` | 窄栏页可能被判成单栏，需要人工看一眼 |
+| 5 | `页眉页脚已剔除` 是实测量：检出数 >0 且 `parsed.md` 无残留才 `ok` | `run.py:420-431` | 检出 0 表示未识别，不等于已剔除 |
+| 6 | 多个 PDF 只读按路径排序后的第一个 | `run.py:333` | 多篇输入必须逐篇调用，不能一次传两个 |
+| 7 | 只有一页的 PDF 检不出页眉页脚（重复判据需要 ≥2 页） | `pdfparse.py:309-312` | 单页输入的 `checks` 该项为 false |
+
+## 8 异常处理
+
+回答：每种异常落到什么状态、调用方怎么接。**五类异常版式都进 `result.json.exceptions`**，逐条带
+`{code, 类型, 触发, 处置, 影响状态}`；命中的码同时写进 `运行状态.exceptions`。
+
+| 情况 | 行为 | 状态 |
+|-|-|-|
+| 输入里没有 PDF | 写 `result.json` + `missing_input.md`（列出找过的判据与要补什么）后返回 1 | `blocked` |
+| `--pdf` 指的文件不存在 | 同上，另写 `missing_input.md`；不再抛栈 | `blocked` |
+| PDF 有页树但 0 页 | `gaps` 记「未解析出任何页面」，另写 `unreadable.md` | `partial` |
+| PDF 损坏，pypdf 抛 `PdfStreamError` | 未捕获，非零退出，不产生 `result.json` | 由调用方判 `blocked` |
+| **E01 加密 PDF**：pypdf 抛 `FileNotDecryptedError` | 不试破解口令、不从文件名猜内容；写 `refused` 的 `result.json`（三契约键齐全、内容为空数组）＋`unreadable.md` 写明原因与接管方式，返回 1 | `refused`（拒答）；能打开部分页则 `partial` |
+| **E02 无文字层页** | 该页写占位 `_（本页无可提取文字层）_`，`gaps` 记页号，另写 `unreadable.md` 逐页说明 | 有文字页则 `success`；一个字都没抽到则 `undetermined` |
+| **E03 图片型表格** | 只输出表格位置、行列数与题注；`cells_filled=0` 时 `exceptions` 记 E03，不从图片里编单元格 | 表格字段标不完整，不单独压状态 |
+| **E04 字体缺字 / 乱码** | `gaps` 记乱码比例（>2% 触发 E04），字符原样保留不改写 | 不压状态（涉及页按 partial 口径看） |
+| **E05 页码错乱 / 跨页** | 段带 `page_from/page_to` 与 `continued_from`；页数不一致、跨页断句记 `gaps` 与 E05 | 记 gaps，不改正文顺序 |
+| 表格线段不足 2×2 | 不当表格，文字留在正文 | 不记 `gaps` |
+| 中文正文 | `gaps` 记中文页字数，提示标题层级需人工核对 | 不压状态 |
+
+拒绝与无法判断都要给「可人工接管位置」：`handover` 字段点名 `work/parse_raw.json`、`out/blocks.json`、
+`out/unreadable.md`、`out/tables/` 里的哪一份能接着做。
+
+## 9 自查与预算
+
+回答：跑完怎么验，代价多大。
+
+```bash
+python run.py --input ../_cases/two_column --work w --out o
+python -c "import json;r=json.load(open('o/result.json',encoding='utf-8'));print(r['status'],r['gaps'],r['checks'])"
+```
+
+1. `result.json` 存在；缺失按第 7 节第 3 条计 `blocked`。
+2. `status` 为 `success` / `partial` / `undetermined` / `refused` 之一：`success` = 有页解析出来且抽到真文字；`partial` 时看 `unreadable.md` 与 `gaps` 说明哪几页读不出；`undetermined` = 打开了但一个字都没抽到（如纯图形页）；`refused` = 加密且打不开。`status_zh` 给中文，`handover` 给接管位置。
+3. `checks["页覆盖"].ok` 为 true，即 `parsed_pages` 等于 `n_pages`。
+4. `checks["表格列数一致"].ok` 为 true，即每张表各行等宽。
+5. `stats["mojibake_ratio"]` ≤ 0.02。
+6. `output_contract` 的键数等于 `case.json` 的键数，且值里能看到标题/章节/样本框。
+7. 抽 3 条 `blocks[].bbox` 与原文对照：未标 `bbox_est` 的应当落在正文列内；标了的按推算框对待。
+8. 第 5.1 节两条条件项：有就必在 `checks` 与 `gaps` 里出现并带页码与原文片段，没有就两条都不出现
+   （`stats.heading_missing` 与 `stats.cross_page_splits` 同时为 0）。
+
+包内四份版式样例（`examples/make_cases.py` 生成）：
+
+| 样例 | 版式 | 实测要点 |
+|-|-|-|
+| `_cases/single_column` | 单栏英文，2 页 | 编号 `1.` 标题 5 个、页眉页脚 2+2、参考文献 3 |
+| `_cases/two_column` | 双栏英文，2 页 | 左栏先于右栏、公式 `S = A / N (1)` 合并、题注 1 |
+| `_cases/table_grid` | 单栏表格，2 页 | 4×5 网格 1 张、表题在表前、单元格文字不进正文 |
+| `_cases/chinese` | 单栏中文，2 页 | 标题/作者/单位/摘要可出，`gaps` 记中文页字数 |
+
+预算：2 页样例 0.1 s（本地 CPU，实测 `elapsed_s` 0.1）；按 0.05 s/页外推，50 页 <5 s（本地 CPU，无模型）；模型请求 0 次；单次运行受平台 900 s 上限。
+
+## 10 题目对齐
+
+回答：题目的四个轴各由什么机制接住。
+
+| 评分轴 | 机制 | 输出字段 | 自查步 |
+|-|-|-|-|
+| 提得全 | layout 模式逐段取文，按页分块，跨页重复的页眉页脚剔出正文 | `parsed.md`、`stats`、`checks["页覆盖"]` | 第 9 节第 3 条 |
+| 排得对 | 表格单元格先剔除再聚栏，栏左→右、栏内上→下 | `blocks.json` 的 `col`、`stats["columns"]` | 第 9 节第 2 条 |
+| 拆得清 | 标题层级、标题/作者/单位/摘要、表格网格、公式编号 | `docmeta`、`sections`、`tables`、`formulas` | 第 9 节第 4 条 |
+| 核得回 | 每块给 `page` 与实测 bbox；实测不到的块标 `bbox_est` | `evidence`、`blocks.json` | 第 9 节第 7 条 |
+
+## 值不值得看，看这两个文件
+
+| 想知道的 | 看哪 |
+|-|-|
+| 与现成工具比，边界在哪、做不到什么 | `docs/对比与边界.md`；小基准 `docs/benchmark.md`；消融 `docs/ablation.md` |
+| 每条结论的出处 | `result.json` 里带出处的那几个字段，见上面的输出契约表 |
+
+## 判断层：块归属章节
+
+归到哪一节优先由调用方模型判；`caption`/`table`/`formula` 不进判断项，按题面「图表与公式不要求理解科学含义」由脚本按阅读顺序定（`exempt` 列明）。
+
+| 判断项 | 填什么 | 由谁核 |
+|-|-|-|
+| 块属于哪一节 | `judgments.json` 的 `section`，取该块候选里的标题 | `run.py`：`in_candidates` |
+| 依据 | `basis`：该块原文的逐字片段 | `run.py`：`basis_verbatim` |
+
+两种情形：
+
+| 情形 | 行为 | 判断层 `status` | `block_sections.json` |
+|-|-|-|-|
+| 给了 `judgments.json` | 用模型的 `section` | `filled` | 只含已判条目，`by=调用方模型` |
+| 没给 | 脚本候选补满块→节，逐条标「脚本候选（未经模型复核）」；`gaps` 记补了多少块 | `provisional` | 全量（`judged=n`），`by` 标明来源 |
+
+先跑一次出 `--out/block_section_worklist.md` 判断单；模型写 `judgments.json`（缺省读输入目录或 PDF 同目录，也可 `--judgments` 指路径）；再跑一次，`判断层` 落进 `result.json`，全量块→节写 `--out/block_sections.json`。键与填写格式见 `rules/parse_rules.md` §10。脚本归属同时作为候选列出，模型可按判断单覆盖。
+
+## 维护
 
 | 项 | 内容 |
 |-|-|
-| 你是谁 | 执行本 Skill 的模型就是判断者。脚本只给证据与候选，判断必须由你写进文件 |
-| 路径 | `<work>/judgments.json`，与第 1 步生成的 `worklist.md` 同一目录；`--work` 用哪个目录就写那个目录 |
-| 时机 | `--stage evidence` 跑完之后、`--stage finalize` 之前。跑 `finalize` 时脚本先读它，读不到就进 `unjudged` |
-| 读什么 | `work/worklist.md` 第 0 节（判断须知）、第 1.5 节（版面假设）、第 2-6 节（待判条目）、第 1.6 节（编号线索） |
-| 写什么 | `{"case_id", "轮次", "确认读过工作单": true, "items": [{id, decision, reason, basis}, ...]}`，一条四字段 |
-| 取值域 | 按 id 前缀写死：`role:` 17 个角色；`para:` `新段` 或任一 `P<页>-B<序>`；`cont:` `续接`/`新段`；`sec:` `层级1/2/3`/`不是标题`；`table:` `表头N行`；`eq:` 渲染串；`sym:` `U+XXXX`/`无法映射`；`hyp:` `成立/不成立/未定`；`num:` `有缺口/无缺口` |
-| 覆盖 | `role:`/`para:`/`cont:`/`table:`/`eq:`/`sym:`/`hyp:`/`num:` 一条不能少，`sec:` 候选不能少 |
-| 不填的后果 | 判断层 `status=unjudged`、`decided_by=rule`，顶层 `status=partial`，`gaps` 出 `G01`（未判块）与 `G02`（未判续接），并写 `work/judge_auto.json`（脚本代行草稿，不是判断） |
-| 判不全的后果 | 判了一部分 → `status=provisional`，缺的条目仍进 `gaps.G01/G02` |
-| 填对的标志 | `判断分离.判断.status=filled`、`checks.C03` 的「规则代判块=0」、`checks.C17` pass |
-
-模板：第 1 步会写 `work/judgments.template.json`（脚本给候选值），复制成 `judgments.json` 后逐条改也行；但**每条都要有你自己的 reason 与 basis**，空着不算判。
-
-## 4 环境与依赖
-
-| 项 | 值 |
-|-|-|
-| 解释器 | Python ≥ 3.10（用到 `re` `zlib` `json` `argparse`） |
-| 第三方依赖 | 无。`lib/textract.py` 自带 PDF 对象扫描、FlateDecode 解压、内容流解释、字体差异表与 `/ToUnicode`、预定义 UCS-2 CMap |
-| 出处 | 全部代码在本包 `run.py` 与 `lib/` 下，无外部下载 |
-| 体积 | 文本文件 ≤ 50 个、单文件 ≤ 500KB、合计 ≤ 2MB、无符号链接（题面第 78 行） |
-
-## 5 判断层契约（哪些字段你填、填成什么、谁校验）
-
-判断只认一种格式：`items[{id, decision, reason, basis}]`，id 带类型前缀。
-
-| id 前缀 | 你填什么 | 形状 | 谁校验 |
-|-|-|-|-|
-| `role:<块id>` | 块的语义角色 | `rules/roles.md` 的 17 个值 | `checks.C03`（规则代判块必须为 0） |
-| `para:<块id>` | 段落归属 | `新段`，或本文档任一 `P<页>-B<序>` | `checks.C10` / `C16` |
-| `cont:<from>-><to>` | 续接候选 | `续接` / `新段` | `checks.C04` |
-| `sec:<块id>` | 标题层级 | `层级1/2/3` / `不是标题` | `lib/assemble.py` 回查块；`checks.C18` 之外按条记 |
-| `table:<表id>` | 表头行数 | `表头1行/2行/3行` | `checks.C05` |
-| `eq:<公式id>` | 渲染结果 | Unicode 字符串（`x²`、`N_k`） | `checks.C06`（字符 ⊆ 取证字符集） |
-| `sym:<SYMn>` | 字符码点 | `U+XXXX` 或 `无法映射` | `checks.C12` |
-| `hyp:<H1-H4>` | 版面假设判定 | `成立` / `不成立` / `未定` | `checks.C18`（门） |
-| `num:numbering` | 编号序列缺口 | `有缺口` / `无缺口` | 产物 `编号缺口` 字段 + `证据与边界` |
-| `reason` / `basis` | 理由与依据 | 自由文本，basis 给字号/坐标/文本片段 | 人工复核；空 basis 不算判 |
-
-### 5.2 预算
-
-题面给 64 次请求、900 秒、单次 16384 tokens（第 78 行）。按页一批（每页 role+para ≤ 40 行）+ 续接/章节/假设/编号一批 + 表/公式/符号一批 + 复核一批 ≈ **5 次**；页多时先加每批行数，再降粒度；额度不够时在 `gaps` 写明哪几条没判，**不许退回纯规则**。
-
-## 6 输出：产物结构（`out/result.json`）
-
-顶层固定这些键，不为别的格式让步：
-
-| 键 | 内容 |
-|-|-|
-| `case_id` | 回填 `case.json` 的值 |
-| `output_contract` | 逐字回显 `case.json` 的字段数组 |
-| `status` | `success` / `partial` / `blocked` / `refused`，**只在顶层**，`运行状态` 里不再放一份 |
-| `checks` | 每条 `{id, 判据, 门, 结果, 证据, decided_by}`；19 条（C01-C19），门 13 条 |
-| `gaps` | 每条 `{code, 类别, 内容, 位置, 影响, 处置}`；码 G01-G07 |
-| `异常` | 题面点名的 8 类，每条 `{code, 类型, 触发条件, 观测, 命中, 处置}` |
-| `statistics` | 现算的 40+ 项计量：块角色分布、字号/字体分布、页面类型、栏数分布、字符数、跨页段、bbox 来源、`mojibake_ratio` 等 |
-| `版面假设` | `{回填提示, 条目[{id, 假设, 取证线索, 判定, 依据, 成立}], 成立率, 判定条数}` |
-| `baseline` | 从 `examples/baseline/case_<case_id>.json` 读；没有同名基线时写 `来源: null` 并降级（不 FAIL） |
-| `判断分离` | `取证` / `判断` / `回核` 三段，各自指向 `work/` 下的记录文件与条目数；`判断.status` 取 `filled/provisional/unjudged` |
-| `阅读/解析结果` `证据与边界` `运行状态` | `output_contract` 的三个字段，`full` 档，不写成指针 |
-| `变更记录` | 这次改了哪些角色、合并了哪些段、判了哪些续接、哪些版面假设 |
-
-判断层 `status` 三值的判定条件：
-
-| status | 什么时候 | `decided_by` | 产物是什么 |
-|-|-|-|-|
-| `filled` | 收到 `judgments.json`，且 all 条目齐、无非法值 | `model` | 模型判断 |
-| `provisional` | 收到文件但条目没判全或有非法值 | `model`（缺的按规则候选） | 模型判断 + 规则补齐，缺的进 `gaps` |
-| `unjudged` | **没有**模型判断文件 | `rule` | 规则候选草稿，写 `work/judge_auto.json` 并注明「脚本代行，不是模型判断」 |
-
-三条硬规矩：
-
-1. `stage_judge(evidence, judgments_path)` 是判断层唯一入口，签名里带模型文件路径；读不到返回 `unjudged`，不自己算结论。
-2. 脚本**不写** `judgments.json`：模板写 `judgments.template.json`，代行草稿写 `judge_auto.json`，名字都不与模型文件相同。
-3. `prompts/judgment.md` 被 `run.py` 读进 `work/worklist.md` 第 0 节；`prompts/selfcheck.md` 被读进 `work/recheck.json` 的 `回核提示.原文`。两份都在 `environment/resources.yaml` 里登记。`checks.C17` 核 status 与实收模型判断是否一致。
-
-`status` 的算法：有 fail 的门或有 `gaps` → 至多 `partial`；`PDF 不存在`、加密、脚本异常 → `blocked`。
-
-
-## 7 异常处理
-
-逐条见 `rules/anomaly.md`，8 类都在 `result.json.异常[]` 里各占一条，`命中=true` 的必须写处置落点：
-
-| code | 类型 | 本包怎么处置 |
-|-|-|-|
-| A01 | 加密 PDF | 报 `blocked`，不解密不猜 |
-| A02 | 无文字层扫描件 | 逐页记未读，`partial`，不 OCR |
-| A03 | 图片型表格 | 记 bbox 与题注，`cells=[]`，进 `gaps` |
-| A04 | 乱码字体 | 按 `/Differences` 映射并记码点；映射不到进 `读不出` |
-| A05 | 页码错乱 | 记 fail，正文按物理页序 |
-| A06 | 材料缺失 | 写清找了哪些路径，`partial`/`blocked` |
-| A07 | 无法判断 | `decided_by=rule` + `gaps`，`status` 至少 `partial` |
-| A08 | 运行失败 | `blocked`，写出异常与已落盘产物 |
-
-## 8 Gotchas（没写就会做错）
-
-1. **图数按 `Do` 落点算**，不按 `/XObject` 资源算。三页都声明同一个 `Im1`，实际只落 1 页 → 图 1 张。
-2. **两栏同基线不能并成一句**。`layout` 按横向间距 > 2.2 倍字号断开；判角色时别看成一整行。
-3. **页眉在 y ≥ 页高 − 62**，标题在页顶正文区。尺子量，别按「第一行」。
-4. **脚注靠全宽横线定位**，不靠字号。横线以下、页脚带以上才是脚注区。
-5. **两张表左右边界相同也可能不相接**，别并。
-6. **上下标靠字号与基线偏移**（例如 6.5 与 ±7/−4），不靠语感。
-7. **续接只标不挪**：版面顺序不动。
-8. **编号缺口照实记**：从第 2 节开始就记缺口，不补第 1 节。
-9. **`status` 只放顶层**；`运行状态` 放已完成/未完成/原因/可人工接管位置。
-10. `examples/` 下的示例结果标了「示例」，不许当正式案例结果。
-11. **判断要落到成品**：判了同段，`parsed.md` 就必须只出现一次正文；只写进 `judgments.json` 不算（`checks.C16` 会抓）。
-12. **资源声明不等于落点**：`pages[].declared_images` 是资源里声明的，`pages[].images` 是实际 `Do` 的；图数只认后者，两者都记进 `evidence.json`，`未报告与不确定` 里写明差数。
-
-## 9 验证：成立的样子
-
-```bash
-python run.py --stage verify --out <out目录>
-```
-
-要同时满足：
-
-1. 退出码 0，输出 `verify: PASS`。
-2. `out/result.json` 有第 6 节的全部顶层键；`status` 在四值内；门全 `pass`；`status=success` 时 `gaps` 为空。
-3. `out/parsed.md` 里能查到 `blocks.json` 每一块的文字；块数 = `blocks.json` 条数。
-4. `checks.C03` 的 `已判块 = 应判块`（判断层没缺）。
-5. `checks.C10` 无丢失项（每块/每格/脚注/题注都在 `parsed.md`）。
-6. `checks.C16` 判为同段的多个块，正文在 `parsed.md` 里只出现一次（判断落到成品，不是只写进 JSON）。
-7. `checks.C17` 的 `判断层 status` 与「模型判了几块」一致：`filled` 必须全判，`unjudged` 必须零判。
-8. `checks.C18` 四条版面假设都有 `成立/不成立/未定`，`版面假设.成立率` 有值。
-9. `checks.C19` 的 `statistics` 项数 ≥ 25（现算，不是常量）。
-10. `checks.C15` 的 `资源声明` 与 `实际落点` 分别有数（图数按落点算）。
-11. `work/run.log.md` 有本轮每条命令的时间、退出码、耗时。
-12. 有同名基线时 `baseline.汇总.本次带证据 ≥ 基线带证据`；没有同名基线时 `baseline.来源=null`，增益写「不可比」，不 FAIL。
-
-## 11 限制
-
-- 只做有文字层的 PDF；扫描件记未读，不 OCR。
-- 不合并跨页续表；不解释图表与公式的科学含义（题面明说不要求理解科学含义）。
-- 表格靠矢量线重建；无线表格会退化成文字块，`tables` 为空。
-- 字体只覆盖 `/Differences` 字形名、`/ToUnicode` CMap、WinAnsi；映射不到的字进 `读不出`，不猜。
-- 旋转页、自由排版会失效；行内公式只按正文处理。
-- 事实表是案例级的：基线按 `examples/baseline/case_<case_id>.json` 存；没有同名基线时降级为「无同输入对照」，增益不可比，但**不**因此判 FAIL。
-- 版面假设是**假设**：脚本给四条与线索，成立与否由模型判；判错也要记，`成立率` 只是本次自评，不是基准分。
-- 多案例实测只覆盖 5 份造出来的版式样本（`tests/cases.md`），不是平台三案例。
-- 完整边界与覆盖矩阵见 `docs/对比与边界.md` 第 6、7 节。
-
-## 12 自查
-
-| # | 查什么 | 命令或落点 | 成立的样子 |
-|-|-|-|-|
-| 1 | 产物齐、门全过 | `python run.py --stage verify --out <out>` | 退出码 0，`verify: PASS` |
-| 2 | 判断层收到模型输入 | `result.json.判断分离.判断.status` | `filled`（不是 `unjudged`/`provisional`） |
-| 3 | 判断落到成品 | `checks.C16` | pass（同段只输出一次正文） |
-| 4 | 判断层 status 没造假 | `checks.C17` | pass |
-| 5 | 每块有 page+bbox | `checks.C02` | pass |
-| 6 | 字没丢没添 | `checks.C10`、`checks.C06` | pass |
-| 7 | 基线可比 | `baseline.汇总` | `本次带证据 ≥ 基线带证据` |
-| 8 | 运行有日志 | `work/run.log.md` | 每条命令一行，含退出码与耗时 |
-| 9 | 包体合规 | `tests/README.md` T5 的命令 | 扩展名只 `.md/.py/.json/.yaml/.txt`；≤50 文件；无 `__pycache__` |
-
-跑法见 `tests/README.md` 的 T0-T5；不成立就按 `prompts/selfcheck.md` 逐条处理，处理不了进 `gaps`。
-
-## 13 检查码表
-
-`checks` 的 19 条（`门=true` 的必须过，否则 `status` 至多 `partial`）：
-
-| 码 | 查什么 | 门 |
-|-|-|-|
-| C01 | 每页有 mediabox 与文字层 | 是 |
-| C02 | 每块有 page+bbox 且在页内 | 是 |
-| C03 | 每块有模型判的角色 | 是 |
-| C04 | 续接候选全判 | 是 |
-| C05 | 表格行列对齐、多表不重叠 | 是 |
-| C06 | 公式有渲染 + 上下标有依据 + 不添字 | 是 |
-| C07 | 图有 bbox 与题注、图数 = 落点数 | 是 |
-| C08 | 文档里有的结构产物里都有（文档没有的不算缺） | 否 |
-| C09 | 栏优先、栏内 y 单调 | 是 |
-| C10 | 取证文字都能在 `parsed.md` 找到 | 是 |
-| C11 | 每页至少剔除 1 条、页边项跨页重复 | 否 |
-| C12 | 符号码点与字符一致 | 否 |
-| C13 | baseline 可读、case_id 一致 | 是 |
-| C14 | `status` 与门一致 | 否 |
-| C15 | 资源声明与实际落点分别记 | 否 |
-| C16 | 同段只输出一次正文 | 是 |
-| C17 | 判断层 status 与模型判块数一致 | 是 |
-| C18 | 版面假设四条都有判定 | 是 |
-| C19 | statistics 现算且 ≥ 25 项 | 否 |
-
-`gaps` 的 7 个码：`G01` 未判块、`G02` 未判续接、`G03` 结构缺项、`G04` 基线不符、`G05` 门未过、`G06` 判断层状态不符、`G07` 版面假设未回填。
-
-## 14 文件地图
-
-| 想了解 | 看 |
-|-|-|
-| 判什么、怎么判（角色与段落） | `rules/roles.md` |
-| 版面判据（栏、表、公式、图、页边） | `rules/layout.md` |
-| 证据单位与守恒 | `rules/evidence.md` |
-| 8 类异常怎么判怎么处置 | `rules/anomaly.md` |
-| 判断层提示与反例（判前必读） | `prompts/judgment.md`（`run.py` 会把它读进 `work/worklist.md` 第 0 节） |
-| 判完怎么复核 | `prompts/selfcheck.md`（`run.py` 会把它读进 `work/recheck.json` 的 `回核提示`） |
-| 最小调用示例 | `examples/call.md`、`examples/case.json`、`examples/baseline/case_<case_id>.json` |
-| 与白模的逐评分点对照、边界、预算 | `docs/对比与边界.md` |
-| 回归怎么跑 | `tests/README.md`（T1-T5） |
-| 造版式样本 | `tests/make_cases.py`（5 份，含缺字） |
-| 5 份样本的实测表 | `tests/cases.md` |
+| 版本 | 见 `environment/resources.yaml` 的 `version`；每次改动同步递增 |
+| 更新方式 | 改 `run.py` 或 `scripts/` 后跑包内示例，`result.json` 的 `status` 与 `checks` 不变坏才保留 |
+| 维护者 | 本 Skill 由参赛者维护；问题与建议写进 `GITHUB_URL.txt` 指向的仓库 issue |
+| 反馈渠道 | 断网环境用包内 `docs/对比与边界.md` 记录已知问题；联网时用仓库 issue |
+| 已知限制 | 见 `docs/对比与边界.md` 的「边界」一节，与 `result.json` 的 `gaps` 同源 |

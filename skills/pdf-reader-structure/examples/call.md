@@ -1,112 +1,138 @@
-# 最小调用示例
+# 最小调用示例（示意输出，非正式案例结果）
 
-> **示例**：下面的输入、命令与输出都是示例，不是平台正式案例结果。正式案例由平台下发，`case_id` 会变。示意输出取自本包在示例材料上的一次实跑。
+> 实际运行时 PDF 由平台提供，放在 `/input` 下，包内不附 PDF（Skill 资源只收 `.md/.py/.json/.yaml/.txt`）。
+> 下面的示意输出取自本机对一份两页双栏测试页的实跑结果，用来说明接口与产物形态，
+> 不代表组织方固定案例的评分结果。
 
-## 1 示例输入
+## 输入
 
-| 项 | 值 |
-|-|-|
-| `case.json` | `examples/case.json`（`case_id=example-hard-layout`，`output_contract` 三项） |
-| 材料 | 一份 3 页、595×842 的合成论文 PDF：首页单栏（图 + 编号公式 + 脚注），第 2 页双栏（两张矢量表 + 第二个公式 + 参考文献），第 3 页三栏；含带 `/Differences` 的符号字体 |
+运行时 `/input` 目录应包含：
 
-正式案例只需把 `--case` 指到平台给的目录（里面有 `case.json` 与 PDF）。
+```
+/input/case.json   任务契约（case_id、output_contract）
+/input/paper.pdf   待解析论文（平台提供；需带文字层，扫描件不补 OCR）
+```
 
-## 2 调用
+本示例用一份两页双栏论文说明接口：第 1 页有页眉、通栏标题、作者、摘要、左栏 `1 Introduction` + `1.1 Motivation`、右栏 `2 Method` + `2.1 Table extraction`、页脚页码；第 2 页有 `3 Results`、表 1 的 3×3 网格、公式 `S = A / N (1)`、参考文献。
+
+## 调用
 
 ```bash
-# 1 取证：出 evidence.json / evidence.md / worklist.md
-python run.py --stage evidence \
-  --case /input/case.json \
-  --pdf /input/paper.pdf \
-  --work /app/work \
-  --out /app/output
-
-# 2 判断：读 /app/work/worklist.md 与 prompts/judgment.md，写 /app/work/judgments.json
-#    （这一步由你——调用方模型——完成，脚本代不了）
-
-# 3 组装与回核：出 parsed.md、blocks.json、tables/、result.json
-python run.py --stage finalize \
-  --work /app/work --out /app/output
-
-# 4 自查
-python run.py --stage verify --out /app/output
+python run.py --input /input --out /app/output
 ```
 
-示例材料上的实际输出：
+本机自测时可用 `--pdf <路径>` 直接指定文件，或 `--input <目录>` 指向含 `case.json` 与 PDF 的目录：
 
-```text
-evidence: pages=3 bands=21 tables=2 equations=2 figures=1 footnotes=1 excluded=9 symbols=5 continuations=5 backend=builtin 0.07s
-finalize: status=success checks=16 gaps=0 facts=18/18 证据=18 0.28s
-verify: PASS（status=success，checks=16，门全过，parsed.md 与 blocks 对齐）
+```bash
+python run.py --pdf <自备的两页双栏 PDF> --out ./out --case-id demo
 ```
 
-## 3 示意输出（示例）
+## 示意输出
 
-`out/parsed.md` 片段：
-
-```markdown
-# 解析结果：hard-layout
-
-> 文档标题（从角色 `title` 的块取）：Recovering Figures, Formulas and Footnotes
-
-<!--page 1-->
-
-<!--P1-B01-->
-# Recovering Figures, Formulas and Footnotes
-
-<!--P1-B04-->
-## Abstract
-
-<!--P1-B05-->
-We test a parser on a page that carries an embedded image, a numbered equation ...
-
-<!--FIG1-->
-[图 FIG1] page=1 bbox=(185.0, 420.0)-(405.0, 570.0) 像素=8×8
-
-*Figure 1 Parsing pipeline with figure placement*
-
-<!--EQ1-->
-**公式 (1)**（page 1，bbox=[150.0, 322.0, 261.25, 340.0]）
-
-$$ λ = Σ α x² / N_k $$
-
-依据：上标 `2` 字号 6.5、基线 +7；下标 `k` 字号 6.5、基线 -4
-```
-
-`out/result.json` 片段：
+`result.json`（节选，数值取自本机实跑）：
 
 ```json
 {
-  "case_id": "hard-layout",
-  "output_contract": ["阅读/解析结果", "证据与边界", "运行状态"],
-  "status": "success",
-  "阅读/解析结果": {
-    "docmeta": {"title": "Recovering Figures, Formulas and Footnotes",
-                "authors": ["Q. Zhang*", "L. Wang", "M. Ito"],
-                "running_head": "Journal of Hard Layouts, Vol. 3, No. 1, 2025"}
-  },
-  "checks": [{"id": "C03", "判据": "每个块都有模型判的角色…", "门": true,
-              "结果": "pass", "证据": "bands=21，已判=21，缺=[]", "decided_by": "model"}],
-  "gaps": [],
-  "baseline": {"来源": "examples/baseline/case_<case_id>.json",
-               "汇总": {"事实总数": 18, "基线命中": 13, "基线带证据": 9,
-                        "本次命中": 18, "本次带证据": 18, "增益命中": 5, "增益带证据": 9}},
-  "判断分离": {"取证": {"记录": "work/evidence.json", "decided_by": "rule"},
-               "判断": {"记录": "work/judgments.json", "decided_by": "model"},
-               "回核": {"记录": "work/recheck.json", "结果": "pass"}}
+ "case_id": "demo",
+ "status": "success",
+ "docmeta": {"title": "Multi-column Reading Order and Structure",
+             "authors": "A. Author, B. Author", "affiliation": ""},
+ "stats": {"pages": 2, "parsed_pages": 2, "blocks": 32, "tables": 1,
+           "formulas": 1, "captions": 1, "columns": [2, 1],
+           "bbox_estimated": 0, "mojibake_ratio": 0.0},
+ "checks": {"页覆盖": {"ok": true, "detail": "2/2"},
+            "表格列数一致": {"ok": true, "detail": [3]},
+            "有正文": {"ok": true, "detail": 16},
+            "页眉页脚已剔除": {"ok": true, "detail": "header=2 footer=0；parsed.md 残留=0"}},
+ "gaps": []
 }
 ```
 
-## 4 示例基线
+这份两页双栏稿编号从 `1 Introduction` 起、页间断处已收句，所以 `checks` 里只有固定 8 条，没有 `章节标题缺失` 与 `跨页断句`。两条是条件项，检出才出现：
+`章节标题缺失` 的依据是「原文标题行（heading 块 + 形如「编号 + 标题」的行）不在 `sections` 里」或「一级编号断号（编号从 1 起、或文档有 Abstract 时判）」；
+`跨页断句` 的依据是「上页末段无句末标点 + 下页首段带 `continued_from`」。两条都进 `gaps`，都带页码与原文片段，都不压 `status`。
 
-`examples/baseline/case_<case_id>.json` 是同一份示例材料上的白模读数（18 条事实 + 指标），由 `run.py` 默认读取。它：
+`parsed.md`（节选，左栏读完才读右栏）：
 
-- 期望值来自 PDF 内容流与页面文字，不是从任一侧产物抄的；
-- 基线档由模型读白模产物逐条判，每条带「依据」引文；
-- 换案例时另写一份 baseline 并 `--baseline` 指过去；没有 baseline 时 `status` 至多 `partial`，`gaps.G04` 写明。
+```markdown
+<!-- page 1 -->
 
-## 5 别踩
+# Multi-column Reading Order and Structure
 
-- **别把示例输出当正式结果**：`case_id=example-hard-layout` 与 `hard-layout` 不是同一案例。
-- **别让 `--work`/`--out` 指向包内**：包内只许文本资源，运行残留会破坏文件数与体积约束。
-- **别跳过第 2 步**：跳了之后 `status` 至多 `partial`，`gaps` 出 `G01/G02`（实测见 `tests/README.md` T1）。
+A. Author, B. Author
+# Abstract
+
+We test column order, headings, tables and formulas in
+a two-column layout with running heads.
+# 1 Introduction
+
+Two-column papers are common in science. A reader must
+follow the left column before the right column, otherwise
+sentences from different columns get spliced together.
+...
+## 1.1 Motivation
+...
+# 2 Method
+...
+<!-- page 2 -->
+
+# 3 Results
+
+**Table 1 Parse accuracy by layout type**
+
+| Layout | Columns | Accuracy |
+| --- | --- | --- |
+| single | 1 | 99.1% |
+| double | 2 | 97.4% |
+
+The score is computed from aligned characters:
+$$ S = A / N (1) $$
+
+# References
+
+[1] A. Author. Layout parsing. J. Testing, 2024.
+```
+
+`blocks.json`（节选，每块带页码与测量框）：
+
+```json
+{"page": 1, "role": "title", "bbox": [50.0, 767.0, 382.8, 783.0],
+ "text": "Multi-column Reading Order and Structure", "size": 16.0}
+```
+
+## 说明
+
+- 示例只覆盖单栏/双栏、3×3 网格、单条公式；三栏、跨页续表、扫描件不在示例内。
+- 包内另有四份版式样例（`examples/make_cases.py` 生成到 `_cases/`）：单栏英文、双栏英文、
+  4×5 表格页、单栏中文。每份都可以用 `python examples/make_cases.py <包外目录>` 生成后自己跑。
+
+## 材料不全时的形态
+
+中文单栏页（`make_cases.py` 生成的 chinese 版式）实跑：
+
+```json
+{"ok": true, "status": "success", "tables": 0, "gaps": 1}
+gaps: 中文页共 422 字：CJK 无词间空格，标题行分段以字距为准，标题层级需人工核对
+```
+
+无文字层的 PDF（用 pypdf 造的两页空白）实跑：
+
+```json
+{"ok": true, "status": "partial", "tables": 0, "gaps": 3}
+gaps: 第 1 页没有文字层 / 第 2 页没有文字层 / 无文字层页：1,2（需 OCR，本 Skill 未内置 OCR）
+```
+
+此时另出 `unreadable.md`，逐页写页码与原因；`parsed.md` 只写真实抽到的文字，缺的页按页留空，不做推测。
+输入目录没有 PDF、或 `--pdf` 指的文件不存在时，写 `result.json` + `missing_input.md`，`status=blocked`、退出码 1。
+
+## 命令
+
+```bash
+# 解析输入目录里的 PDF
+python run.py --input /input --work /app/work --out /app/output
+
+# 直接指定单个 PDF
+python run.py --pdf <包外目录>/two_column/paper.pdf --work w --out o --case-id pdf-A
+```
+
+产物：`parsed.md`、`blocks.json`、`sections.json`、`tables/tableN.md`、`result.json`；读不全时另有 `unreadable.md`。

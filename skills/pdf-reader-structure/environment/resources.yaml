@@ -1,40 +1,32 @@
-# Resource entry point: environment/resources.yaml（题面 L83 指定的资源入口）
-# 包内文件路径相对本文件所在目录。
+# Resource entry point: environment/resources.yaml
+# Bundled files are relative to this directory.
 skill: ../SKILL.md
-version: "3.0.0"
-install: 无需安装。Python 3.10+ 标准库即可；不依赖 pypdf 或任何外部二进制。
-source: 随 Skill 附带，无外部下载。示例材料由重建记录目录下的实测案例提供，不在包内。
-conditions: 输入一份有文字层的 PDF（单栏/双栏/三栏、矢量线表格、带编号公式、图题注、脚注、页眉页脚）；需要可写的 --work 与 --out；不联网；不做 OCR；不解释图表与公式的科学含义。
+version: "1.5.0"
+install: 无需安装；依赖 Python 3.9+ 标准库与 pypdf（>=4.0,<7，纯 Python，无外部二进制；本包在 6.20.0 上实测）
+source: 随 Skill 附带，无外部下载；样例 PDF 由包内脚本生成
+conditions: 需可写工作目录；输入为一份有文字层的 PDF（单栏/双栏/带线表格；中英文均可）；不联网；不做 OCR
 resources:
-  - ../SKILL.md
-  - ../run.py
-  - ../lib/textract.py
-  - ../lib/layout.py
-  - ../lib/assemble.py
-  - ../lib/judgments.py
-  - ../lib/statistics.py
-  - ../lib/recheck.py
-  - ../rules/roles.md
-  - ../rules/layout.md
-  - ../rules/evidence.md
-  - ../rules/anomaly.md
-  - ../prompts/judgment.md
-  - ../prompts/selfcheck.md
   - ../examples/call.md
-  - ../examples/case.json
-  - ../examples/baseline/case_hard-layout.json
+  - ../examples/make_two_column.py
+  - ../examples/make_cases.py
+  - ../examples/make_garble.py
+  - ../rules/parse_rules.md
+  - ../run.py
+  - ../scripts/layout.py
+  - ../scripts/pdfparse.py
+  - ../scripts/postpass.py
+  - ../scripts/figures.py
+  - ../scripts/tables.py
+  - ../SKILL.md
+  - ../examples/baseline/measure.py
+  - ../examples/baseline/compare_extractors.py
+  - ../examples/baseline/baseline_阅读01.json
+  - ../rules/judgment.md
+  - ../prompts/layout_hypothesis.md
   - ../tests/README.md
-  - ../tests/make_cases.py
-  - ../tests/cases.md
-  - ../docs/对比与边界.md
-  - ../GITHUB_URL.txt
-entry: ../run.py --stage evidence|finalize|verify
-runtime_paths:
-  python: ">=3.10（只用标准库 re / zlib / json / argparse / time）"
-  work_dir: "${--work}（中间记录：evidence.json、worklist.md、judgments.json、recheck.json、run.log.md）"
-  out_dir: "${--out}（成品：parsed.md、blocks.json、sections.json、tables/、formulas.json、figures.json、footnotes.json、symbols.json、excluded.json、result.json）"
-limits:
-  text_files: "≤50（本包 22 个）"
-  file_size: "≤500KB（本包最大约 45KB）"
-  total_size: "≤2MB（本包约 330KB）"
-  symlinks: "无"
+  - ../tests/smoke.py
+  - ../tests/doc_check.py
+  - ../docs/benchmark.md
+  - ../docs/ablation.md
+  - ../examples/make_hard.py
+  - ../LICENSE.txt

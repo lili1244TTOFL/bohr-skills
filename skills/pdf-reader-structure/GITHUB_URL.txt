@@ -1,2 +1,2 @@
-﻿https://github.com/lili1244TTOFL/bohr-skills/tree/main/skills/pdf-reader-structure
+https://github.com/lili1244TTOFL/bohr-skills/tree/main/skills/pdf-reader-structure
 SKILL.md

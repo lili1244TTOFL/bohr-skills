@@ -1,127 +1,56 @@
 # 回归测试说明
 
-本目录只放说明、造样本脚本与实测表（`cases.md`），不放预生成答案、不放样例 PDF。测试一律把 `--work`/`--out` 指向包外临时目录。
+本目录是复核用的最小测试集，不含预生成答案。**测试输入不放在包里**（包只收 `.md/.py/.json/.yaml/.txt`），由包内脚本现场生成。
 
-## 跑法
+## 一、造输入
 
 ```bash
-PY=python    # 3.10+，无第三方依赖
-CASE=<案例目录，里面有 case.json 与 paper.pdf>
-OUT=<包外临时目录>
-
-# T0 主路径
-$PY run.py --stage evidence --case $CASE --work $OUT/work --out $OUT/out
-# stdout 会打印「下一步请你填写 <work>/judgments.json」；按 work/worklist.md 与 prompts/judgment.md 写出它
-$PY run.py --stage finalize --work $OUT/work --out $OUT/out
-$PY run.py --stage verify --out $OUT/out          # 期望退出码 0，打印 verify: PASS
-
-# 自己造版式样本（5 份，含缺字）
-$PY tests/make_cases.py <输出根>
+# 4 份合成版式（单栏 / 双栏 / 表格 / 中文），各 2 页
+python examples/make_cases.py <包外目录>
+python examples/make_hard.py <包外目录>          # 3 页：单栏+双栏+三栏 + 2 表 + 2 公式 + 图 + 脚注
+python examples/make_garble.py --src <上面的 paper.pdf> --out <包外目录>/garble.pdf --rate 0.7
 ```
 
-## 五个用例（都实跑过，下面是实测值）
+加密样本与空白页样本自己造（例如用 pypdf：`writer.encrypt("1234")`；`writer.add_blank_page(...)`）。
 
-### T1 判断层缺失：`status` 必须掉下来，且脚本不许代写判断文件
+## 二、跑
 
-不写 `judgments.json` 直接 `finalize`：
-
-```text
-finalize: status=partial checks=19 gaps=7 facts=13/18 证据=13
-  FAIL C03 每个块都有模型判的角色 | bands=21，模型判=0，规则代判=21
-  FAIL C04 每个续接候选都有模型判定 | 候选=5，未判=5
-  FAIL C08 文档有但产物缺=['abstract']
-  FAIL C18 版面假设 | 假设=4，已判=0
-gaps: G01, G02, G03, G07, G05, G05, G05
+```bash
+python run.py --pdf <包外目录>/paper.pdf --work <包外目录>/w --out <包外目录>/o --case-id demo
 ```
 
-同时核六件事（这是判断回流的关键）：
+`--work`/`--out` 必须指向包外，否则会在包内留运行残留。
 
-| 项 | 期望 | 实测 |
+## 三、判什么
+
+跑完读 `result.json`，逐项核对：
+
+| 检查项 | 期望 | 说明 |
 |-|-|-|
-| `result.json.判断分离.判断.status` | `unjudged` | `unjudged` |
-| `result.json.判断分离.判断.decided_by` | `rule` | `rule` |
-| `work/judge_auto.json` | 存在，首句写「脚本代行…不是模型判断」 | 存在 |
-| `work/judgments.json` | **不存在**（脚本不写模型文件名） | 不存在 |
-| `checks.C17` | pass（status 与模型判 0/21 一致） | pass |
-| `异常 A07` | 命中 = true | true |
+| `status` | `success` / `partial` / `undetermined` / `refused` 四值之一 | 加密样本应 `refused`；空白页应 `undetermined`；乱码样本应 `partial` 且 E04 命中 |
+| `checks.文字覆盖率` | ≥ 90% | 差额必须在 `gaps` 写明来源（页眉页脚、旋转文字） |
+| `checks.区块均有依据` | 分子=分母 | `blocks.json` 每块都有 `why` |
+| `checks.页眉页脚已剔除` | 有页眉页脚时为 true | 真论文无重复页眉时该项为 false 且 detail 写明「未检出」 |
+| `sections` | 有 `children` 的树，层级按编号点数 | 全平级说明标题判据退化 |
+| `tables` | 有网格的带 `n_rows/n_cols`；无网格的带 `caption` 与 `why` | 只认表题、没有矩阵的表也必须能被识别 |
+| `页边与图内文字` | pypdf 能抽出而版面没覆盖的行，带页号 | 空数组 = 没有遗漏，或没跑 pypdf |
+| `判断层.status` | 无 `judgments.json` 时必须是 `provisional`，且 `block_sections.json` 的 `by` 全是「脚本候选（未经模型复核）」 | 出现 `filled` 或 `by=调用方模型` 而目录里没有 `judgments.json`，说明脚本冒充模型判断 |
+| `gaps` | 每条能指回输入或注明「材料未给」 | 空泛的缺口不算数 |
 
-判据：`status` 必须是 `partial`（不是 `success`）；`gaps` 非空；`A07 命中=true`；`verify` 在这条上**会 FAIL**（门没过是应该的）。**若这条能写出 `success`，或 `判断层.status` 写成 `filled`，说明判断层是空的却硬报通过。**
+## 四、稳定性
 
-### T2 稳定性：同输入两次，产物逐字节相同
+同一输入跑两次，`result.json` 除 `manifest`（路径、耗时）与 `deliverables` 的绝对路径外应完全相等。不相等说明有非确定性来源，须在 `docs/对比与边界.md` 记一条。
 
-```bash
-# 两次分别跑 evidence + 复制同一份 judgments + finalize
-```
-
-实测（2026-11-30）：
-
-| 项 | 结果 |
-|-|-|
-| `status` | 两次都是 `success` |
-| `checks` 19 条 (id, 结果) | 完全相等 |
-| `blocks.json` | 完全相等 |
-| `版面假设.条目` | 完全相等 |
-| `parsed.md` sha256 前 16 位 | 两次都是 `abc595a97f2162cb` |
-| `statistics` | **除 `elapsed_s` 外全等**（`elapsed_s` 是本次耗时，必然变） |
-
-判据：除时间字段外任一不等，说明有非确定性来源（随机序、缓存、遍历顺序），要在 `docs/对比与边界.md` 记一条。
-
-### T3 材料缺失：`blocked`，不是 `partial`
+## 五、对照
 
 ```bash
-$PY run.py --stage evidence --case F:\nonexistent\case.json --work $OUT/work --out $OUT/out
-$PY run.py --stage finalize --work $OUT/work --out $OUT/out
-$PY run.py --stage verify   --out $OUT/out
+python examples/baseline/measure.py --base <白模产物目录> --skill <本包 out 目录>
+python examples/baseline/compare_extractors.py --pdf <同一份 PDF> --skill <本包 out 目录>
 ```
 
-实测：
+前者比结构与证据字段，后者比 pypdf 纯文本。两份结果落进 `examples/baseline/baseline_阅读01.json`（`result.json.baseline` 读同一份）。
 
-```text
-finalize: status=blocked checks=19 gaps=14 facts=0/18
-异常 A06 命中 = true，观测 = 缺失=['F:\nonexistent\case.json\case.json', 'case.json 不可读', ...]
-verify: PASS（status=blocked，checks=19，门全过，parsed.md 与 blocks 对齐）
-```
+## 不做的
 
-判据：`status=blocked`、`gaps` 写清找过的路径、`verify` 对 `blocked` 只要求 `gaps` 非空（不要求门全过）。
-
-### T4 提示词确实进了交给模型的材料
-
-```bash
-grep -c "判断须知" <work>/worklist.md                     # ≥1
-head -6 <work>/worklist.md                                # 第 5 行是「## 0 判断须知（prompts/judgment.md 原文…）」
-grep -c "版面假设" <work>/layout_hypothesis.md            # ≥1（四条假设 + 回填要求）
-python -c "import json;d=json.load(open(r'<work>/recheck.json',encoding='utf-8'));print(len(d['回核提示']['原文']))"   # >1000
-grep -n "prompts/" environment/resources.yaml             # 第 19、20 行登记两份提示词
-```
-
-实测：`worklist.md` 16.9KB、`layout_hypothesis.md` 有 4 条 `hyp:H1-H4`、`recheck.json.回核提示.原文` 1585 字符、`resources.yaml:19-20` 登记两份。任一条不成立说明提示词是摆设。
-
-### T5 多案例：5 份版式样本各跑一次
-
-```bash
-$PY tests/make_cases.py <输出根>
-# 逐份 evidence/finalize/verify
-```
-
-实测表见 `tests/cases.md`：`single_column`/`table_grid`/`chinese` 与真实案例 `hard_layout` 均 `success`；`two_column` 与 `missing_glyph`（故意不填判断）为 `partial` + `unjudged`，`gaps` 非空。**没有一份出现脚本异常或 `blocked`。**
-
-### T6 包内文件清点
-
-```powershell
-$root = <包目录>
-$pkg = Get-ChildItem $root -Recurse -File | Where-Object { $_.FullName -notmatch '\\_(bare|v1|v2|cases)\\' }
-"文件数 {0}，最大 {1} 字节，合计 {2} KB" -f $pkg.Count,
-  ($pkg | Measure-Object Length -Maximum).Maximum,
-  [math]::Round((($pkg | Measure-Object Length -Sum).Sum)/1024, 1)
-$pkg | Group-Object Extension | ForEach-Object { "{0} x {1}" -f $_.Name, $_.Count }
-Get-ChildItem $root -Recurse -Directory -Filter '__pycache__'
-```
-
-判据：扩展名只有 `.md/.py/.json/.yaml/.txt`；文件数 ≤ 50；单文件 ≤ 500KB；合计 ≤ 2MB；无符号链接；**没有 `__pycache__`**（`run.py` 里已设 `sys.dont_write_bytecode = True`）。
-
-## 做不到的
-
-- 不能验「判得对不对」：`role`、段落合并、公式渲染的对错要人或评审看 `work/worklist.md` 与 `out/parsed.md`。脚本只能验计数与守恒。
-- 不能替代平台对照：白板与三案例对照由平台生成（题面第 24、78 行），本目录的 T0-T6 只是自检。
-- 5 份样本是造出来的版式样本，不是平台正式案例；它们能测版式，测不了真实论文的内容分布。
-- 不在这里放期望输出的完整副本（会与正式案例混淆）；对照结论在 `docs/对比与边界.md`。
+- 不预置期望输出的完整副本（会与真实案例混淆）
+- 不在此目录放 `.docx/.pdf/.bib/.tex/.tsv`；PDF 现场生成
