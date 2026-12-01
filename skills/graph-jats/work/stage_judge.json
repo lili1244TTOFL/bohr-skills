@@ -1,0 +1,367 @@
+{
+ "stage": "判断",
+ "case_id": "fmt-001",
+ "evidence": "evidence.json",
+ "total": 51,
+ "judged": 51,
+ "undecided": 0,
+ "rows": [
+  {
+   "id": "E001",
+   "decision": "不需改",
+   "reason": "类型在白名单且带 paragraph_id，节点可定位",
+   "basis": "graph.json.nodes[0]@primary:JATS-P-0007",
+   "product_change": ""
+  },
+  {
+   "id": "E002",
+   "decision": "不需改",
+   "reason": "类型在白名单且带 paragraph_id，节点可定位",
+   "basis": "graph.json.nodes[1]@secondary:JATS-P-0012",
+   "product_change": ""
+  },
+  {
+   "id": "E003",
+   "decision": "不需改",
+   "reason": "类型在白名单且带 paragraph_id，节点可定位",
+   "basis": "graph.json.nodes[2]@primary:JATS-P-0009",
+   "product_change": ""
+  },
+  {
+   "id": "E004",
+   "decision": "不需改",
+   "reason": "类型在白名单且带 paragraph_id，节点可定位",
+   "basis": "graph.json.nodes[3]@primary:JATS-P-0007",
+   "product_change": ""
+  },
+  {
+   "id": "E005",
+   "decision": "不需改",
+   "reason": "类型在白名单且带 paragraph_id，节点可定位",
+   "basis": "graph.json.nodes[4]@secondary:JATS-P-0012",
+   "product_change": ""
+  },
+  {
+   "id": "E006",
+   "decision": "不需改",
+   "reason": "类型在白名单且带 paragraph_id，节点可定位",
+   "basis": "graph.json.nodes[5]@primary:JATS-P-0008",
+   "product_change": ""
+  },
+  {
+   "id": "E007",
+   "decision": "不需改",
+   "reason": "类型在白名单且带 paragraph_id，节点可定位",
+   "basis": "graph.json.nodes[6]@secondary:JATS-P-0013",
+   "product_change": ""
+  },
+  {
+   "id": "E008",
+   "decision": "不需改",
+   "reason": "类型在白名单且带 paragraph_id，节点可定位",
+   "basis": "graph.json.nodes[7]@primary:JATS-P-0007",
+   "product_change": ""
+  },
+  {
+   "id": "E009",
+   "decision": "不需改",
+   "reason": "类型在白名单且带 paragraph_id，节点可定位",
+   "basis": "graph.json.nodes[8]@primary:JATS-P-0008",
+   "product_change": ""
+  },
+  {
+   "id": "E010",
+   "decision": "不需改",
+   "reason": "类型在白名单且带 paragraph_id，节点可定位",
+   "basis": "graph.json.nodes[9]@primary:JATS-P-0009",
+   "product_change": ""
+  },
+  {
+   "id": "E011",
+   "decision": "不需改",
+   "reason": "类型在白名单且带 paragraph_id，节点可定位",
+   "basis": "graph.json.nodes[10]@secondary:JATS-P-0013",
+   "product_change": ""
+  },
+  {
+   "id": "E012",
+   "decision": "不需改",
+   "reason": "类型在白名单且带 paragraph_id，节点可定位",
+   "basis": "graph.json.nodes[11]@primary:JATS-P-0008",
+   "product_change": ""
+  },
+  {
+   "id": "E013",
+   "decision": "不需改",
+   "reason": "类型在白名单且带 paragraph_id，节点可定位",
+   "basis": "graph.json.nodes[12]@primary:JATS-P-0007",
+   "product_change": ""
+  },
+  {
+   "id": "E014",
+   "decision": "不需改",
+   "reason": "类型在白名单且带 paragraph_id，节点可定位",
+   "basis": "graph.json.nodes[13]@secondary:JATS-P-0013",
+   "product_change": ""
+  },
+  {
+   "id": "E015",
+   "decision": "不需改",
+   "reason": "类型在白名单且带 paragraph_id，节点可定位",
+   "basis": "graph.json.nodes[14]@primary:JATS-P-0007",
+   "product_change": ""
+  },
+  {
+   "id": "E016",
+   "decision": "不需改",
+   "reason": "类型在白名单且带 paragraph_id，节点可定位",
+   "basis": "graph.json.nodes[15]@secondary:JATS-P-0012",
+   "product_change": ""
+  },
+  {
+   "id": "E017",
+   "decision": "不需改",
+   "reason": "类型在白名单且带 paragraph_id，节点可定位",
+   "basis": "graph.json.nodes[16]@primary:JATS-P-0010",
+   "product_change": ""
+  },
+  {
+   "id": "E018",
+   "decision": "不需改",
+   "reason": "类型在白名单且带 paragraph_id，节点可定位",
+   "basis": "graph.json.nodes[17]@secondary:JATS-P-0017",
+   "product_change": ""
+  },
+  {
+   "id": "E019",
+   "decision": "不需改",
+   "reason": "类型在白名单且带 paragraph_id，节点可定位",
+   "basis": "graph.json.nodes[18]@primary:JATS-P-0007",
+   "product_change": ""
+  },
+  {
+   "id": "E020",
+   "decision": "不需改",
+   "reason": "类型在白名单且带 paragraph_id，节点可定位",
+   "basis": "graph.json.nodes[19]@primary:JATS-P-0009",
+   "product_change": ""
+  },
+  {
+   "id": "E021",
+   "decision": "不需改",
+   "reason": "类型在白名单且带 paragraph_id，节点可定位",
+   "basis": "graph.json.nodes[20]@primary:JATS-P-0011",
+   "product_change": ""
+  },
+  {
+   "id": "E022",
+   "decision": "不需改",
+   "reason": "类型在白名单且带 paragraph_id，节点可定位",
+   "basis": "graph.json.nodes[21]@secondary:JATS-P-0014",
+   "product_change": ""
+  },
+  {
+   "id": "E023",
+   "decision": "不需改",
+   "reason": "类型在白名单且带 paragraph_id，节点可定位",
+   "basis": "graph.json.nodes[22]@secondary:JATS-P-0016",
+   "product_change": ""
+  },
+  {
+   "id": "E024",
+   "decision": "不需改",
+   "reason": "两端存在、quote 在同源原文中、关系在白名单",
+   "basis": "graph.json.edges[0]@primary:JATS-P-0007",
+   "product_change": ""
+  },
+  {
+   "id": "E025",
+   "decision": "不需改",
+   "reason": "两端存在、quote 在同源原文中、关系在白名单",
+   "basis": "graph.json.edges[1]@primary:JATS-P-0007",
+   "product_change": ""
+  },
+  {
+   "id": "E026",
+   "decision": "不需改",
+   "reason": "两端存在、quote 在同源原文中、关系在白名单",
+   "basis": "graph.json.edges[2]@primary:JATS-P-0010",
+   "product_change": ""
+  },
+  {
+   "id": "E027",
+   "decision": "不需改",
+   "reason": "两端存在、quote 在同源原文中、关系在白名单",
+   "basis": "graph.json.edges[3]@primary:JATS-P-0008",
+   "product_change": ""
+  },
+  {
+   "id": "E028",
+   "decision": "不需改",
+   "reason": "两端存在、quote 在同源原文中、关系在白名单",
+   "basis": "graph.json.edges[4]@primary:JATS-P-0008",
+   "product_change": ""
+  },
+  {
+   "id": "E029",
+   "decision": "不需改",
+   "reason": "两端存在、quote 在同源原文中、关系在白名单",
+   "basis": "graph.json.edges[5]@primary:JATS-P-0008",
+   "product_change": ""
+  },
+  {
+   "id": "E030",
+   "decision": "不需改",
+   "reason": "两端存在、quote 在同源原文中、关系在白名单",
+   "basis": "graph.json.edges[6]@primary:JATS-P-0007",
+   "product_change": ""
+  },
+  {
+   "id": "E031",
+   "decision": "不需改",
+   "reason": "两端存在、quote 在同源原文中、关系在白名单",
+   "basis": "graph.json.edges[7]@primary:JATS-P-0007",
+   "product_change": ""
+  },
+  {
+   "id": "E032",
+   "decision": "不需改",
+   "reason": "两端存在、quote 在同源原文中、关系在白名单",
+   "basis": "graph.json.edges[8]@primary:JATS-P-0007",
+   "product_change": ""
+  },
+  {
+   "id": "E033",
+   "decision": "不需改",
+   "reason": "两端存在、quote 在同源原文中、关系在白名单",
+   "basis": "graph.json.edges[9]@primary:JATS-P-0009",
+   "product_change": ""
+  },
+  {
+   "id": "E034",
+   "decision": "不需改",
+   "reason": "两端存在、quote 在同源原文中、关系在白名单",
+   "basis": "graph.json.edges[10]@primary:JATS-P-0009",
+   "product_change": ""
+  },
+  {
+   "id": "E035",
+   "decision": "不需改",
+   "reason": "两端存在、quote 在同源原文中、关系在白名单",
+   "basis": "graph.json.edges[11]@primary:JATS-P-0011",
+   "product_change": ""
+  },
+  {
+   "id": "E036",
+   "decision": "不需改",
+   "reason": "两端存在、quote 在同源原文中、关系在白名单",
+   "basis": "graph.json.edges[12]@secondary:JATS-P-0013",
+   "product_change": ""
+  },
+  {
+   "id": "E037",
+   "decision": "不需改",
+   "reason": "两端存在、quote 在同源原文中、关系在白名单",
+   "basis": "graph.json.edges[13]@secondary:JATS-P-0013",
+   "product_change": ""
+  },
+  {
+   "id": "E038",
+   "decision": "不需改",
+   "reason": "两端存在、quote 在同源原文中、关系在白名单",
+   "basis": "graph.json.edges[14]@secondary:JATS-P-0012",
+   "product_change": ""
+  },
+  {
+   "id": "E039",
+   "decision": "不需改",
+   "reason": "两端存在、quote 在同源原文中、关系在白名单",
+   "basis": "graph.json.edges[15]@secondary:JATS-P-0017",
+   "product_change": ""
+  },
+  {
+   "id": "E040",
+   "decision": "不需改",
+   "reason": "两端存在、quote 在同源原文中、关系在白名单",
+   "basis": "graph.json.edges[16]@secondary:JATS-P-0014",
+   "product_change": ""
+  },
+  {
+   "id": "E041",
+   "decision": "不需改",
+   "reason": "两端存在、quote 在同源原文中、关系在白名单",
+   "basis": "graph.json.edges[17]@secondary:JATS-P-0016",
+   "product_change": ""
+  },
+  {
+   "id": "E042",
+   "decision": "不需改",
+   "reason": "两端存在、quote 在同源原文中、关系在白名单",
+   "basis": "graph.json.edges[18]@secondary:JATS-P-0014",
+   "product_change": ""
+  },
+  {
+   "id": "E043",
+   "decision": "不需改",
+   "reason": "两端存在、quote 在同源原文中、关系在白名单",
+   "basis": "graph.json.edges[19]@secondary:JATS-P-0014",
+   "product_change": ""
+  },
+  {
+   "id": "E044",
+   "decision": "不需改",
+   "reason": "两端存在、quote 在同源原文中、关系在白名单",
+   "basis": "graph.json.edges[20]@secondary:JATS-P-0012",
+   "product_change": ""
+  },
+  {
+   "id": "E045",
+   "decision": "不需改",
+   "reason": "两端存在、quote 在同源原文中、关系在白名单",
+   "basis": "graph.json.edges[21]@secondary:JATS-P-0016",
+   "product_change": ""
+  },
+  {
+   "id": "E046",
+   "decision": "不需改",
+   "reason": "两端存在、quote 在同源原文中、关系在白名单",
+   "basis": "graph.json.edges[22]@secondary:JATS-P-0015",
+   "product_change": ""
+  },
+  {
+   "id": "E047",
+   "decision": "不需改",
+   "reason": "同名判断已裁决且候选都是节点 id",
+   "basis": "graph.json.merges[0]",
+   "product_change": ""
+  },
+  {
+   "id": "E048",
+   "decision": "不需改",
+   "reason": "同名判断已裁决且候选都是节点 id",
+   "basis": "graph.json.merges[1]",
+   "product_change": ""
+  },
+  {
+   "id": "E049",
+   "decision": "不需改",
+   "reason": "同名判断已裁决且候选都是节点 id",
+   "basis": "graph.json.merges[2]",
+   "product_change": ""
+  },
+  {
+   "id": "E050",
+   "decision": "不需改",
+   "reason": "同名判断已裁决且候选都是节点 id",
+   "basis": "graph.json.merges[3]",
+   "product_change": ""
+  },
+  {
+   "id": "E051",
+   "decision": "不需改",
+   "reason": "同名判断已裁决且候选都是节点 id",
+   "basis": "graph.json.merges[4]",
+   "product_change": ""
+  }
+ ]
+}

@@ -328,13 +328,14 @@ def main(argv: list[str] | None = None) -> int:
                 "\n".join(f"[{i}] {r['text']}" for i, r in enumerate(report["rendered"], 1)) + "\n",
                 encoding="utf-8")
 
-    counts = {}
+    counts = {c: 0 for c in SEV}
     for x in report["errors"]:
         counts[x["code"]] = counts.get(x["code"], 0) + 1
     report["counts"] = counts
     report["n_error"] = sum(1 for x in report["errors"] if x["severity"] == "error")
     report["n_warn"] = sum(1 for x in report["errors"] if x["severity"] == "warn")
     report["n_info"] = sum(1 for x in report["errors"] if x["severity"] == "info")
+    report["n_checked"] = report["n"]
     report["ok"] = report["n_error"] == 0
 
     if args.json:
@@ -342,6 +343,7 @@ def main(argv: list[str] | None = None) -> int:
         Path(args.json).write_text(json.dumps(report, ensure_ascii=False, indent=1),
                                    encoding="utf-8")
     print(json.dumps({"ok": report["ok"], "n": report["n"], "counts": counts,
+                      "n_checked": report["n_checked"],
                       "n_error": report["n_error"], "n_warn": report["n_warn"]},
                      ensure_ascii=False))
     return 0 if report["ok"] else 1

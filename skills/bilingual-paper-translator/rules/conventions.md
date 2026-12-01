@@ -1,4 +1,4 @@
-# 约定与判定线（v3.0.0）
+# 约定与判定线（v3.2.0）
 
 本文件是 `run.py` 与 `SKILL.md` 共用的口径来源。改判据要同时改这里、`SKILL.md` 的 Q 表与 `run.py`，
 否则机检的码表比对（doc ↔ code）会不一致。
@@ -41,13 +41,12 @@ Markdown 表格，第一行是表头，列顺序固定：
 
 ## 4 未译与待确认标注规则
 
-`labels`（脚本标注，不改变 status 的只有「词典项」这一层；未译类会改变 status）：
+`labels`（脚本标注，全部只报不拦，一个都不改 `status`——状态由模型在 `work/review.md` 自报）：
 
 | 标注 | 触发条件 | 后果 |
 |-|-|-|
-| 未译 | 该段没有译文 | status=partial |
-| 未译残留 | 译文与原文拉丁词重合 ≥80%（公式/参考文献段除外） | status=partial |
-| 规则草案 | 该段译文来自内置规则（术语替换，语序未动） | 记 `change_records` |
+| 未译 | 该段没有译文 | 该段不合并进成品，`result.json.阅读/解析结果.untranslated` 记段号 |
+| 未译残留 | 译文与原文拉丁词重合 ≥80%（公式/参考文献段除外） | 计入 `体检.同形残留段数`，模型状态写 success 时置 `体检.与模型状态不符` |
 | 术语未锁定 | 源段含术语但译文未见指定译名 | 计入 Q01 |
 | 禁用译名 | 译文出现第 3 列的禁用串（未被正确译名覆盖） | 计入 Q05 |
 | 跨页段 | 该段区间含分页符 | 提示带上一页末尾上下文 |
@@ -84,7 +83,8 @@ Markdown 表格，第一行是表头，列顺序固定：
 
 - `reason` 为空的条目不生效；`seg` 省略表示该码全部命中项。
 - 生效后该条 `problems[].acknowledged=true`，并在 `result.json.change_records` 记一条。
-  未确认的命中项仍使 status=partial，未译残留即使确认也不改变 partial。
+  未确认的命中项不改 `status`（状态归模型），但会让 `体检.与模型状态不符` 在模型写
+  success 时置 `true`。
 
 ## 7 分段规则
 
@@ -116,4 +116,4 @@ Markdown 表格，第一行是表头，列顺序固定：
 - 换学科：只换术语表与译文；分段、句切、标记保护、核验口径与学科无关。
 - 换语言：`UNIT_ALIAS` 加单位别名，`NEG_ZH_WORDS`/`HEDGE_RE` 加该语言的否定与限定词表。
 - 加判据：在 `run.py` 新增 Q 码 → 同步 §5 表与 `SKILL.md` Q 表（机检会比对 doc ↔ code）。
-- 版本：`run.py` 3.0.0 / 本文件 v3.0.0；`result.json.manifest.rules_version` 记明。
+- 版本：`run.py` 3.2.0 / 本文件 v3.2.0；`result.json.manifest.rules_version` 记明。

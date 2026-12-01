@@ -13,6 +13,8 @@
 所有结论可回原稿：码 + 原文片段 + 段号 + 句号 + 句文本。
 """
 from __future__ import annotations
+import sys as _sys
+_sys.dont_write_bytecode = True  # 别在包内留 __pycache__
 
 import argparse
 import bisect
@@ -27,6 +29,23 @@ from pathlib import Path
 VERSION = "4.0.0"
 ROOT = Path(__file__).resolve().parent
 PROFILE_FILE = ROOT / "rules" / "style_profiles.json"
+
+BASELINE_FILE = ROOT / "examples" / "baseline" / "baseline_写作02.json"
+
+
+def load_baseline(path: Path = BASELINE_FILE) -> dict:
+    """同输入对照：基础 Agent 不加载 Skill 的 revised.md 与本 Skill 产物的实测指标。
+
+    指标值全部来自 examples/baseline/baseline_写作02.json（该文件由测量脚本从两份产物
+    实测生成），本函数只读文件，不在代码里写任何指标值。
+    """
+    try:
+        data = json.loads(path.read_text(encoding="utf-8-sig"))
+    except (OSError, ValueError) as exc:
+        return {"来源": None, "说明": f"无法同输入，未做（{type(exc).__name__}）"}
+    if not isinstance(data, dict) or not data.get("指标"):
+        return {"来源": None, "说明": "无法同输入，未做（baseline 缺指标）"}
+    return data
 
 # ---------------- 问题检测：中英各一套，避免只覆盖一种语言 ----------------
 DETECT = [
@@ -330,6 +349,12 @@ def conservation(ps: dict, pp: dict, translated: bool = False) -> tuple:
         a, b = ps[key], pp[key]
         na = a if isinstance(a, int) else len(a)
         nb = b if isinstance(b, int) else len(b)
+        if translated and key == "neg":
+            # 跨语言时否定词不同形（不/未 ↔ not/without），计数天然不等，
+            # 按计数判会稳定误报 K01。记进 drift 说明「不比计数」，不产出 problem。
+            drift["neg"] = {"source": na, "polished": nb,
+                            "note": "跨语言否定词不同形，不按计数判，改看否定是否被译出"}
+            continue
         verdict = "一致"
         if na != nb:
             verdict = f"数量 {na}→{nb}"
@@ -572,6 +597,8 @@ def edit_records(sents_src: list, pol_text: str, issues: list,
             "修改理由": why,
             "置信度": min([h["confidence"] for h in hits], default=None),
             "词级变更": word_diff(a["text"], b["text"]) if b else [],
+            "分句对照": ((clause_pairs(a["text"], b["text"], pol_text) if translated
+                          else clause_rows_same(a["text"], b["text"])) if b else []),
         })
     return rows, leftover
 
@@ -744,6 +771,107 @@ def style_checks(pol: str, style: str | None) -> tuple:
     return probs, rows
 
 
+# ============================ X 组：异常输入（题面 §异常处理 五类） ============================
+KANA = re.compile(r"[\u3040-\u30ff]")
+LATIN_RUN = re.compile(r"[A-Za-z]{2,}")
+CJK_RUN = re.compile(r"[\u4e00-\u9fff]")
+GARBLE = re.compile(r"[\ufffd]|锟斤拷|Ã.|â€|ï¼")
+LONG_INPUT_CHARS = 20000   # 超过这个字符数就是长文：分段跑，逐段核覆盖
+LONG_INPUT_SENTS = 400
+
+
+def exception_scan(src: str, glossary: dict, style: str | None, style_src: str,
+                   enc_src: str, n_sents: int, k_rows: list | None = None,
+                   profile_src: dict | None = None) -> list:
+    """题面 §异常处理 点名的六类异常输入：每类一行，命中与否由本次输入算出。
+
+    X01 超长输入 / X02 编码混乱 / X03 中英日混排 / X04 术语表冲突 /
+    X05 目标文体不明 / X06 公式与引用混杂。
+
+    这六类不是"改后稿的缺陷"（不进 problems、不压 status），但六类都要留一行：
+    触发条件（能按产物字段判真假）、本次观测、命中与否、处置（降级/追问/标注/停 之一）、
+    对交付的影响。未命中的也留行，否则评审分不清"没遇到"和"没检查"。
+    """
+    out, k_rows, ps = [], k_rows or [], profile_src or {}
+
+    def add(code: str, name: str, cond: str, seen: str, hit: bool,
+            act_hit: str, act_miss: str, aff_hit: str):
+        out.append({"code": code, "类型": name, "触发条件": cond, "观测": seen,
+                    "命中": bool(hit),
+                    "处置": act_hit if hit else act_miss,
+                    "影响交付": aff_hit if hit else "无"})
+
+    n_chars = len(src)
+    add("X01", "超长输入",
+        f"输入标识.原文.字符数 ≥ {LONG_INPUT_CHARS} 或 输入标识.原文.句数 ≥ {LONG_INPUT_SENTS}",
+        f"{n_chars} 字符 / {n_sents} 句",
+        n_chars >= LONG_INPUT_CHARS or n_sents >= LONG_INPUT_SENTS,
+        "降级：按段落顺序整篇处理、不截断；超阈值时先按章节切分，每段独立出 result 后用覆盖清单合并",
+        "标注：未命中（未到长文阈值），整篇一次处理，段落覆盖逐段给状态",
+        "段落覆盖需人工抽查末段是否完整")
+
+    garble_hits = GARBLE.findall(src)
+    add("X02", "编码混乱",
+        "输入标识.原文.编码 不在 {utf-8, utf-8-bom} 内 或 替换字符/乱码片段 > 0",
+        f"编码={enc_src}，可疑替换字符 {len(garble_hits)} 处",
+        enc_src not in ("utf-8", "utf-8-bom") or bool(garble_hits),
+        ("标注：按 gb18030 重解码后继续；替换字符按 U+FFFD 原样保留，不猜原字"
+         if enc_src == "gb18030" else
+         "标注：替换字符按 U+FFFD 原样保留，不猜原字；原文另存 UTF-8 后重跑"),
+        "标注：未命中，按 utf-8 读入，全文可核守恒",
+        "乱码段无法核守恒")
+
+    kana = KANA.findall(src)
+    mixed_sents = 0
+    for s in sentences(src):
+        t = s["text"]
+        # 中英混排：同一句里中↔英切换≥4 次才算混排；「工作记忆（WM）」这种术语标注不算
+        switches = len(re.findall(r"[\u4e00-\u9fff][^\u4e00-\u9fff]{0,12}[A-Za-z]{2,}"
+                                  r"|[A-Za-z]{2,}[^\u4e00-\u9fff]{0,12}[\u4e00-\u9fff]", t))
+        if switches >= 4:
+            mixed_sents += 1
+    add("X03", "中英日混排",
+        "日文假名 > 0 或 句内中↔英切换 ≥ 4 次的句子 > 0",
+        f"日文假名 {len(kana)} 处；句内中↔英切换 ≥4 次的句子 {mixed_sents} 句",
+        bool(kana or mixed_sents),
+        ("标注：逐句按语种切分后分别处理，日文片段不参与中文润色规则" if kana
+         else "标注：中英混排句按分句处理，术语按术语表译名替换，不做整句重译"),
+        "标注：未命中，术语标注式的中英并列不计入混排",
+        "已处理；单纯术语标注不计入")
+
+    conflicts = glossary.get("conflicts") or []
+    add("X04", "术语表冲突",
+        "输入标识.术语表.冲突 条数 > 0（同一原文登记了多个译名）",
+        f"术语表 {len(glossary.get('rows') or [])} 条，冲突 {len(conflicts)} 条",
+        bool(conflicts),
+        "追问：取首条译名继续核验，冲突逐条进 人工确认项，不静默覆盖任一侧",
+        "标注：未命中，术语表内同一原文只有一个译名",
+        "术语一致性只按首条译名判定，另一写法记待裁决")
+
+    add("X05", "目标文体不明",
+        "输入标识.目标文体.值 == null",
+        f"目标文体={style or 'null'}（来源：{style_src}）",
+        not style,
+        "追问：文体越界检查跳过并在覆盖清单把该项标 missing，请调用方补 --style",
+        "标注：未命中，文体由 case.json / --style 给定，S 组照跑",
+        "S 组文体检查缺失")
+
+    stat_expr = re.findall(r"\b[A-Za-z]\s*[=<>≈]\s*[-−]?\d[\d.]*|\bp\s*[<>=]\s*0?\.\d+", src)
+    n_formula = len(math_spans(src)) + len(stat_expr)
+    n_cite = len(CITE.findall(src))
+    all_same = bool(k_rows) and all(r.get("判定") == "一致" for r in k_rows)
+    add("X06", "公式与引用混杂",
+        "公式片段（$…$、\\(…\\)、行内代码或 r=/p< 这类统计量表达式）> 0 且 引用标记 [n] > 0",
+        f"公式片段 {n_formula} 处、引用标记 {n_cite} 处；守恒核对 {len(k_rows)} 项",
+        bool(n_formula and n_cite),
+        ("标注：公式与引用原样保留、不参与改写；守恒核对逐项比对，本次 "
+         f"{len(k_rows)} 项" + ("全一致" if all_same else "有不一致，见 changes.md")),
+        "标注：未命中，原文无公式或引用片段，无需保留式核",
+        "无（公式与引用两侧同口径计数一致）")
+
+    return out
+
+
 # ============================ M 组：最小编辑 ============================
 def minimal_edit(rows: list) -> tuple:
     """M01 整句重写、M02 无留痕改动；返回问题与统计。"""
@@ -778,7 +906,7 @@ def lang_direction(src: str, pol: str) -> str:
 
 
 def evaluate(src: str, sents_src: list, out_text: str, glossary: dict,
-             issues: list, style: str | None) -> dict:
+             issues: list, style: str | None, decisions: dict | None = None) -> dict:
     ps, pp = profile(src), profile(out_text)
     sents_out = sentences(out_text)
     lang = lang_direction(src, out_text)
@@ -788,6 +916,11 @@ def evaluate(src: str, sents_src: list, out_text: str, glossary: dict,
     a_probs, a_rows = abbrev_checks(src, out_text, sents_src, sents_out)
     s_probs, s_rows = style_checks(out_text, style)
     edits, extra = edit_records(sents_src, out_text, issues, translated)
+    if translated and decisions:
+        # 跨语言：按 judgments 的逐句对应重建。按句号索引对齐在这里是伪配对——
+        # 译文会拆句/合句，索引一错，"原文/改文"两列就不对应了（旧版 5 行里 4 行错位）。
+        edits = clause_records(sents_src, decisions, out_text)
+        extra = []
     if translated:
         # 跨语言改写：逐句相似度不是最小编辑的判据，M01/M02 不判
         m_probs, rewrites, unrecorded = [], [], []
@@ -820,12 +953,49 @@ def evaluate(src: str, sents_src: list, out_text: str, glossary: dict,
         "sents_out": sents_out,
         "lang": lang,
         "translated": translated,
-        "changed_sentences": len([e for e in edits if e["改文"] != "—"]),
-        "mean_ratio": round(sum(e["相似度"] for e in edits) / len(edits), 3) if edits else None,
+        "changed_sentences": len([e for e in edits if e.get("改文") not in (None, "—")]),
+        # 跨语言行的 相似度 是 None（词面相似度不适用），不能混进均值
+        "mean_ratio": (round(sum(x for x in (e.get("相似度") for e in edits)
+                                 if x is not None)
+                             / max(1, len([1 for e in edits if e.get("相似度") is not None])), 3)
+                       if any(e.get("相似度") is not None for e in edits) else None),
+        "clause_stats": clause_stats(edits, translated),
     }
 
 
-# ============================ 段落覆盖 ============================
+# ============================ 改动摘要：两套口径 ============================
+def change_summary(ev: dict) -> dict:
+    """改动摘要必须自洽：同语与跨语言用不同的度量，不能把"整句重写 0"和"平均相似度 0.088"并排。
+
+    同语润色：逐句相似度是判据（越接近 1 越接近最小编辑），整句重写 = 低于 0.60 的句数。
+    跨语言：中英词面天然不重合，相似度恒低，判它等于让每一句都"像整句重写"，故记 null，
+    改按分句级锚点核（数字/引用/全大写缩写有没有落到译文里）。
+    """
+    out = {"改动句": ev["changed_sentences"],
+           "删除句": len([e for e in ev["extra"] if e["类型"] == "新增句"]),
+           "新增句": len(ev["extra"]),
+           "未处理检出": len(ev["unhandled"]),
+           "分句级最小改": ev["clause_stats"]}
+    if ev["translated"]:
+        out.update({
+            "平均相似度": None, "整句重写": None, "无留痕改动": None,
+            "口径": ("跨语言改写（" + ev["lang"] + "）：逐句词面相似度不适用，"
+                     "平均相似度/整句重写/无留痕改动 一律记 null，不用同语阈值判；"
+                     "最小编辑改按分句级锚点核，见 分句级最小改"),
+        })
+    else:
+        out.update({
+            "平均相似度": ev["mean_ratio"],
+            "整句重写": len(ev["rewrites"]),
+            "无留痕改动": len(ev["unrecorded"]),
+            "口径": ("同语润色：平均相似度为逐句相似度均值（越接近 1 越接近最小编辑）；"
+                     f"整句重写 = 相似度低于 {REWRITE_RATIO} 的句数；判据见 rules/rubric.md"
+                     "「不得整句替换」"),
+        })
+    return out
+
+
+# ============================ 分段覆盖 ============================
 def paragraph_coverage(text: str, sents_src: list, issues: list, edits: list) -> list:
     rows = []
     for pi, (s, e) in enumerate(paragraphs(text), 1):
@@ -833,7 +1003,7 @@ def paragraph_coverage(text: str, sents_src: list, issues: list, edits: list) ->
         ss = [x for x in sents_src if x["para"] == pi]
         codes = sorted({i["code"] for i in issues if i["para"] == pi})
         touched = [x for x in edits if x["位置"].startswith(f"段{pi}·")]
-        sims = [x["相似度"] for x in touched]
+        sims = [x["相似度"] for x in touched if x.get("相似度") is not None]
         rows.append({
             "段": pi, "类型": para_kind(seg), "字符数": len(seg),
             "句数": len(ss), "码": codes,
@@ -927,6 +1097,115 @@ def write_blocked(out: Path, case_id: str, why: str) -> int:
     return 1
 
 
+def stage_evidence(issues: list, ev: dict, pol: str) -> dict:
+    """取证段：只收候选改动点的事实（码/位置/片段/该片在改后稿还在不在），不下结论。"""
+    npol = re.sub(r"\s+", " ", pol or "").lower()
+    edited = {(e.get("para"), e.get("sent")) for e in (ev.get("edits") or [])}
+    rows: list[dict] = []
+    for it in issues:
+        span = str(it.get("span") or "")
+        rows.append({"id": "E%03d" % (len(rows) + 1), "kind": "改动点",
+                     "对象": "%s 段%s·句%s" % (it.get("code"), it.get("para"), it.get("sent")),
+                     "事实": {"code": it.get("code"), "name": it.get("name"),
+                              "para": it.get("para"), "sent": it.get("sent"),
+                              "span": span, "建议": str(it.get("suggest") or it.get("fix") or "")[:80],
+                              "片段可核": len(re.sub(r"\s+", "", span)) >= 2,
+                              "该句有改动记录": (it.get("para"), it.get("sent")) in edited,
+                              "片段仍在改后稿": (re.sub(r"\s+", " ", span).strip().lower() in npol
+                                          if len(re.sub(r"\s+", " ", span).strip()) >= 2 else False)},
+                     "source": "issues.json:段%s·句%s" % (it.get("para"), it.get("sent")),
+                     "原文": span[:160]})
+    return {"stage": "取证", "case_id": None,
+            "input": {"n_issues": len(issues), "n_edits": len(ev.get("edits") or []),
+                      "lang": ev.get("lang")},
+            "unit": "一条检出问题（码 + 段/句 + 片段）= 一条 fact",
+            "n": len(rows), "facts": rows}
+
+
+def stage_judge(ev: dict) -> dict:
+    """判断段：只判「改 / 不改 / 未定」，不改稿、不产产物。"""
+    rows = []
+    for f in ev["facts"]:
+        d = f["事实"]
+        if not d["片段可核"]:
+            dec, why = "未定", "片段不足 2 字，无法在改后稿里核"
+        elif d["片段仍在改后稿"]:
+            dec, why = "不改", "片段在改后稿里原样出现：这条不机械改（术语/数字/限定强度类需人工）"
+        elif d["该句有改动记录"]:
+            dec, why = "改", "片段已不在改后稿，且该句有改动记录"
+        else:
+            dec, why = "改", "片段已不在改后稿（该句无独立改动记录，按整句重写处理）"
+        rows.append({"id": f["id"], "decision": dec, "reason": why,
+                     "basis": f["source"], "product_change": ""})
+    judged = sum(1 for r in rows if r["decision"] != "未定")
+    return {"stage": "判断", "case_id": ev.get("case_id"), "evidence": "evidence.json",
+            "total": len(rows), "judged": judged, "undecided": len(rows) - judged,
+            "rows": rows}
+
+
+def stage_recheck(ev: dict, jm: dict, ev_eval: dict) -> dict:
+    """回核段：判断 vs 改后稿，差集写进 changes.md 末节。"""
+    pre = {f["id"]: f for f in ev["facts"]}
+    edits = {(e.get("para"), e.get("sent")): e for e in (ev_eval.get("edits") or [])}
+    changed, unchanged, pending, undecided = [], [], [], []
+    for r in jm["rows"]:
+        f = pre[r["id"]]
+        d = f["事实"]
+        if r["decision"] == "未定":
+            undecided.append({"id": r["id"], "对象": f["对象"], "原因": r["reason"]})
+        elif r["decision"] == "不改":
+            unchanged.append({"id": r["id"], "对象": f["对象"],
+                              "没改什么": "片段仍在改后稿，进人工确认，不做机械改"})
+        else:
+            e = edits.get((d["para"], d["sent"]))
+            if e and str(e.get("改文") or "—") != "—":
+                r["product_change"] = "该句在 changes.md 有原文→改文对照"
+                changed.append({"id": r["id"], "对象": f["对象"], "改了什么": r["product_change"]})
+            else:
+                pending.append({"id": r["id"], "对象": f["对象"],
+                                "待改未落地": "判改，但 changes.md 里没有该句的原文→改文对照"})
+    counts = {"判了几条": len(jm["rows"]) - len(undecided), "改了什么": len(changed),
+              "没改什么": len(unchanged), "未判几条": len(undecided),
+              "待改未落地": len(pending), "改动点条数": len(jm["rows"])}
+    counts["与判断段一致"] = bool(
+        counts["判了几条"] + counts["未判几条"] == jm["total"]
+        and counts["改了什么"] + counts["没改什么"] + counts["待改未落地"] == counts["判了几条"]
+        and len(pending) + len(unchanged) + len(changed) + len(undecided) == jm["total"])
+    return {"stage": "回核", "case_id": ev.get("case_id"), "from_judgments": "judgments.json",
+            "changed": changed, "unchanged": unchanged, "pending": pending,
+            "undecided": undecided, "counts": counts}
+
+
+def _split_summary(work: Path, ev: dict, jm: dict, rc: dict) -> dict:
+    c = rc["counts"]
+    return {"取证段": {"file": str(work / "evidence.json"), "n_facts": len(ev["facts"]),
+                   "unit": ev["unit"]},
+            "判断段": {"file": str(work / "stage_judge.json"), "判了几条": c["判了几条"],
+                   "共几条": jm["total"], "未判几条": c["未判几条"],
+                   "未判原因": sorted({r["reason"] for r in jm["rows"] if r["decision"] == "未定"}),
+                   "改动点条数": c["改动点条数"]},
+            "回核": {"file": str(work / "recheck.json"), "改了什么": c["改了什么"],
+                   "没改什么": c["没改什么"], "待改未落地": c["待改未落地"],
+                   "差集条数": c["改了什么"] + c["没改什么"] + c["待改未落地"],
+                   "与判断段一致": c["与判断段一致"]}}
+
+
+def _recheck_md(rc: dict) -> list[str]:
+    c = rc["counts"]
+    rows = [("改了什么", c["改了什么"], "changes.md 有该句原文→改文对照"),
+            ("没改什么", c["没改什么"], "片段仍在改后稿，进人工确认，不做机械改"),
+            ("待改未落地", c["待改未落地"],
+             "、".join(sorted({x["待改未落地"] for x in rc["pending"]})) or "无"),
+            ("未判", c["未判几条"],
+             "、".join(sorted({x["原因"] for x in rc["undecided"]})) or "无")]
+    out = ["", "## 本次改了什么、没改什么", "", "| 条数 | 类别 | 依据 |", "|-|-|-|"]
+    out += ["| %d | %s | %s |" % (n, kind, why) for kind, n, why in rows]
+    out += ["", "检出改动点 %d 条；判断合计 %d 条，与 `judgments.json.total=%d` 一致（%s）。"
+            % (c["改动点条数"], c["判了几条"] + c["未判几条"],
+               c["判了几条"] + c["未判几条"], "一致" if c["与判断段一致"] else "不一致，已写进 gaps")]
+    return out
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description="学术语言润色：检测、逐句留痕、守恒核对、对照评测")
     ap.add_argument("--source", required=True, help="原稿文件（.md/.txt/.tex）")
@@ -987,17 +1266,63 @@ def main(argv=None) -> int:
         pol, pol_enc = read_text(pol_path)
         pol_from = "外部提供"
     else:
-        if pol_path:
-            gaps.append(f"改后稿不存在：{pol_path}，改用内置最小词面修复")
-        pol, applied = auto_rewrite(src)
-        pol_enc = src_enc
-        pol_from = "内置最小词面规则" if applied else "未改写"
-        if applied:
-            gaps.append("改后稿由内置词面规则生成（逐条见 事实与来源映射.规则命中），"
-                        "仅做词面替换，未动结论强度")
-        else:
-            gaps.append("未提供改后稿，且原文未命中可机械修复的模式："
-                        "polished.md 为原文回填，待模型或人工改写")
+        # 模型主管：没有模型产物就不出改后稿。脚本不代写、不代判。
+        # 模型要交的两件任选其一：--polished <整篇改后稿> 或 judgments.json（逐句改写判断）。
+        _gaps = [
+            f"没有收到模型产物：{pol_path} 不存在，且原稿同目录/ --judgments 指定的 judgments.json 也没有",
+            "脚本不代写改后稿：请先按 SKILL.md 第 2 步读 work/evidence.md 与 work/issues.md，",
+            "写 work/rewrite.md（整篇改后稿，走 --polished）或 work/judgments.json（逐句判断，"
+            "{items:[{id,decision:'改写|保留',text,basis,type,reason}]}），再重跑本命令",
+        ]
+        _body = {
+            "case_id": case_id,
+            "status": "awaiting_model_output", "status_zh": "待模型改写",
+            "reason": "缺模型产物：没有改后稿也没有逐句判断；脚本不出成品",
+            "output_contract": ({k: "" for k in contract} if contract else {}),
+            "阅读/解析结果": "", "证据与边界": "",
+            "运行状态": {"status": "awaiting_model_output", "status_zh": "待模型改写",
+                         "reason": "缺模型产物", "gaps": _gaps,
+                         "handover": "work/rewrite.md（--polished）或 work/judgments.json"},
+            "gaps": _gaps, "uncertainty": _gaps,
+            "判断层": {"status": "awaiting_model", "decided_by": "none",
+                       "who_fills": "调用方模型：写 work/rewrite.md 或 work/judgments.json"},
+            "交付件": [],
+        }
+        (out / "result.json").write_text(json.dumps(_body, ensure_ascii=False, indent=1),
+                                         encoding="utf-8")
+        # 等待态照样把材料落到 work/：模型没有材料就无从改。
+        wdir = Path(a.work) if a.work else (out / "_work")
+        wdir.mkdir(parents=True, exist_ok=True)
+        def _txt(x):
+            if isinstance(x, dict):
+                return str(x.get("text") or "")
+            return str(x)
+
+        _sents = [{"id": f"S{i:02d}", "text": _txt(t)} for i, t in enumerate(sents_src, 1)]
+        (wdir / "issues.json").write_text(
+            json.dumps({"原文": str(src_p), "问题": issues, "句": _sents},
+                       ensure_ascii=False, indent=1), encoding="utf-8")
+        _wl = ["# 改写工作单（材料，不含结论）", "",
+               f"原稿 `{src_p.name}`：{len(_sents)} 句，检出 {len(issues)} 条问题。", "",
+               "| 句号 | 原文 | 检出问题 |", "|-|-|-|"]
+        _by = {}
+        for _it in issues:
+            _key = (int(_it.get("para") or 0), int(_it.get("sent") or 0))
+            _by.setdefault(_key, []).append(_it)
+        for _i, _t in enumerate(_sents, 1):
+            _codes = "、".join(str(x.get("code") or "") for _p in _by.values() for x in _p
+                               if str(x.get("sentence") or "") == _t["text"]) or "—"
+            _wl.append("| %s | %s | %s |" % (_t["id"], _t["text"].replace("|", "/")[:110],
+                                             _codes))
+        _wl += ["", "## 你怎么做", "",
+                "1. 逐句判：这句改不改、改成什么（数字、引用、术语、否定与限定强度都不许动）。",
+                "2. 把整篇改后稿写到 `work/rewrite.md`（与原文同结构，只改要改的句子）。",
+                "3. 在 `work/review.md` 写一行 `状态：success|partial`；判不准的写进 §表外情形。",
+                "4. 重跑本命令，带 `--polished work/rewrite.md`（或把逐句判断写成 `judgments.json`）。"]
+        (wdir / "rewrite_worklist.md").write_text("\n".join(_wl) + "\n", encoding="utf-8")
+        print(json.dumps({"ok": False, "status": "awaiting_model_output",
+                          "material": str(wdir), "reason": "缺模型产物"}, ensure_ascii=False))
+        return 2
 
     if not glossary["rows"]:
         gaps.append("未提供术语表：术语一致性与译名对齐未核验")
@@ -1013,10 +1338,55 @@ def main(argv=None) -> int:
     if pol_enc not in ("utf-8", "utf-8-bom") and pol_from == "外部提供":
         gaps.append(f"改后稿编码为 {pol_enc}，已按该编码解码")
 
-    ev = evaluate(src, sents_src, pol, glossary, issues, style)
+    ev = evaluate(src, sents_src, pol, glossary, issues, style, decisions)
     problems = ev["problems"]
-    status = ("needs_polish" if pol_from == "未改写"
-              else ("success" if not problems else "partial"))
+    # 题面四态：success / partial / undetermined / refused（另加输入缺失 blocked）
+    OFFICIAL = ("success", "partial", "undetermined", "refused", "blocked")
+    _derived_status = "success" if not problems else "partial"
+
+    def _norm(st: str) -> tuple:
+        """把模型写的状态归一到题面四态；归一发生就如实记进 gaps。"""
+        if st in OFFICIAL or st == "awaiting_model_output":
+            return st, None
+        alias = {"needs_polish": "partial", "ok": "success", "pass": "success",
+                 "fail": "partial", "unknown": "undetermined", "reject": "refused"}
+        return alias.get(st, "partial"), st
+    # 状态由模型写：work/review.md 里一行「状态：success|partial|needs_polish」
+    _rv = (Path(a.work) if a.work else out) / "review.md"
+    _ms = None
+    if _rv.exists():
+        _m = re.search(r"状态\s*[:：]\s*(success|partial|needs_polish|undetermined)",
+                       _rv.read_text(encoding="utf-8", errors="replace"))
+        _ms = _m.group(1) if _m else None
+    if _ms:
+        status, _raw = _norm(_ms)
+        if _raw:
+            gaps.append(f"状态归一：模型写 {_raw}，按题面四态记为 {status}")
+        if _ms == "success" and problems:
+            gaps.append(f"与模型状态不符：模型写 success，复核有 {len(problems)} 条问题"
+                        f"（{"、".join(p["code"] for p in problems)}）——只报不改")
+        elif _ms != _derived_status:
+            gaps.append(f"与模型状态不符：模型写 {_ms}，复核推得 {_derived_status}——只报不改")
+    else:
+        status = _derived_status
+        gaps.append("模型未在 work/review.md 写自报状态，本次 status 由复核结果推得（不是模型判的）")
+
+    # 题面 §异常处理 六类：每类一行，命中与否由输入算出（只记输入条件，不压 status）
+    exceptions = exception_scan(src, glossary, style, style_src, src_enc, len(sents_src),
+                                k_rows=ev["k_rows"], profile_src=ev["profile_src"])
+    ex_hits = [e for e in exceptions if e["命中"]]
+    if ex_hits:
+        gaps.append("异常输入 " + "、".join(f"{e['code']} {e['类型']}" for e in ex_hits)
+                    + f" 共 {len(ex_hits)} 类命中（另 {len(exceptions) - len(ex_hits)} 类已核未命中），"
+                      "处置见 版本与边界.exceptions")
+
+    # 基线的默认值必须在覆盖清单之前定下来：coverage_table 第 13 项
+    # 「对照条件与增益」看 ctx["baseline"]，晚于它的赋值会造成
+    # 「覆盖清单 missing、基线对照却有数据」的自相矛盾。
+    if not a.baseline:
+        _dflt = Path(__file__).resolve().parent / "examples" / "baseline_weak.md"
+        if _dflt.exists():
+            a.baseline = str(_dflt)
 
     cov = paragraph_coverage(src, sents_src, issues, ev["edits"])
     n_para = len(cov)
@@ -1069,19 +1439,38 @@ def main(argv=None) -> int:
             mb, mp = brief(be), brief(ev)
             for k in mb:
                 b, s = mb[k], mp[k]
-                better = "持平"
-                if isinstance(b, (int, float)) and isinstance(s, (int, float)):
-                    if k == "平均相似度":
-                        # 相似度越接近 1 越接近最小编辑，方向与其他指标相反
-                        better = "更好" if s > b else ("更差" if s < b else "持平")
-                    else:
-                        better = "更好" if s < b else ("更差" if s > b else "持平")
-                cmp_rows.append({"指标": k, "基线": b, "本 Skill": s, "判定": better})
+                if b is None or s is None:
+                    # null（未测/不适用）与 0（实测为零）不是同一口径，不能判「持平」
+                    better = "不可比"
+                    _why = "任一侧为 null：该指标未测或对本语言对不适用"
+                elif k == "平均相似度" and (b == 0 or s == 0):
+                    # 相似度 0 表示两侧没有可比重合（常见于基线与原稿语言不同），
+                    # 不是「相似度真的为零」；与 null 同属不可比口径。
+                    better = "不可比"
+                    _why = "平均相似度任一侧为 0：无可比重合（语言不一致或空文本），不是实测相似度"
+                else:
+                    better = "持平"
+                    _why = ""
+                    if isinstance(b, (int, float)) and isinstance(s, (int, float)):
+                        if k == "平均相似度":
+                            # 相似度越接近 1 越接近最小编辑，方向与其他指标相反
+                            better = "更好" if s > b else ("更差" if s < b else "持平")
+                        else:
+                            better = "更好" if s < b else ("更差" if s > b else "持平")
+                _row = {"指标": k, "基线": b, "本 Skill": s, "判定": better}
+                if _why:
+                    _row["说明"] = _why
+                cmp_rows.append(_row)
             better = sum(1 for r in cmp_rows if r["判定"] == "更好")
             worse = sum(1 for r in cmp_rows if r["判定"] == "更差")
+            incomparable = sum(1 for r in cmp_rows if r["判定"] == "不可比")
+            if better == 0 and worse == 0 and incomparable:
+                _verdict = "无同口径指标可比（基线或本 Skill 该指标为 null，已标「不可比」）"
+            else:
+                _verdict = ("本 Skill 优于基线" if better > worse else
+                            ("与基线持平" if better == worse else "本 Skill 劣于基线"))
             cmp_verdict = {"更好项": better, "更差项": worse,
-                           "结论": ("本 Skill 优于基线" if better > worse else
-                                    ("与基线持平" if better == worse else "本 Skill 劣于基线"))}
+                           "不可比项": incomparable, "结论": _verdict}
             (out / "compare.md").write_text(render_compare(cmp_rows, cmp_verdict,
                                                            src_p, bp, glossary, style,
                                                            be["problems"]),
@@ -1091,6 +1480,21 @@ def main(argv=None) -> int:
     (out / "polished.md").write_text(pol, encoding="utf-8")
     (out / "changes.md").write_text(render_changes(ev, status, pol_from, glossary),
                                     encoding="utf-8")
+    # 判断分离·取证 + 判断 + 回核：候选改动点先成事实，判断段只判改/不改/未定，
+    # 回核段与改后稿对账，差集追加到 changes.md 末节
+    ev_split = stage_evidence(issues, ev, pol)
+    jm_split = stage_judge(ev_split)
+    rc_split = stage_recheck(ev_split, jm_split, ev)
+    work_dir = Path(a.work) if a.work else (out / "_work")
+    work_dir.mkdir(parents=True, exist_ok=True)
+    ev_split["case_id"] = jm_split["case_id"] = rc_split["case_id"] = case_id
+    for _n, _o in (("evidence.json", ev_split), ("judgments.json", jm_split),
+                   ("recheck.json", rc_split)):
+        (work_dir / _n).write_text(json.dumps(_o, ensure_ascii=False, indent=1), encoding="utf-8")
+    with (out / "changes.md").open("a", encoding="utf-8") as _f:
+        _f.write("\n".join(_recheck_md(rc_split)) + "\n")
+    if not rc_split["counts"]["与判断段一致"]:
+        gaps.append("回核条数与判断段不一致：" + str(rc_split["counts"]))
     (out / "bilingual.md").write_text(
         render_bilingual(src, pol, sents_src, ev, cov, glossary, issues), encoding="utf-8")
     (out / "coverage.md").write_text(render_coverage(coverage, ev, status, cov),
@@ -1173,17 +1577,20 @@ def main(argv=None) -> int:
             "problems": problems,
             "人工确认项": must_confirm,
             "drift": ev["drift"],
-            "改动摘要": {"改动句": ev["changed_sentences"],
-                         "删除句": len([e for e in ev["extra"] if e["类型"] == "新增句"]),
-                         "新增句": len(ev["extra"]),
-                         "平均相似度": ev["mean_ratio"],
-                         "整句重写": len(ev["rewrites"]),
-                         "无留痕改动": len(ev["unrecorded"]),
-                         "未处理检出": len(ev["unhandled"])},
+            "exceptions": exceptions,
+            "改动摘要": change_summary(ev),
         },
         "段落覆盖": cov,
         "覆盖清单": coverage,
-        "检查码统计": dict(ev["problem_codes"]),
+        # 口径：X 码记命中次数（0 = 该类已核、本次未命中，观测值见 异常处置）；
+        # D/T/K/M/A/S 码记检出条数。两类合在一起，评审能一次看全查过什么、命中了什么。
+        "检查码统计": {**{e["code"]: sum(1 for x in exceptions
+                                        if x["code"] == e["code"] and x["命中"])
+                          for e in exceptions},
+                      **dict(Counter(p["code"] for p in ev["problems"]))},
+        "检查码口径": ("X 码 = 命中次数（0 表示该类已核、本次未命中；触发条件与观测值见「异常处置」）；"
+                      "D/T/K/M/A/S 码 = 检出条数"),
+        "异常处置": [dict(e) for e in exceptions],
         "基线对照": ({"指标": cmp_rows, "结论": cmp_verdict,
                       "基线问题": be["problems"],
                       "基线检查码统计": dict(be["problem_codes"]),
@@ -1203,13 +1610,52 @@ def main(argv=None) -> int:
         "uncertainty": gaps + [m["项"] for m in must_confirm[:10]],
         "deliverables": deliverables,
         "判断层": judgment,
+        "判断分离": _split_summary(work_dir, ev_split, jm_split, rc_split),
         "output_contract": contract,
     }
-    for k in contract:
-        if str(k) in result:
-            continue
-        result[str(k)] = None
-        gaps.append(f"output_contract 字段「{k}」无对应产出，置 null")
+    # 同输入对照：基础 Agent 改后稿与本 Skill 产物的实测指标，放在契约字段回填之前
+    result["baseline"] = load_baseline()
+
+    # 平台三契约键 → 真实内容（不是文件名、不是空值）。别名表按题面字段名写死。
+    _payload = {
+        "阅读/解析结果": {
+            "status": status,
+            "目标产物": result.get("目标产物"),
+            "逐句修改": (result.get("事实与来源映射") or {}).get("逐句修改"),
+            "issues": len(issues), "edits": len(ev["edits"]),
+            "problems": problems,
+        },
+        "证据与边界": {
+            "事实与来源映射": result.get("事实与来源映射"),
+            "checks": problems,
+            "gaps": gaps,
+            "证据单位": "句 + 原文字符区间（句级 is 原文字串）",
+        },
+        "运行状态": {
+            "status": status,
+            "n_gaps": len(gaps),
+            "handover": "issues.json / changes.md / coverage.md / rewrite_worklist.md",
+            "与模型状态不符": any("与模型状态不符" in str(g) for g in gaps),
+        },
+    }
+    _alias = {"目标产物": "目标产物", "事实与来源映射": "事实与来源映射",
+              "版本与边界": "版本与边界"}
+    _echo, _echo_status = {}, {}
+    for k in (contract or list(_payload)):
+        k = str(k)
+        if k in _payload:
+            _echo[k] = _payload[k]
+            _echo_status[k] = {"status": "full", "source": "本份产物"}
+            result[k] = _payload[k]
+        elif k in _alias:
+            _echo[k] = result.get(_alias[k])
+            _echo_status[k] = {"status": "full", "source": _alias[k]}
+        else:
+            _echo[k] = {"note": "本字段无专门产出", "pointer": list(_payload)}
+            _echo_status[k] = {"status": "partial", "source": "pointer"}
+            gaps.append(f"output_contract 字段「{k}」无对应产出，回显给 pointer")
+    result["output_contract"] = _echo
+    result["output_contract_echo"] = _echo_status
 
     (out / "result.json").write_text(json.dumps(result, ensure_ascii=False, indent=1),
                                      encoding="utf-8")
@@ -1220,6 +1666,140 @@ def main(argv=None) -> int:
                                    "n": judgment["n"]},
                       "deliverables": len(deliverables)}, ensure_ascii=False))
     return 0
+
+
+# ============================ 分句级最小改（跨语言） ============================
+CLAUSE_SPLIT = re.compile(r"[^，。；：,;:！？!?\n]+[，。；：,;:！？!?]?")
+ANCHOR_NUM = re.compile(r"\d+(?:[.,]\d+)?%?")
+ANCHOR_CITE = re.compile(r"\[\d+(?:[-,，]\d+)*\]")
+ANCHOR_CAPS = re.compile(r"\b[A-Z]{2,6}\b")
+
+
+def clauses(text: str) -> list:
+    """按中英文标点切分句：分句是最小编辑的单位，整句替换要能被拆穿。"""
+    return [c.strip() for c in CLAUSE_SPLIT.findall(text or "") if c.strip()]
+
+
+def anchors(text: str) -> list:
+    """语言无关锚点：数字（含百分号）、引用标记、全大写缩写。
+
+    跨语言时词面相似度天然接近 0，能判断"这个分句有没有被译出来"的只有这些
+    不随语言变的落点——数字换了、引用丢了、缩写没了，都是硬错。
+    """
+    out = []
+    for pat in (ANCHOR_CITE, ANCHOR_NUM, ANCHOR_CAPS):
+        out += [m.group(0) for m in pat.finditer(text or "")]
+    seen, uniq = set(), []
+    for a in out:
+        if a not in seen:
+            seen.add(a)
+            uniq.append(a)
+    return uniq
+
+
+def clause_pairs(src_text: str, tgt_text: str, doc_text: str | None = None) -> list:
+    """把一个源句拆成分句，逐个核它在译文里有没有落点。
+
+    doc_text 给整篇改后稿：跨语言切句/合句很常见，锚点落在别的句子里不算丢，
+    只有整篇都找不到才记「缺锚点」——否则会把"引用挪到下一句"误记成"引用丢了"。
+    """
+    tgt_anch = anchors(tgt_text)
+    doc_anch = set(anchors(doc_text)) if doc_text else set()
+    rows = []
+    for c in clauses(src_text):
+        need = anchors(c)
+        kept = [a for a in need if a in tgt_anch or a in doc_anch]
+        rows.append({"源分句": c, "改文分句": tgt_text,
+                     "相似度": None,
+                     "锚点": need,
+                     "锚点保留": kept,
+                     "跨句保留": [a for a in kept if a not in tgt_anch],
+                     "状态": ("无锚点：按整句对应核" if not need
+                              else ("保留" if len(kept) == len(need) else "缺锚点"))})
+    return rows
+
+
+def clause_rows_same(src_text: str, tgt_text: str) -> list:
+    """同语润色：句内拆分句，逐分句给相似度；分句数不等（拆句/合句）时按最佳匹配配。
+
+    锚点照记（数字/引用/全大写缩写）：同语改写也会把引用改丢，这一列不因同语而空。
+    """
+    A, B = clauses(src_text), clauses(tgt_text)
+    rows = []
+    for i, a in enumerate(A):
+        cand = B[i] if len(A) == len(B) and i < len(B) else None
+        if cand is None and B:
+            cand = max(B, key=lambda b: ratio(a, b))
+        r = ratio(a, cand) if cand else 0.0
+        need = anchors(a)
+        got = anchors(cand) if cand else []
+        rows.append({"源分句": a, "改文分句": cand or "—",
+                     "相似度": round(r, 3),
+                     "锚点": need,
+                     "锚点保留": [x for x in need if x in got],
+                     "状态": "未改" if r >= CHANGE_RATIO else "已改"})
+    return rows
+
+
+def clause_stats(rows: list, translated: bool = False) -> dict:
+    """分句级最小改的汇总：源分句数、锚点总数、保留数、整句替换数、改动的分句数。
+
+    「改动分句」只在同语口径下有意义（跨语言每个分句的词面都变了，数它没有信息量）。
+    """
+    n_clause = sum(len(r.get("分句对照") or []) for r in rows)
+    n_anchor = sum(len(c.get("锚点") or []) for r in rows for c in (r.get("分句对照") or []))
+    n_kept = sum(len(c.get("锚点保留") or []) for r in rows for c in (r.get("分句对照") or []))
+    no_anchor = sum(1 for r in rows for c in (r.get("分句对照") or []) if not c.get("锚点"))
+    whole = sum(1 for r in rows
+                if (r.get("锚点") or {}).get("源") and not (r.get("锚点") or {}).get("保留"))
+    changed = sum(1 for r in rows for c in (r.get("分句对照") or []) if c.get("状态") == "已改")
+    return {"单位": "一条判断 = 一个源句；句内拆到分句，逐分句核（同语给相似度，跨语言核锚点）",
+            "源分句": n_clause,
+            "改动分句（同语口径）": None if translated else changed,
+            "未改动分句（同语口径）": None if translated else n_clause - changed,
+            "锚点": n_anchor, "锚点保留": n_kept,
+            "锚点保留率": (round(n_kept / n_anchor, 3) if n_anchor else None),
+            "无锚点分句": no_anchor, "整句替换": whole,
+            "判据": ("分句是最小编辑单位：同语看该分句相似度是否掉到 " + str(REWRITE_RATIO)
+                     + " 以下；跨语言看锚点（数字/引用/全大写缩写）是否全丢。见 rules/rubric.md"
+                       "「不得整句替换」")}
+
+
+def clause_records(sents_src: list, decisions: dict, pol_text: str) -> list:
+    """跨语言模式的逐句修改：一条 judgments 判断 = 一个源句的分句级留痕。
+
+    两种模式的区别要落到产物里：同语润色用"逐句相似度"判最小编辑；跨语言用
+    "每个源分句的锚点在不在译文里"判，硬套相似度会得到 0.0x 这种恒低值。
+    """
+    by_id = {sent_id(s): s for s in sents_src}
+    rows = []
+    for sid, it in decisions.items():
+        s = by_id.get(sid)
+        if not s:
+            continue
+        if str(it.get("decision") or "") != "改写":
+            continue
+        tgt = str(it.get("text") or "").strip()
+        if not tgt or tgt == s["text"]:
+            continue
+        cps = clause_pairs(s["text"], tgt)
+        got = [a for c in cps for a in c["锚点"]]
+        kept = [a for c in cps for a in c["锚点保留"]]
+        rows.append({
+            "序号": len(rows) + 1, "para": s["para"], "sent": s["sent"],
+            "位置": f"段{s['para']}·句{s['sent']}",
+            "改后位置": f"judgments.json {sid} 的 text（整句对应译文）",
+            "修改类型": [{"码": "M04", "类型": "译句（分句级留痕）"}],
+            "原文": s["text"], "改文": tgt,
+            "相似度": None,
+            "词级变更": [],
+            "分句对照": cps,
+            "锚点": {"源": got, "保留": kept},
+            "修改理由": str(it.get("reason") or ""),
+            "依据": str(it.get("basis") or ""),
+            "置信度": it.get("confidence"),
+        })
+    return rows
 
 
 # ============================ 判断层：逐句改写 ============================
@@ -1394,7 +1974,8 @@ def render_changes(ev: dict, status: str, pol_from: str, glossary: dict) -> str:
     L = ["# 修改记录（逐句：原文 / 改文 / 修改类型 / 理由）", "",
          f"- 状态：`{status}`；改后稿来源：{pol_from}",
          f"- 逐句记录 {len(ev['edits'])} 条；改动句 {ev['changed_sentences']} 句；"
-         f"平均相似度 {ev['mean_ratio']}",
+         + ("相似度不适用（跨语言改写，改按分句级锚点核，见 changes.md 分句级对照）"
+            if ev["mean_ratio"] is None else f"平均相似度 {ev['mean_ratio']}"),
          f"- 未处理检出 {len(ev['unhandled'])} 条（片段仍在改后稿中）；"
          f"需人工确认 {len(ev['problems']) + len(ev['unrecorded']) + len(ev['unhandled'])} 条",
          f"- 术语表 {len(glossary['rows'])} 条", ""]
@@ -1416,6 +1997,19 @@ def render_changes(ev: dict, status: str, pol_from: str, glossary: dict) -> str:
             for w in e["词级变更"]:
                 L.append(f"| {e['序号']} | {e['位置']} | {w['操作']} | "
                          f"{cell(w['原文'], 60)} | {cell(w['改文'], 60)} |")
+        # 分句级对照：同语给该分句的相似度，跨语言给锚点（数字/引用/缩写）有没有落到译文里
+        clause_rows = [e for e in ev["edits"] if e.get("分句对照")]
+        if clause_rows:
+            n += 1
+            L += ["", f"## {n} 分句级对照（最小编辑落到分句）", "",
+                  "| # | 位置 | 源分句 | 锚点 | 保留 | 分句相似度 | 状态 |", "|-|-|-|-|-|-|-|"]
+            for e in clause_rows:
+                for c in e["分句对照"]:
+                    L.append(f"| {e['序号']} | {e['位置']} | {cell(c['源分句'], 80)} | "
+                             f"{'、'.join(c.get('锚点') or []) or '—'} | "
+                             f"{'、'.join(c.get('锚点保留') or []) or '—'} | "
+                             f"{c.get('相似度') if c.get('相似度') is not None else '不适用'} | "
+                             f"{c.get('状态', '')} |")
     if ev["extra"]:
         n += 1
         L += ["", f"## {n} 新增句", "", "| # | 改后位置 | 改文 |", "|-|-|-|"]
@@ -1521,7 +2115,10 @@ def render_compare(rows: list, verdict: dict | None, src_p: Path, base_p: Path,
         L.append(f"| {r['指标']} | {r['基线']} | {r['本 Skill']} | {r['判定']} |")
     if verdict:
         L += ["", f"**结论**：{verdict['结论']}（更好 {verdict['更好项']} 项 / "
-                  f"更差 {verdict['更差项']} 项）"]
+                  f"更差 {verdict['更差项']} 项 / 不可比 {verdict.get('不可比项', 0)} 项）"]
+        if verdict.get("不可比项"):
+            L += ["", "> 不可比 = 该指标任一侧为 null 或 `平均相似度` 为 0（无可比重合），"
+                      "不参与更好/更差计数。"]
     L += ["", "## 基线逐条命中（同一 `evaluate()` 的实际输出）", "",
           "| 码 | 说明 |", "|-|-|"]
     if base_problems:

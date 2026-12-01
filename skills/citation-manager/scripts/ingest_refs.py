@@ -41,26 +41,40 @@ def norm_title(t: str) -> str:
     return re.sub(r"[^0-9a-z\u4e00-\u9fff]+", "", (t or "").lower())
 
 
+INITIAL = re.compile(r"^[A-Z]\.?$")
+
+
 def surname(a: str) -> str:
-    a = a.strip()
+    """姓：带逗号取逗号前；不带逗号时去掉末尾缩写（单字母），剩下的才是姓。"""
+    a = (a or "").strip().rstrip(".")
+    if not a:
+        return ""
     if re.search(r"[\u4e00-\u9fff]", a):
         return a
     if "," in a:
         return a.split(",")[0].strip().lower()
-    return a.split()[-1].lower() if a.split() else ""
+    parts = a.split()
+    while len(parts) > 1 and INITIAL.match(parts[-1]):
+        parts.pop()
+    return parts[-1].lower() if parts else ""
 
 
-def split_authors(s: str) -> list[str]:
-    """国标风格作者串 → 列表。SMITH J, BROWN L, et al → 三个（末尾 et al/等 丢弃）。"""
+def split_authors(s: str) -> tuple[list[str], bool]:
+    """国标风格作者串 →（列表, 是否 et al./等）。et al. 不丢，单存一个标记。"""
     s = s.strip().rstrip(".")
     parts = re.split(r"\s*[,;、]\s*|\s+and\s+", s)
-    out = []
+    out: list[str] = []
+    etal = False
     for p in parts:
         p = p.strip().rstrip(".")
-        if not p or p.lower() in {"等", "et al", "etal"}:
+        low = p.lower()
+        if not p:
+            continue
+        if low in {"等", "etal"} or low.startswith("et al") or low.startswith("et al."):
+            etal = True
             continue
         out.append(p)
-    return out
+    return out, etal
 
 
 def parse_refs(path: str) -> list[dict]:
@@ -102,7 +116,8 @@ def parse_refs(path: str) -> list[dict]:
             place = mm.group(1).strip()
             publisher = mm.group(2).strip()
             cont = ""
-        out.append({"orig_no": no, "type": tag, "authors": split_authors(au_part),
+        au_list, au_etal = split_authors(au_part)
+        out.append({"orig_no": no, "type": tag, "authors": au_list, "etal": au_etal,
                     "title": title, "container": cont, "year": year,
                     "volume": vol, "issue": issue, "pages": pages, "doi": doi,
                     "place": place, "publisher": publisher, "raw": line.strip()})
@@ -167,6 +182,7 @@ def main(argv: list[str] | None = None) -> int:
         else:
             eid = f"m{me['orig_no']:02d}"
             entry = {"id": eid, "type": me["type"] or "Z", "authors": me["authors"],
+                     "etal": bool(me.get("etal")),
                      "title": me["title"], "container": me["container"],
                      "year": me["year"], "volume": me["volume"], "issue": me["issue"],
                      "pages": me["pages"], "doi": me["doi"],

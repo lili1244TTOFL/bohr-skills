@@ -13,7 +13,12 @@ description: 适用于把论文段落拆成可判断真假的科研断言并绑�
 2. **由你逐条判断，写成 输入目录下的 `judgments.json`**，文件名用 `judgments.json`，每条给结论与依据，依据必须是原文子串。
 3. 再跑一次，`result.json` 的 `判断层.status` 变成 `filled`。
 
-没做第 2 步时 `判断层.status` 是 `provisional`：产物照出但判断由内置规则代行。两种情况分数不同。
+没做第 2 步（没写 `judgments.json`）时**不出成品**：`out/` 里只有 `status=awaiting_model_output`
+的 `result.json` 与 `missing_judgments.md`。断言由你判，规则只出候选句。
+
+**断言回填校验的提示在 `prompts/assertion_backcheck.md`**：它把守恒项（主体／客体／否定／数值／限定）从「片段里有没有」改成「在不在同一位置」，并给三类位置漂移的例子（客体前置、否定换位、数值串位）；每条 fact 必须给主体位置／关系词位置／客体位置三个整数，任一取 -1 就判「未定」。
+
+**判断分离三段**：`work/evidence.json`（每条断言的三元组回填证据片段的字符位置）→ `输入目录 judgments.json`（逐条判位置一致／位置漂移／未定）→ `work/recheck.json`（漂移写进 `unresolved.md` 的「位置漂移清单」并对账）。`result.json.判断分离` 报「判了几条 / 共几条 / 未判几条及原因」与位置漂移条数、回填一致条数；`unresolved.md` 末节「本次改了什么、没改什么」的条数与 `judgments.json.total` 一一对上。
 
 ## 1 用途
 
@@ -88,7 +93,25 @@ python run.py --input examples/case --work work --out output --case-id np-demo
 
 `case.json` 里 `output_contract` 的键逐个回显：认得的写真实内容，认不得的置 `null` 并记入 `gaps`，不猜。
 
-单条断言的字段：`id`、`identifier`（`np:` + 12 位哈希）、`assertion`、`subject`、`relation`、`object`、`attribution`、`confidence`、`confidence_basis`、`review`、`evidence`（`quote`/`line`/`char_start`/`char_end`/`method`）、`source`。七项齐全才进 `assertions`，缺项写 `gaps`。
+单条断言的字段：`id`、`identifier`（`np:` + 12 位哈希）、`assertion`、`subject`、`relation`、`object`、`attribution`、`confidence`、`confidence_basis`、`review`、`evidence`（`quote`/`line`/`char_start`/`char_end`/`object_head`/`method`）、`source`。七项齐全才进 `assertions`，缺项写 `gaps`。
+
+`阅读/解析结果.items[]` 逐条回填这七项对应的键位（`assertion`、`subject`+`relation`、`evidence.quote`、
+`evidence.line/char_start/char_end`、`source`、`confidence_basis`、`identifier`），并给
+`items_field_map`（字段 → 键位）与 `evidence.quote_chars`/`object_head`。这样
+`质量指标.traceability.fields_checked` 声称查过的每一项都能在 `items` 里看到，`complete_rate`
+不是空口无凭。`complete_rate` 的分母含断言七字段**加**文档级来源元数据六字段
+（`paper`/`authors`/`year`/`identifier`/`version`/`license`），`license` 空着会把它拉低，不再报 1.0；
+只看断言七字段时读 `assertion_rate`，两个口径与 `complete_rate_口径` 一并落在 `traceability` 里。
+
+**最小证据片段**：`evidence.quote` 取「主体尾部（≤40 字符）→ 关系词 → 客体头部（≤28 字符）」的连续窗口，
+不含整个客体从句（完整客体在 `object` 字段）。实测 `mean_quote_chars` 从 104.9 降到 62.7，
+14 条里 11 条短于原断言；窗口不足最小片段或未同时含关系词与客体头部时退回整分句，并记
+`evidence_insufficient`。
+
+**白模对照**：`result.json.baseline` 给同输入白模产物的逐项差（`{指标, 白模, 本 Skill, 方向, 差}`）与一句
+结论。默认读 `examples/baseline/index.json`，只在本次输入的 `sha1` 与记录一致时才对照；也可用
+`--baseline <白模 result.json 或目录>` 显式指定。指标带方向（证据片段越低越好，其余越高越好，
+断言条数与断言长度判中性），不把"条数多"当增益。
 
 ## 7 限制
 
@@ -121,6 +144,8 @@ python -c "import json;r=json.load(open('output/result.json'));print(r['运行�
 4. 换一篇正文重跑，覆盖率应随文本变化。
 5. 拿一段超长句（无分号、>80 字）跑一遍：应出现 `规则命中.切分`，`wide` 归零。
 
+**自查范围 = 结构项 7 条**（证据可截出、七字段齐全、id/identifier 唯一、TSV 行数、unresolved 行数、result.json 契约键、run_digest），结果写 `result.json.自查.范围`；**不含**《质量检查》的 9 个质检码（`wide`/`evidence_insufficient`/`relation_conflict`/`subject_confusion`/`source_missing`/`cross_figure`/`assertion_evidence_conflict`/`negation_scope`/`duplicate`，判据见 `rules/qc.md`）。因此 `自查.all_pass=true` 与 `质量检查.flagged>0` 可以同时成立，后者已使 `status=partial`。
+
 预算：零模型请求，纯本地处理；单篇 10 KB 正文为毫秒级。
 
 ## 10 题目对齐
@@ -149,7 +174,17 @@ python -c "import json;r=json.load(open('output/result.json'));print(r['运行�
 | 与现成工具比，边界在哪、做不到什么 | `docs/对比与边界.md` |
 | 每条结论的出处 | `result.json` 里带出处的那几个字段，见上面的输出契约表 |
 
-## 判断层
+## 判断
+
+## 资源
+
+| 文件 | 用途 |
+|-|-|
+| `rules/vocab.json` | 受控关系词表与触发词；规则只按它给候选，能不能成断言由你判 |
+| `rules/relations.md`、`rules/qc.md` | 关系白名单与质检码口径 |
+| `prompts/assertion_backcheck.md` | 逐句判定的操作单（拆几条、主客、证据片段） |
+| `scripts/make_judgment_batch.py` | 生成待判批次；`scripts/apply_batch.py` | 回填与位置核验 |
+层
 
 拆分、匹配、分组、改写、归类这类判断由调用方模型做；脚本只准备候选、核验结果。
 字段、填写格式、核验码与示例见 `rules/judgment.md`。
@@ -160,3 +195,79 @@ python -c "import json;r=json.load(open('output/result.json'));print(r['运行�
 |-|-|
 | `scripts/apply_batch.py` | 见同目录实现与调用处的参数说明 |
 | `scripts/make_judgment_batch.py` | 见同目录实现与调用处的参数说明 |
+
+## 维护
+
+| 项 | 内容 |
+|-|-|
+| 版本 | 见 `environment/resources.yaml` 的 `version`；每次改动同步递增 |
+| 更新方式 | 改 `run.py` 或 `scripts/` 后跑包内示例，`result.json` 的 `status` 与 `checks` 不变坏才保留 |
+| 维护者 | 本 Skill 由参赛者维护；问题与建议写进 `GITHUB_URL.txt` 指向的仓库 issue |
+| 反馈渠道 | 断网环境用包内 `docs/对比与边界.md` 记录已知问题；联网时用仓库 issue |
+| 已知限制 | 见 `docs/对比与边界.md` 的「边界」一节，与 `result.json` 的 `gaps` 同源 |
+
+## 12 模型通路实测补充（2026-12-02，独立会话跑出的口径）
+
+这一节是拿一份没读过本包的会话实跑后补的，补的都是「说明书没说、只能猜」的地方。
+上面各节的规则不变，冲突时以本节为准。
+
+### 12.1 退出码
+
+| 退出码 | 含义 |
+|-|-|
+| 0 | 出了成品（status 看 `result.json`） |
+| 1 | 输入缺失 / 判定文件不合 schema |
+| 2 | `awaiting_model_output`：还没写 `judgments.json`。**这是正常中间态，不是报错** |
+
+### 12.2 判定文件写在哪
+
+按优先级找：`--judgments <路径>` > `<输入目录>/judgments.json` > `work/judgments.json`。
+题面若要求「只写 work/out」，就写 `work/judgments.json`；两种都被认。
+
+### 12.3 `judgments.json` 的字段（含上面没写的两个）
+
+```json
+{"items": [{
+  "id": "S-0001",
+  "assertions": [{
+    "subject": "…", "relation": "uses", "relation_surface": "采用",
+    "object": "…", "quote": "原句里逐字截取的片段",
+    "polarity": "affirmed|negated", "attribution": "结果显示｜作者认为｜…"
+  }],
+  "basis": "原句里逐字截取的依据片段",
+  "filled_by": "你的名字"
+}]}
+```
+
+- **`relation_surface` 必填**：脚本要用它去 quote 里定位关系词。不填就退回用关系键名（`decreases`），
+  在中文 quote 里必然找不到 → 位置判「未定」。
+- **`attribution`**：转述前缀（「结果显示」「作者认为」）写这里，会进产物的 `attribution` 栏。
+- **`polarity`**：肯定句写 `affirmed`；否定句写 `negated`，别指望脚本从汉字里猜。
+- **`basis`**：一律写**原句的逐字子串**。判 0 条时的理由另用 `reason` 键（脚本不校验 basis，但评审看）。
+
+### 12.4 判 0 条的句子会留在 `unresolved.md`
+
+只有**真给出了断言**的句子才从 `unresolved.md` 让位；判 0 条的仍列出，并把你的 `reason` 抄进「原因」栏。
+所以「未成断言 N 句」= 模型判过但没有断言的句子数，不是「没人判」。
+
+### 12.5 模型断言与规则断言不并排
+
+模型判过的句子，规则生成的那条**让位**（不 append 成两条）。产物里每句至多一条断言，
+`gaps` 会记「模型判过的句子有 N 条规则断言已让位」。
+
+### 12.6 位置检查抓不到客体边界
+
+`assertion_backcheck.md` 的「位置一致」只验三元组在 quote 里的先后与偏移，
+**验不出客体切错**（把「了」算进客体也能过）。切边界靠你读句义，别靠位置码。
+关系词不在受控表时（如「大于」「控制」「实施」），不许硬挂最近的关系；判 0 条并写 `reason`。
+
+### 12.7 判定范围
+
+按题面「逐句判断」做：**全部句子都判**，不是只判未命中关系词的那几句。
+判过的句子必须有 `items` 条目，`assertions` 可以是空数组。
+
+### 12.8 status 不由这个文件定
+
+本包 `status` 由脚本按复核结果给（`success` = 自查全过且九项质检无标记）。
+模型断言的 `review_codes` 目前恒为空，所以**你改对内容也压不动 status**。
+觉得某条该人工复核，写进 `basis`/`reason` 并另建 `work/review.md` 说明，不要指望状态变。

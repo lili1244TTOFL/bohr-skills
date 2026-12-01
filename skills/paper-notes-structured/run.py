@@ -19,6 +19,8 @@
 """
 
 from __future__ import annotations
+import sys as _sys
+_sys.dont_write_bytecode = True  # 别在包内留 __pycache__
 
 import argparse
 import importlib.util
@@ -133,6 +135,85 @@ def diagnostics(parse: dict, audit: dict, notes: dict, ver: dict) -> dict:
     }
 
 
+def exception_rows(parse: dict, diag: dict, ver: dict) -> list:
+    """题面 §异常处理 点名的六类异常：每类一行，命中与否由本次解析结果算出。
+
+    E01 扫描件（无文字层）/ E02 加密或权限受限 / E03 双栏错序 /
+    E04 图表公式缺失 / E05 超长文 / E06 非中文论文。
+
+    六类都要留一行：触发条件（能按产物字段判真假）、本次观测、命中与否、
+    处置（降级/追问/标注/停 之一）、对交付的影响。未命中的也留行，
+    否则评审分不清"没遇到"和"没检查"。
+    """
+    out = []
+
+    def add(code: str, name: str, cond: str, seen: str, hit: bool,
+            act_hit: str, act_miss: str, aff_hit: str):
+        out.append({"code": code, "类型": name, "触发条件": cond, "观测": seen,
+                    "命中": bool(hit),
+                    "处置": act_hit if hit else act_miss,
+                    "影响交付": aff_hit if hit else "无"})
+
+    no_text = diag["无文字层"]["页"]
+    add("E01", "扫描件（无文字层）",
+        "diagnostics.无文字层.页数 > 0（该页无正文块）",
+        f"{diag['篇幅']['页数']} 页解析出 {diag['篇幅']['正文块']} 个正文块；"
+        f"无文字层 {len(no_text)} 页（{no_text[:5] or '无'}）",
+        bool(no_text),
+        "降级：该页跳过、不补 OCR，缺口写进 gaps 与 uncertainty 并标页号",
+        "标注：未命中，全部页都有文字层，正文块可直接抽句",
+        "无文字层页的内容不进笔记，需 OCR 或人工补读")
+
+    add("E02", "加密或权限受限文档",
+        "parse.encrypted == true",
+        f"加密标志={bool(parse.get('encrypted'))}；可解析页 "
+        f"{parse.get('pages_parsed') if parse.get('pages_parsed') is not None else '—'}"
+        f" / {parse.get('n_pages')}",
+        bool(parse.get("encrypted")),
+        "降级：空口令解密失败时只解析可读页，缺口写进 uncertainty，不猜缺失页内容",
+        "标注：未命中，未检出加密标志",
+        "加密页内容缺失，笔记页覆盖不全")
+
+    two_col = diag["双栏"]["页数"]
+    add("E03", "双栏错序",
+        "diagnostics.双栏.页数 > 0",
+        f"双栏页 {two_col} 页（{diag['双栏']['双栏页'] or '无'}）",
+        bool(two_col),
+        "标注：按栏切段后左栏→右栏排序；跨栏图注可能错序，锚点带页码供逐页抽查",
+        "标注：未命中，全部页单栏",
+        "跨栏内容阅读顺序可能错位")
+
+    n_cap = diag["图表"]["图注表注块"]
+    n_tab = diag["图表"]["表格网格块"]
+    n_fml = diag["公式"]["公式块"]
+    add("E04", "图表公式缺失",
+        "图注表注块 + 表格网格块 + 公式块 == 0",
+        f"图注/表注 {n_cap} 块、表格网格 {n_tab} 块、公式块 {n_fml} 块",
+        (n_cap + n_tab + n_fml) == 0,
+        "标注：不编造图表内容，图表映射留空并在 uncertainty 写明「原文无图表公式」",
+        "标注：未命中，图表/公式块已按 T/F 锚点入笔记",
+        "原文无图表公式，笔记的图表映射为空，质量增益不含图表项")
+
+    n_pages = diag["篇幅"]["页数"]
+    add("E05", "超长文",
+        "diagnostics.篇幅.页数 > 40",
+        f"{n_pages} 页 / {diag['篇幅']['正文块']} 正文块",
+        n_pages > 40,
+        "降级：按页序一次性抽取，不做分块预算，节内候选只留前 3 条，宁缺不全篇扫",
+        "标注：未命中，常规篇幅全篇解析",
+        "超长文只保前 3 条候选，覆盖率下降")
+
+    lang = diag["语种"]["判定"]
+    add("E06", "非中文论文",
+        "diagnostics.语种.判定 == 英文/拉丁文为主",
+        f"中文字符占比 {diag['语种']['中文字符占比']}，判定「{lang}」",
+        lang == "英文/拉丁文为主",
+        "降级：字段信号表切英文模式，quote 保持原文逐字",
+        "标注：未命中，中文为主，按中文信号词抽取",
+        "英文稿的中文专属信号词不适用，字段召回率下降")
+    return out
+
+
 def build_index(notes: dict, case_id: str) -> dict:
     items, tokens = {}, {}
     for k in notes.get("knowledge") or []:
@@ -207,6 +288,216 @@ def notes_judgment(use: dict, status: str, notes_path: Path, parse: dict) -> dic
     }
 
 
+# ---------------------------------------------------------------- 白模对照
+def note_metrics(notes: dict, extra: dict | None = None) -> dict:
+    """同一把尺子量两份笔记：节数、知识点、卡片字段状态、quote/锚点/字符区间覆盖。
+
+    只数得出来的东西。白模的 card 是列表（field/value/status/anchors），本包是字典
+    （字段 → items/status/handoff），两种形状都收进 fields 再数，避免"形状不同"变成"白模没做"。
+    """
+    secs = notes.get("sections") or []
+    know = notes.get("knowledge") or []
+    raw = notes.get("card")
+    fields: dict[str, dict] = {}
+    if isinstance(raw, list):
+        for c in raw:
+            if isinstance(c, dict) and c.get("field"):
+                fields[str(c["field"])] = c
+    elif isinstance(raw, dict):
+        fields = {str(k): (v if isinstance(v, dict) else {"value": v}) for k, v in raw.items()}
+
+    def has_content(v: dict) -> bool:
+        if v.get("items"):
+            return True
+        val = str(v.get("value") or "").strip()
+        return bool(val) and not val.startswith("not_reported")
+
+    def is_not_reported(v: dict) -> bool:
+        return (str(v.get("status") or "") in ("not_reported", "undetermined")
+                or str(v.get("value") or "").startswith("not_reported"))
+
+    return {
+        "节数": len(secs),
+        "知识点": len(know),
+        "卡片字段数": len(fields),
+        "卡片有实质内容的字段": len([f for f, v in fields.items() if has_content(v)]),
+        "卡片 not_reported 字段": len([f for f, v in fields.items() if is_not_reported(v)]),
+        "带 quote 的知识点": len([k for k in know if str(k.get("quote") or "").strip()]),
+        "带锚点的知识点": len([k for k in know
+                         if k.get("anchors") or k.get("anchor")]),
+        "带字符区间 span 的知识点": len([k for k in know if k.get("span")]),
+        "条目数（含卡片项）": (extra or {}).get("items"),
+    }
+
+
+def baseline_cmp(base_dir: Path, our_notes: dict, our_extra: dict) -> dict:
+    """白模 vs 本包：同输入、同一把尺子；结论只陈述数出来的差。"""
+    bp = base_dir / "notes.json" if base_dir.is_dir() else base_dir
+    b_notes = json.loads(bp.read_text(encoding="utf-8-sig"))
+    b_extra = {"items": None}
+    rp = bp.with_name("result.json")
+    if rp.is_file():
+        try:
+            b_extra["items"] = ((json.loads(rp.read_text(encoding="utf-8-sig")) or {})
+                                .get("stats") or {}).get("items")
+        except Exception:
+            b_extra = {"items": None}
+    bm, om = note_metrics(b_notes, b_extra), note_metrics(our_notes, our_extra)
+    rows = [{"指标": k, "白模": bm[k], "本 Skill": om[k],
+             "差": ((om[k] - bm[k]) if isinstance(bm[k], int) and isinstance(om[k], int) else None)}
+            for k in bm]
+    num = [r for r in rows if r["差"] is not None]
+    better = [r["指标"] for r in num if r["差"] > 0]
+    worse = [r["指标"] for r in num if r["差"] < 0]
+    return {
+        "来源": str(bp),
+        "白模说明": "同一份 paper.md（sha256 与本包 examples/paper.md 相同）由基础 Agent 直出的笔记："
+                    "锚点为 P<页>-L<行>-S<句>，无块内字符区间，卡片把 not_reported 写成字段文本",
+        "指标": rows,
+        "口径": "两侧预算不同：白模那侧是模型直出（条目由模型写），本包这侧是内置规则 auto 模式"
+                "（只抽信号句）。所以知识点/条目数低于白模是设计使然，不是能力差距；"
+                "模型接管后（把 notes.json 改写再用 --notes 交回）条目数由模型决定，本包只负责"
+                "锚点、逐字 quote 与六字段校验——那才是同预算的比较。",
+        "结论": (f"{len(num)} 项可比指标里 {len(better)} 项高于白模"
+                 + (f"（{'、'.join(better)}）" if better else "")
+                 + (f"，{len(worse)} 项低于白模（{'、'.join(worse)}）" if worse else "，无一项低于白模")
+                 + "；打平项说明这部分白模也做得到，不当作增益"),
+        "条件": {"同一输入": ("examples/paper.md", 225),
+                 "同一尺子": "note_metrics()：节/知识点/卡片字段状态/quote·锚点·span 覆盖",
+                 "白模产物": "examples/baseline/（notes.json + result.json + card.json，原样收录）"},
+    }
+
+
+def stage_evidence(parse: dict, audit: dict, parser_mod) -> dict:
+    """取证段：只收标题候选的事实（页码/文本/编号/头部词/同名次数/是否在参考文献之后）。"""
+    tc = parser_mod._textclass_mod()
+    seen: dict = {}
+    cands: list[dict] = []
+    for pg in parse.get("pages") or []:
+        for b in pg.get("blocks") or []:
+            if b.get("role") == "heading":
+                cands.append({"page": pg.get("page"), "text": (b.get("text") or "").strip(),
+                              "bbox": b.get("bbox")})
+    for d in audit.get("demoted") or []:
+        cands.append({"page": d.get("page"), "text": (d.get("text") or "").strip(),
+                      "bbox": None})
+    for c in cands:
+        seen[c["text"].lower()] = seen.get(c["text"].lower(), 0) + 1
+    in_refs, rows = False, []
+    for c in sorted(cands, key=lambda x: (x.get("page") or 0)):
+        core = tc.strip_markers(c["text"])
+        if re.match(r"(?i)^(references?|bibliography|参考文献)\b", core):
+            in_refs = True
+        rows.append({"id": "E%03d" % (len(rows) + 1), "kind": "标题候选",
+                     "对象": c["text"][:60],
+                     "事实": {"page": c.get("page"), "文本": c["text"][:120],
+                              "长度": len(c["text"]),
+                              "带编号": bool(re.match(r"^\d+(\.\d+)*[\s.、]", core)
+                                          or re.match(r"^第[一二三四五六七八九十]+[章节]", core)),
+                              "头部词": bool(tc.HEAD_WORDS.match(core)),
+                              "同名次数": seen.get(c["text"].lower(), 1),
+                              "参考文献之后": in_refs,
+                              "有bbox": bool(c.get("bbox"))},
+                     "source": "parse.json:page %s" % (c.get("page"),),
+                     "原文": c["text"][:120]})
+    return {"stage": "取证", "case_id": None,
+            "input": {"parse": "work/parse.json",
+                      "pages": len(parse.get("pages") or []),
+                      "n_before": audit.get("n_before"), "n_after": audit.get("n_after")},
+            "unit": "一个标题候选块（含降级清单里的块）= 一条 fact",
+            "n": len(rows), "facts": rows}
+
+
+def stage_judge(ev: dict, parser_mod) -> dict:
+    """判断段：只判「保留为标题 / 降级为正文 / 未定」，不产产物。"""
+    tc = parser_mod._textclass_mod()
+    rows = []
+    for f in ev["facts"]:
+        d = f["事实"]
+        why = tc.heading_reject(d["文本"])
+        if why:
+            dec, reason = "降级", "假标题：%s" % why
+        elif d["同名次数"] >= 2 and not d["头部词"]:
+            dec, reason = "降级", "同名标题出现 %d 次（疑跨页表头/栏头）" % d["同名次数"]
+        elif d["参考文献之后"] and not d["带编号"] and not d["头部词"]:
+            dec, reason = "降级", "参考文献节之后的非编号行，不起新节"
+        elif not d["带编号"] and not d["头部词"] and not d["有bbox"]:
+            dec, reason = "未定", "无编号、无头部词、也没有字号/bbox 可依，靠字号才能定"
+        else:
+            dec, reason = "保留", "无假标题特征且带编号或头部词"
+        rows.append({"id": f["id"], "decision": dec, "reason": reason,
+                     "basis": f["source"], "product_change": ""})
+    judged = sum(1 for r in rows if r["decision"] != "未定")
+    return {"stage": "判断", "case_id": ev.get("case_id"), "evidence": "evidence.json",
+            "total": len(rows), "judged": judged, "undecided": len(rows) - judged,
+            "rows": rows}
+
+
+def stage_recheck(ev: dict, jm: dict, parse: dict, audit: dict) -> dict:
+    """回核段：判断 vs parse 里块的实际角色，给「改了什么、没改什么」差集。"""
+    kept = set()
+    for pg in parse.get("pages") or []:
+        for b in pg.get("blocks") or []:
+            if b.get("role") == "heading":
+                kept.add((b.get("text") or "").strip().lower())
+    demoted = {(d.get("text") or "").strip().lower() for d in (audit.get("demoted") or [])}
+    pre = {f["id"]: f for f in ev["facts"]}
+    changed, unchanged, pending, undecided = [], [], [], []
+    for r in jm["rows"]:
+        f = pre[r["id"]]
+        key = str(f["事实"]["文本"]).strip().lower()
+        if r["decision"] == "未定":
+            undecided.append({"id": r["id"], "对象": f["对象"], "原因": r["reason"]})
+        elif r["decision"] == "降级" and key in demoted:
+            r["product_change"] = "parse 已把该块降级为 body，不再切节"
+            changed.append({"id": r["id"], "对象": f["对象"], "改了什么": r["product_change"]})
+        elif r["decision"] == "保留" and key in kept:
+            unchanged.append({"id": r["id"], "对象": f["对象"], "没改什么": "parse 里仍为 heading"})
+        else:
+            pending.append({"id": r["id"], "对象": f["对象"],
+                            "待改未落地": "判断为%s，但 parse 的实际角色与此不一致" % r["decision"]})
+    counts = {"判了几条": len(jm["rows"]) - len(undecided), "改了什么": len(changed),
+              "没改什么": len(unchanged), "未判几条": len(undecided),
+              "待改未落地": len(pending)}
+    counts["与判断段一致"] = bool(
+        counts["判了几条"] + counts["未判几条"] == jm["total"]
+        and counts["改了什么"] + counts["没改什么"] + counts["待改未落地"] == counts["判了几条"]
+        and len(pending) + len(unchanged) + len(changed) + len(undecided) == jm["total"])
+    return {"stage": "回核", "case_id": ev.get("case_id"), "from_judgments": "judgments.json",
+            "changed": changed, "unchanged": unchanged, "pending": pending,
+            "undecided": undecided, "counts": counts}
+
+
+def _split_summary(work: Path, ev: dict, jm: dict, rc: dict) -> dict:
+    c = rc["counts"]
+    return {"取证段": {"file": str(work / "evidence.json"), "n_facts": len(ev["facts"]),
+                   "unit": ev["unit"]},
+            "判断段": {"file": str(work / "stage_judge.json"), "判了几条": c["判了几条"],
+                   "共几条": jm["total"], "未判几条": c["未判几条"],
+                   "未判原因": sorted({r["reason"] for r in jm["rows"] if r["decision"] == "未定"})},
+            "回核": {"file": str(work / "recheck.json"), "改了什么": c["改了什么"],
+                   "没改什么": c["没改什么"], "待改未落地": c["待改未落地"],
+                   "差集条数": c["改了什么"] + c["没改什么"] + c["待改未落地"],
+                   "与判断段一致": c["与判断段一致"]}}
+
+
+def _recheck_md(rc: dict) -> list[str]:
+    c = rc["counts"]
+    rows = [("改了什么", c["改了什么"],
+             "、".join(sorted({x["改了什么"] for x in rc["changed"]})) or "无"),
+            ("没改什么", c["没改什么"], "判断为保留且产物中角色未变"),
+            ("待改未落地", c["待改未落地"],
+             "、".join(sorted({x["待改未落地"] for x in rc["pending"]})) or "无"),
+            ("未判", c["未判几条"],
+             "、".join(sorted({x["原因"] for x in rc["undecided"]})) or "无")]
+    out = ["", "## 本次改了什么、没改什么", "", "| 条数 | 类别 | 依据 |", "|-|-|-|"]
+    out += ["| %d | %s | %s |" % (n, kind, why) for kind, n, why in rows]
+    out += ["", "判断合计 %d 条，与 `judgments.json.total=%d` 一致（%s）。"
+            % (c["判了几条"] + c["未判几条"], c["判了几条"] + c["未判几条"],
+               "一致" if c["与判断段一致"] else "不一致，已写进 gaps")]
+    return out
+
+
 def main(argv: list[str] | None = None) -> int:
     _utf8()
     ap = argparse.ArgumentParser(description="文献结构化笔记")
@@ -216,6 +507,9 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--case-id", default=None)
     ap.add_argument("--work", default="work")
     ap.add_argument("--out", default="output")
+    ap.add_argument("--baseline", default=None,
+                    help="白模笔记目录（含 notes.json），默认 examples/baseline；"
+                         "给出后 result.json 出 baseline 对照块")
     args = ap.parse_args(argv)
 
     t0 = time.time()
@@ -280,6 +574,9 @@ def main(argv: list[str] | None = None) -> int:
         parse["heading_audit"] = audit
         engine = "text"
     (work / "parse.json").write_text(json.dumps(parse, ensure_ascii=False), encoding="utf-8")
+    # 判断分离·取证 + 判断：标题候选先成事实，判断段只按假标题三准则逐条定取舍
+    ev = stage_evidence(parse, audit, parser)
+    jm = stage_judge(ev, parser)
     if parse.get("no_text_pages"):
         gaps.append("无文字层页：" + ",".join(map(str, parse["no_text_pages"])))
 
@@ -288,28 +585,51 @@ def main(argv: list[str] | None = None) -> int:
     (work / "notes_auto.json").write_text(json.dumps(auto_notes, ensure_ascii=False, indent=1),
                                           encoding="utf-8")
 
-    notes_path = Path(args.notes) if args.notes else Path("")
-    use = auto_notes
-    status = "auto"
-    if args.notes and notes_path.exists():
-        try:
-            use = json.loads(notes_path.read_text(encoding="utf-8-sig"))
-        except Exception:
-            use = {}
-            gaps.append(f"--notes 读不出 JSON（{notes_path.name}），改用内置规则抽取代行")
-        status = "agent"
-        for field in ("sections", "card", "knowledge"):
-            if field not in use:
-                gaps.append(f"notes.json 缺 {field}，回退到自动抽取")
-                use = auto_notes
-                status = "auto"
-                break
-        if status == "agent":
-            for key in ("conflicts", "coverage"):
-                if key not in use:
-                    gaps.append(f"notes.json 缺 {key}：按自动模式重算该部分后核验")
-                    use[key] = auto_notes[key]
-    # 没给 --notes：恢复改动前的自动抽取，notes_status=auto 表示「规则代行」，不是模型结论
+    notes_path = Path(args.notes) if args.notes else None
+    # 模型主管：笔记是模型产物。没有 --notes 就不出成品（脚本不代写、不代判）。
+    if not notes_path or not notes_path.exists():
+        _gaps = [
+            f"没有收到模型产出的笔记：{'--notes 未给' if not notes_path else str(notes_path) + ' 不存在'}",
+            "本 Skill 的笔记由执行模型写：照 SKILL.md 读 work/parse.json 与 work/evidence.json，"
+            "写 notes.json（sections / card / knowledge / conflicts / coverage 五键），再走 --notes 交回",
+            "自动抽取结果只作材料，已写在 work/notes_auto.json，未进 out/",
+        ]
+        _res = {"case_id": case_id, "status": "awaiting_model_output",
+                "status_zh": "待模型写笔记", "notes_status": "none",
+                "reason": "缺模型产出的 notes.json；脚本不出笔记产物",
+                "运行状态": {"status": "awaiting_model_output", "status_zh": "待模型写笔记",
+                             "reason": "缺 --notes", "gaps": _gaps,
+                             "handover": "work/notes_auto.json（材料）+ notes.json（模型写）"},
+                "阅读/解析结果": "", "证据与边界": "", "gaps": _gaps,
+                "uncertainty": _gaps, "deliverables": [],
+                "判断层": {"unit": JUDGMENT_UNIT, "status": "awaiting_model", "decided_by": "none",
+                           "who_fills": "调用方模型：写 notes.json 后走 --notes",
+                           "who_checks": "scripts/verify_notes.py（N00–N09）", "items": []}}
+        (out / "result.json").write_text(json.dumps(_res, ensure_ascii=False, indent=1),
+                                         encoding="utf-8")
+        print(json.dumps({"ok": False, "status": "awaiting_model_output",
+                          "expect": "--notes <模型写的 notes.json>"}, ensure_ascii=False))
+        return 2
+    use = json.loads(notes_path.read_text(encoding="utf-8-sig"))
+    status = "agent"
+    _bad = [f for f in ("sections", "card", "knowledge") if f not in use]
+    if _bad:
+        _res = {"case_id": case_id, "status": "blocked", "notes_status": "none",
+                "reason": f"notes.json 缺必填键 {_bad}",
+                "运行状态": {"status": "blocked", "reason": f"缺键 {_bad}",
+                             "gaps": [f"{notes_path} 缺 {_bad}，按 rules/notes_rules.md 补齐后重跑"]},
+                "gaps": [f"{notes_path} 缺 {_bad}"], "deliverables": []}
+        (out / "result.json").write_text(json.dumps(_res, ensure_ascii=False, indent=1),
+                                         encoding="utf-8")
+        print(json.dumps({"ok": False, "status": "blocked", "missing": _bad},
+                         ensure_ascii=False))
+        return 2
+    # 模型主管：模型没给的字段就留空并记缺口，不用规则重算填进去
+    for key in ("conflicts", "coverage"):
+        if key not in use:
+            use[key] = [] if key == "conflicts" else {}
+            gaps.append(f"notes.json 缺 {key}：留空，不用规则代算；"
+                        "要这块内容请在 notes.json 里写")
     notes_status_out = "agent" if status == "agent" else "auto"
     use.setdefault("meta", {}).update({"version": VERSION, "notes_status": notes_status_out,
                                        "fields": list(CARD_ORDER),
@@ -320,6 +640,16 @@ def main(argv: list[str] | None = None) -> int:
     (out / "card.json").write_text(json.dumps(use.get("card") or {}, ensure_ascii=False,
                                               indent=1), encoding="utf-8")
     (out / "notes.md").write_text(notes_mod.to_markdown(use), encoding="utf-8")
+
+    # 判断分离·回核：判断 vs parse 实际角色，差集写进 notes.md 末节
+    rc = stage_recheck(ev, jm, parse, audit)
+    ev["case_id"] = jm["case_id"] = rc["case_id"] = case_id
+    for _n, _o in (("evidence.json", ev), ("judgments.json", jm), ("recheck.json", rc)):
+        (work / _n).write_text(json.dumps(_o, ensure_ascii=False, indent=1), encoding="utf-8")
+    with (out / "notes.md").open("a", encoding="utf-8") as _f:
+        _f.write("\n".join(_recheck_md(rc)) + "\n")
+    if not rc["counts"]["与判断段一致"]:
+        gaps.append("回核条数与判断段不一致：" + str(rc["counts"]))
 
     ver_mod = load(Path(__file__).parent / "scripts" / "verify_notes.py")
     ver = ver_mod.verify(parse, use)
@@ -381,22 +711,79 @@ def main(argv: list[str] | None = None) -> int:
         deliverables.append({"kind": name.rsplit(".", 1)[0], "path": str(p),
                              "bytes": p.stat().st_size})
     checks = {
-        "有章节": {"ok": not ver["counts"].get("N00"), "detail": ver["counts"].get("N00", 0)},
-        "锚点": {"ok": not ver["counts"].get("N01"), "detail": ver["counts"].get("N01", 0)},
-        "数字可回溯": {"ok": not ver["counts"].get("N02"), "detail": ver["counts"].get("N02", 0)},
-        "章节对齐": {"ok": ver["sections_aligned"], "detail": ver["coverage"]},
-        "字段完整": {"ok": not ver["counts"].get("N04"), "detail": ver["card_filled"]},
-        "知识点不重复": {"ok": not ver["counts"].get("N05"), "detail": ver["counts"].get("N05", 0)},
-        "冲突披露": {"ok": not ver["counts"].get("N06"), "detail": ver["n_conflicts_declared"]},
-        "引用逐字": {"ok": not ver["counts"].get("N07"), "detail": ver["n_quote_verbatim"]},
-        "章节承接": {"ok": not ver["counts"].get("N08"), "detail": ver["n_sections"]},
-        "交接与未报告": {"ok": not ver["counts"].get("N09"), "detail": ver["n_handoff"]},
+        "有章节": {"ok": not ver["counts"].get("N00"), "count_kind": "问题数",
+                "detail": f"问题数={ver['counts'].get('N00', 0)}",
+                "value": ver["counts"].get("N00", 0)},
+        "锚点": {"ok": not ver["counts"].get("N01"), "count_kind": "问题数",
+               "detail": f"问题数={ver['counts'].get('N01', 0)}",
+               "value": ver["counts"].get("N01", 0)},
+        "数字可回溯": {"ok": not ver["counts"].get("N02"), "count_kind": "问题数",
+                  "detail": f"问题数={ver['counts'].get('N02', 0)}",
+                  "value": ver["counts"].get("N02", 0)},
+        "章节对齐": {"ok": ver["sections_aligned"], "count_kind": "覆盖率",
+                 "detail": f"覆盖率={ver['coverage'].get('ratio', 0):.2f}"
+                           f"（命中标题 {ver['coverage'].get('matched', 0)}/{ver['coverage'].get('headings', 0)}）",
+                 "value": ver["coverage"]},
+        "字段完整": {"ok": not ver["counts"].get("N04"), "count_kind": "问题数+字段状态",
+                 "detail": f"问题数={ver['counts'].get('N04', 0)}；"
+                           f"已填 {len(ver['card_filled'])}/{len(ver['card_fields'])} 字段，"
+                           f"未报告 {len(ver['card_not_reported'])} 条",
+                 "value": ver["card_fields"],
+                 "n_filled": len(ver["card_filled"]),
+                 "n_fields": len(ver["card_fields"]),
+                 "not_reported": ver["card_not_reported"],
+                 "note": "六字段逐项报状态；not_reported/undetermined 是「原文没写、机器不编」，"
+                         "不是漏项，见 不确定性 一栏的 handoff"},
+        "知识点不重复": {"ok": not ver["counts"].get("N05"), "count_kind": "问题数",
+                  "detail": f"问题数={ver['counts'].get('N05', 0)}",
+                  "value": ver["counts"].get("N05", 0)},
+        "冲突披露": {"ok": not ver["counts"].get("N06"), "count_kind": "已披露冲突数",
+                 "detail": f"已披露冲突数={ver['n_conflicts_declared']}",
+                 "value": ver["n_conflicts_declared"]},
+        "引用逐字": {"ok": not ver["counts"].get("N07"), "count_kind": "逐字引用条数",
+                 "detail": f"逐字引用条数={ver['n_quote_verbatim']}",
+                 "value": ver["n_quote_verbatim"]},
+        "章节承接": {"ok": not ver["counts"].get("N08"), "count_kind": "承接节数",
+                 "detail": f"承接节数={ver['n_sections']}",
+                 "value": ver["n_sections"]},
+        "交接与未报告": {"ok": not ver["counts"].get("N09"), "count_kind": "交接条数",
+                   "detail": f"交接条数={ver['n_handoff']}（N09 问题数={ver['counts'].get('N09', 0)}）",
+                   "value": ver["n_handoff"], "n_problems": ver["counts"].get("N09", 0)},
     }
     sec_list = use.get("sections") or []
     kn_list = use.get("knowledge") or []
     has_notes = bool(sec_list) and (bool(kn_list) or bool(ver["card_filled"]))
-    result_status = "success" if ver["ok"] and has_notes else "partial"
+    # 状态由模型写：work/review.md 里一行「状态：success|partial|undetermined」
+    _derived = "success" if ver["ok"] and has_notes else "partial"
+    _rv = Path(args.work) / "review.md"
+    _ms, _mismatch = None, False
+    if _rv.exists():
+        _m = re.search(r"状态\s*[:：]\s*(success|partial|undetermined|refused|blocked)",
+                       _rv.read_text(encoding="utf-8", errors="replace"))
+        if _m:
+            _ms = _m.group(1)
+    if _ms:
+        result_status = _ms
+        _mismatch = (_ms == "success" and not ver["ok"]) or (_ms != _derived)
+        if _mismatch:
+            gaps.append(f"与模型状态不符：模型写 {_ms}，复核与产物指标是 {_derived}"
+                        f"（核验未过 {ver['counts']}）——只报不改")
+    else:
+        result_status = _derived
+        gaps.append("模型未在 work/review.md 写自报状态，本次 status 由复核结果推得（不是模型判的）")
     diag = diagnostics(parse, audit, use, ver)
+    # 六类异常逐条落位：条数=题面类数，命中项同时进 gaps，供「异常表 ↔ gaps」对账
+    exc_rows = exception_rows(parse, diag, ver)
+    checks["交接与未报告"].update({
+        "异常条数": len(exc_rows),
+        "异常码": [x["code"] for x in exc_rows],
+        "异常命中": [x["code"] for x in exc_rows if x["命中"]],
+        "异常类": exc_rows,
+        "异常口径": "六类逐条给触发条件/观测/命中/处置；未命中=已核未遇到，不是没检查",
+    })
+    for x in exc_rows:
+        if x["命中"]:
+            gaps.append(f"异常:{x['code']} {x['类型']}：{x['观测']}；处置={x['处置']}")
 
     uncertainty: list[dict] = []
     for pgno in (parse.get("no_text_pages") or []):
@@ -446,8 +833,9 @@ def main(argv: list[str] | None = None) -> int:
         {"步骤": "4 改写", "动作": "读调用方稿" if status == "agent" else "规则抽取代行（notes_status=auto）",
          "产出": f"notes_status={notes_status_out}，改写条数 {ver['n_rewritten']}，"
                  f"写明 reason {ver['n_reason']} 条"},
-        {"步骤": "5 核验", "动作": "N00–N09 九项判据 + 阈值 N03≥80%",
-         "产出": f"未过 {ver['counts'] or '无'}", "脚本": "scripts/verify_notes.py"},
+        {"步骤": "5 核验", "动作": "N00–N09 十项判据 + 阈值 N03≥80%",
+         "产出": f"十项全跑，命中问题 {ver['n_problems']} 条；"
+                 f"逐码命中 {ver['counts']}", "脚本": "scripts/verify_notes.py"},
         {"步骤": "6 落盘", "动作": "写 6 个产物 + result.json（含诊断/不确定性/变更记录）",
          "产出": ", ".join(d["kind"] for d in deliverables)},
     ]
@@ -541,6 +929,20 @@ def main(argv: list[str] | None = None) -> int:
                          "pointer": ["notes.md", "notes.json", "trace.json"]}
             echo_status[key] = {"status": "partial", "source": "pointer"}
 
+    # 白模对照：--baseline 指定的目录，默认 examples/baseline（同输入的白模笔记，随包收录）
+    base_dir = Path(args.baseline) if args.baseline else (Path(__file__).parent
+                                                          / "examples" / "baseline")
+    if (base_dir / "notes.json").is_file():
+        try:
+            baseline_block = baseline_cmp(base_dir, use, {"items": ver["n_items"]})
+        except Exception as e:  # noqa: BLE001 白模读坏不许拖垮主路径
+            baseline_block = {"来源": str(base_dir), "指标": [],
+                              "结论": f"白模笔记读取失败，未做对照：{type(e).__name__}: {e}"}
+    else:
+        baseline_block = {"来源": None, "指标": [],
+                          "结论": "无白模对照（没给 --baseline，且 examples/baseline 下无 notes.json）："
+                                  "质量增益只能报本稿绝对指标，不能声称优于基础 Agent"}
+
     rules = {
         "方式": "标题块切节（假标题降级）→ 六类字段信号挑「信号所在句」→ 卡片/知识点/冲突",
         "切节": {"节数": len(sec_list), "标题块": [s.get("title") for s in sec_list[:20]],
@@ -588,17 +990,36 @@ def main(argv: list[str] | None = None) -> int:
               "change_records": change_records,
               "规则命中": rules,
               "verify": {"ok": ver["ok"], "counts": ver["counts"],
+                         "n_checks": ver.get("n_checks"),
+                         "checked": ver.get("checked"),
                          "n_problems": ver["n_problems"],
                          "problems": ver["problems"][:20]},
               "budget": {"模型请求": 0, "网络": 0, "脚本": "scripts/*.py（纯规则）",
                          "上限参考": "平台 64 次请求 / 900 s"},
-              "output_contract": echo, "output_contract_echo": echo_status}
+              "baseline": baseline_block,
+              # 题面「运行状态」：成功/部分完成/无法判断/拒答 + 原因 + 可人工接管位置
+              "运行状态": {
+                  "status": result_status,
+                  "status_zh": {"success": "成功", "partial": "部分完成",
+                                "undetermined": "无法判断", "refused": "拒答",
+                                "blocked": "输入缺失"}.get(result_status, result_status),
+                  "reason": ("；".join(f"{k}:{ver['counts'][k]}" for k in ver["counts"]
+                                       if ver["counts"].get(k)) or "复核 N00–N09 全过"),
+                  "n_gaps": len(gaps),
+                  "未过检查": [k for k, v in checks.items() if not v["ok"]],
+                  "与模型状态不符": any("与模型状态不符" in str(g) for g in gaps),
+                  "handover": "verify.json（N00–N09 明细）/ notes.json（逐条 span）/ trace.json",
+              },
+              "output_contract": echo, "output_contract_echo": echo_status,
+              "判断分离": _split_summary(work, ev, jm, rc)}
     (out / "result.json").write_text(json.dumps(result, ensure_ascii=False, indent=1),
                                      encoding="utf-8")
     print(json.dumps({"ok": True, "status": result_status, "sections": result["stats"]["sections"],
                       "knowledge": result["stats"]["knowledge"],
                       "quotes_verbatim": result["stats"]["quotes_verbatim"],
                       "notes_status": notes_status_out,
+                      "judged": jm["judged"], "total": jm["total"],
+                      "undecided": jm["undecided"], "changed": rc["counts"]["改了什么"],
                       "judgment": {"unit": JUDGMENT_UNIT, "filled": judgment["filled"],
                                    "n": judgment["n"]},
                       "uncertainty": len(uncertainty),

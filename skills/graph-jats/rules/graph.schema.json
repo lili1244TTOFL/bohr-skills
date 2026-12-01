@@ -1,6 +1,95 @@
-﻿{
+{
   "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.invalid/skill/graph.schema.json",
   "title": "graph.json",
+  "description": "文献图谱产物：节点（实体）+ 边（关系，绑定原文证据）+ 合并/冲突/查询记录。判据以本文件为准：run.py 的 TYPES/RELS 从这里的 enum 读，G 码校验按这里的 required 判。",
+  "$comment": "改词表改这里：enums.entity_type / enums.relation_type。改完不用改代码，run.py 启动时读本文件。",
   "type": "object",
-  "required": ["nodes", "edges"]
+  "required": ["nodes", "edges"],
+  "properties": {
+    "case_id": {"type": "string"},
+    "nodes": {"type": "array", "items": {"$ref": "#/$defs/node"}},
+    "edges": {"type": "array", "items": {"$ref": "#/$defs/edge"}},
+    "merges": {"type": "array", "items": {"$ref": "#/$defs/merge"}},
+    "conflicts": {"type": "array", "items": {"$ref": "#/$defs/conflict"}},
+    "queries": {"type": "array", "items": {"$ref": "#/$defs/query"}},
+    "entity_coverage": {
+      "type": "object",
+      "properties": {
+        "present": {"type": "array", "items": {"$ref": "#/$defs/entity_type"}},
+        "absent": {"type": "array", "items": {"$ref": "#/$defs/entity_type"}}
+      }
+    }
+  },
+  "enums": {
+    "entity_type": ["paper", "dataset", "method", "task", "finding", "author", "material", "metric"],
+    "relation_type": ["uses", "evaluates_on", "compares_with", "outperforms", "supports", "contradicts"],
+    "attribution": ["self", "reported"]
+  },
+  "$defs": {
+    "entity_type": {
+      "type": "string",
+      "enum": ["paper", "dataset", "method", "task", "finding", "author", "material", "metric"]
+    },
+    "relation_type": {
+      "type": "string",
+      "enum": ["uses", "evaluates_on", "compares_with", "outperforms", "supports", "contradicts"]
+    },
+    "node": {
+      "type": "object",
+      "required": ["id", "type", "label", "source_id"],
+      "properties": {
+        "id": {"type": "string", "minLength": 1},
+        "type": {"$ref": "#/$defs/entity_type"},
+        "label": {"type": "string", "minLength": 1},
+        "source_id": {"type": "string", "minLength": 1, "$comment": "指向输入语料里的哪一篇（primary/secondary/…）"},
+        "paragraph_id": {"type": "string", "$comment": "JATS 段落 ID 等原文位置；不是 PDF 页码"},
+        "aliases": {"type": "array", "items": {"type": "string"}},
+        "merged_from": {"type": "array", "items": {"type": "string"}}
+      }
+    },
+    "edge": {
+      "type": "object",
+      "required": ["source", "target", "type", "source_id", "paragraph_id", "quote"],
+      "properties": {
+        "source": {"type": "string", "minLength": 1},
+        "target": {"type": "string", "minLength": 1},
+        "type": {"$ref": "#/$defs/relation_type"},
+        "source_id": {"type": "string", "minLength": 1},
+        "paragraph_id": {"type": "string", "minLength": 1},
+        "quote": {"type": "string", "minLength": 1,
+                  "$comment": "原文逐字片段，必须是该 paragraph_id 段落文本的子串（G06 核）"},
+        "attribution": {"type": "string", "enum": ["self", "reported"]},
+        "other_side_quote": {"type": "string"},
+        "other_side_source_id": {"type": "string"}
+      }
+    },
+    "merge": {
+      "type": "object",
+      "required": ["basis"],
+      "properties": {
+        "nodes": {"type": "array", "items": {"type": "string"}},
+        "candidates": {"type": "array", "items": {"type": "string"}},
+        "basis": {"type": "string", "minLength": 1},
+        "decision": {"type": "string", "enum": ["merge", "keep_separate"]}
+      }
+    },
+    "conflict": {
+      "type": "object",
+      "properties": {
+        "what": {"type": "string"},
+        "basis": {"type": "string"},
+        "decision": {"type": "string", "enum": ["resolved", "undetermined", "keep_separate"]}
+      }
+    },
+    "query": {
+      "type": "object",
+      "required": ["question"],
+      "properties": {
+        "question": {"type": "string", "minLength": 1},
+        "result": {"type": "string"},
+        "nodes": {"type": "array", "items": {"type": "string"}}
+      }
+    }
+  }
 }

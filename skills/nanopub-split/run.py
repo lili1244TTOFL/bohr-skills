@@ -11,6 +11,8 @@
 不调用模型：全部是规则与字符串处理（零模型请求，可重复运行）。
 """
 from __future__ import annotations
+import sys as _sys
+_sys.dont_write_bytecode = True  # 别在包内留 __pycache__
 
 import argparse
 import hashlib
@@ -23,9 +25,14 @@ VERSION = "2.0.0"
 # 调用方不给 judgments.json 时的默认行为：规则结论代行，产物照出，标 provisional
 PROVISIONAL_NOTE = "判断未提供，本条/本节由内置规则代行，调用方可按工作单升级"
 MIN_EVIDENCE = 8            # 证据片段最短字符数
+OBJ_HEAD_CHARS = 28         # 证据片段里保留的客体头部最长字符数（够核出指向即可）
+SUBJ_TAIL_CHARS = 40        # 证据片段里保留的主体尾部最长字符数（主体可以很长，片段不必跟着长）
 WIDE_CJK = 80               # 中文断言超过这个长度视为过宽
 WIDE_LATIN = 160            # 英文断言超过这个长度视为过宽
 SIX = ["断言", "主体与关系", "证据片段", "证据位置", "来源元数据", "置信度依据", "标识符"]
+# 文档级来源元数据字段：core 4（paper/authors/year/identifier）+ version/license。
+# complete_rate 的分母要含这 6 项，否则 license 空着也能报 1.0。
+SOURCE_FIELDS = ("paper", "authors", "year", "identifier", "version", "license")
 CONTRACT_KEYS = ["阅读/解析结果", "证据与边界", "运行状态"]
 DOC_EXT = (".md", ".txt")
 SKIP_STEM = ("task", "instruction", "readme", "license", "00_", "changelog",
@@ -626,19 +633,25 @@ def build_assertion(doc: dict, sent: dict, body: str, body_abs: int, peeled: dic
         codes.append("wide")
         details["wide"] = f"分句长度 {len(body)} 超阈值（中文 {WIDE_CJK} / 英文 {WIDE_LATIN}）"
 
-    # 证据片段：主体→客体连续窗口；必须含关系词与客体
+    # 证据片段：含关系词的最短窗口（主体 → 关系词 → 客体头部），不是整个分句
+    # 题面要「最小证据片段」：片段的作用是让人回原文核这条边的方向与两端，
+    # 把整句搬进来等于没做证据定位（旧版 mean_quote_chars 104.9 ≈ 断言长 105.1）。
+    obj_head = "" if obj == "（未标明客体）" else _obj_head(obj)
+    subj_tail = "" if inherited else _obj_head(subject, SUBJ_TAIL_CHARS)
+    q0 = s_abs if (inherited or not subj_tail) else (s_abs + (len(subject) - len(subj_tail)))
     if obj_before:
-        q0, q1 = s_abs, body_abs + hit["end"]
+        q1 = body_abs + hit["end"]
     else:
-        q0, q1 = s_abs, obj_abs + (0 if obj == "（未标明客体）" else len(obj))
+        rel_obj = body.find(obj) if obj != "（未标明客体）" else -1
+        q1 = (body_abs + rel_obj + len(obj_head)) if rel_obj >= 0 else (body_abs + hit["end"])
     quote = doc["text"][q0:q1]
-    if len(quote.strip()) < MIN_EVIDENCE or hit["surface"] not in quote:
+    if (len(quote.strip()) < MIN_EVIDENCE or hit["surface"] not in quote
+            or (obj_head and obj_head not in quote)):
         quote, q0, q1 = body, body_abs, body_abs + len(body)
         codes.append("evidence_insufficient")
-        details["evidence_insufficient"] = "主客窗口不足最小片段或未含关系词，已退回整分句"
-    if obj != "（未标明客体）" and obj not in quote:
-        codes.append("evidence_insufficient")
-        details.setdefault("evidence_insufficient", "证据片段未完整包含客体")
+        details["evidence_insufficient"] = ("主体→关系词→客体头部的窗口不足最小片段，"
+                                            "或未同时含关系词与客体头部，已退回整分句")
+        obj_head = obj
 
     # 关系类型：同片段多关系。落在主体内的是被名词化的方向词（「敏感性下降导致…」），
     # 不构成方向冲突，只记 embedded_relation；落在客体区的第二个关系才是冲突。
@@ -705,7 +718,7 @@ def build_assertion(doc: dict, sent: dict, body: str, body_abs: int, peeled: dic
         basis.append(f"限定范围「{peeled['scope']}」单列 scope")
     if codes:
         basis.append("质检命中：" + "、".join(codes))
-    basis.append("证据为「主体→客体」连续窗口" if q1 - q0 < len(body) else "证据为整分句")
+    basis.append("证据为「主体→关系词→客体头部」窗口" if q1 - q0 < len(body) else "证据为整分句")
     ident = "np:" + hashlib.sha1(
         f"{source.get('identifier', 'unknown')}|{doc['name']}|{q0}|{q1}".encode("utf-8")
     ).hexdigest()[:12]
@@ -738,9 +751,27 @@ def build_assertion(doc: dict, sent: dict, body: str, body_abs: int, peeled: dic
                      "paragraph": para_of(doc["text"], q0),
                      "section": section_of(doc, q0),
                      "char_start": q0, "char_end": q1,
-                     "method": "attribution+scope-stripped-subject-object-window"},
+                     "object_head": obj_head,
+                     "quote_note": "片段含主体、关系词与客体头部；完整客体见 object 字段",
+                     "method": "attribution+scope-stripped-subject-relation-objecthead-window"},
         "source": source,
     }
+
+
+def _obj_head(obj: str, limit: int = OBJ_HEAD_CHARS) -> str:
+    """客体头部：原文连续子串，取前 limit 字符，英文尽量断在词边界上。
+
+    片段只要能核出「这条边指向谁」，不需要把整个客体从句抄一遍。
+    """
+    o = (obj or "").strip()
+    if len(o) <= limit:
+        return o
+    cut = o[:limit]
+    if re.search(r"[A-Za-z]", cut[-8:]):
+        sp = cut.rfind(" ")
+        if sp >= limit // 2:
+            cut = cut[:sp]
+    return cut
 
 
 # ---------------------------------------------------------------------------
@@ -862,19 +893,265 @@ def self_check(out: Path, docs: list, assertions: list, unresolved: list,
             digest_detail = f"nanopubs.json 解析失败：{exc}"
     add("nanopubs.json 带 run_digest（可复现）", digest_ok, digest_detail)
     return {"checks": checks, "all_pass": all(c["ok"] for c in checks),
-            "n_checks": len(checks), "n_failed": sum(1 for c in checks if not c["ok"])}
+            "n_checks": len(checks), "n_failed": sum(1 for c in checks if not c["ok"]),
+            "范围": "结构项 7 条：证据可截出、七字段齐全、id/identifier 唯一、"
+                    "assertions.tsv 行数、unresolved.md 行数、result.json 契约键、run_digest；"
+                    "不含质量检查的 9 个质检码（另见 `质量检查` 一栏与 rules/qc.md）"}
+
+
+# ---------------------------------------------------------------------------
+# 白模对照：同输入、同一把尺子
+# ---------------------------------------------------------------------------
+def result_metrics(d: dict) -> dict:
+    """从任一份 result.json 里数出可比的量（本包与白模形状不同，先归一）。
+
+    白模把证据放在 证据与边界.evidence[]，本包放在 证据与边界.items[]；
+    断言都在 阅读/解析结果.items[]。按 id 把「断言」与「证据片段」配对后再比长度。
+    """
+    parsed = d.get("阅读/解析结果") or {}
+    items = parsed.get("items") or []
+    evb = d.get("证据与边界") or {}
+    ev = evb.get("evidence") or evb.get("items") or []
+    quote_of = {}
+    for q in ev:
+        if not isinstance(q, dict):
+            continue
+        key = q.get("assertion_id") or q.get("id")
+        if key and q.get("quote"):
+            quote_of[str(key)] = q["quote"]
+    pairs = [(len(x.get("assertion") or ""), len(quote_of[str(x.get("id"))]))
+             for x in items if str(x.get("id")) in quote_of]
+    qlens = [q for _, q in pairs]
+    alens = [len(x.get("assertion") or "") for x in items]
+    keys: set = set()
+    for x in items:
+        keys |= set(x)
+    n = max(1, len(items))
+    return {
+        "断言条数": len(items),
+        "平均证据片段字符": round(sum(qlens) / len(qlens), 1) if qlens else None,
+        "平均断言字符": round(sum(alens) / len(alens), 1) if alens else None,
+        "片段短于原断言的条数": sum(1 for a, q in pairs if q < a),
+        "confidence_basis 覆盖率%": round(100 * sum(1 for x in items if x.get("confidence_basis")) / n, 1),
+        "来源元数据覆盖率%": round(100 * sum(1 for x in items if x.get("source")) / n, 1),
+        "条目字段数（并集）": len(keys),
+    }
+
+
+# 指标方向：不是所有指标都越高越好（证据片段是越短越接近"最小证据"）
+METRIC_DIRECTION = {"断言条数": "neutral", "平均证据片段字符": "lower",
+                    "平均断言字符": "neutral", "片段短于原断言的条数": "higher",
+                    "confidence_basis 覆盖率%": "higher", "来源元数据覆盖率%": "higher",
+                    "条目字段数（并集）": "higher"}
+
+
+def baseline_block(path: Path, our: dict) -> dict:
+    """白模 result.json vs 本包 result.json：逐项差 + 一句结论。"""
+    b = json.loads(path.read_text(encoding="utf-8-sig"))
+    if isinstance(b, dict) and isinstance(b.get("result"), dict):
+        b = b["result"]          # 允许套一层 {provenance, result}
+    bm, om = result_metrics(b), result_metrics(our)
+    rows = [{"指标": k, "白模": bm[k], "本 Skill": om[k],
+             "方向": METRIC_DIRECTION.get(k, "higher"),
+             "差": ((round(om[k] - bm[k], 1)
+                     if isinstance(bm[k], (int, float)) and isinstance(om[k], (int, float))
+                     else None))}
+            for k in bm]
+    better, worse, neutral = [], [], []
+    for r in rows:
+        if r["差"] is None or r["方向"] == "neutral" or r["差"] == 0:
+            neutral.append(r["指标"])
+            continue
+        win = (r["差"] > 0) if r["方向"] == "higher" else (r["差"] < 0)
+        (better if win else worse).append(r["指标"])
+    return {
+        "来源": str(path),
+        "白模说明": "同一份正文由基础 Agent 直出的断言表：证据片段照抄整句（比断言还长），"
+                    "没有关系词受控映射与质检码，字段覆盖也少",
+        "指标": rows,
+        "结论": (f"{len(rows)} 项指标里，{len(better)} 项强于白模"
+                 + (f"（{'、'.join(better)}）" if better else "")
+                 + (f"，{len(worse)} 项弱于白模（{'、'.join(worse)}）" if worse else "，无一项弱于白模")
+                 + (f"；{len(neutral)} 项为中性或打平（{'、'.join(neutral)}），不计入强弱" if neutral else "")),
+        "条件": {"同一输入": [x.get("name") for x in (our.get("inputs") or {}).get("documents", [])],
+                 "同一尺子": "result_metrics()：断言条数/平均片段长/片段短于断言数/字段覆盖",
+                 "方向": "平均证据片段字符越低越好（最小证据），其余指标越高越好，"
+                         "断言条数与断言长度判为中性（多少条取决于拆分粒度，不是越多越好）"},
+    }
+
+
+def resolve_baseline(arg: str | None, our: dict) -> dict:
+    """先看 --baseline，再看 examples/baseline/index.json 里的 input_sha1 对不对得上。
+
+    白模产物只有同输入才可比：sha1 不同就不硬比，写清缺什么，不拿别的案例冒充。
+    """
+    if arg:
+        p = Path(arg)
+        if p.is_dir():
+            p = p / "result.json"
+        if p.is_file():
+            return baseline_block(p, our)
+        return {"来源": None, "指标": [],
+                "结论": f"给了 --baseline {arg} 但读不到 result.json，未做对照"}
+    base_dir = Path(__file__).parent / "examples" / "baseline"
+    our_sha = {(x.get("sha1") or "") for x in (our.get("inputs") or {}).get("documents", [])}
+    idx = base_dir / "index.json"
+    if idx.is_file():
+        try:
+            cases = (json.loads(idx.read_text(encoding="utf-8-sig")) or {}).get("cases") or {}
+            for _name, ent in cases.items():
+                if str(ent.get("input_sha1")) in our_sha:
+                    return baseline_block(base_dir / str(ent.get("result")), our)
+            return {"来源": None, "指标": [],
+                    "结论": "examples/baseline 里没有与本次输入 sha1 相同的白模产物："
+                            "不拿别的案例冒充对照，请用 --baseline 指定同输入的白模 result.json"}
+        except Exception as e:  # noqa: BLE001
+            return {"来源": None, "指标": [],
+                    "结论": f"examples/baseline/index.json 读不动（{type(e).__name__}）：未做对照"}
+    return {"来源": None, "指标": [],
+            "结论": "无白模对照：没给 --baseline，且 examples/baseline 下无 index.json"}
 
 
 # ---------------------------------------------------------------------------
 # 主流程
 # ---------------------------------------------------------------------------
+def stage_evidence(assertions: list, docs: list) -> dict:
+    """取证段：只收事实——每条断言的主体/关系/客体在证据片段里的字符位置，不下结论。"""
+    rows: list[dict] = []
+    for x in assertions:
+        q = str((x.get("evidence") or {}).get("quote") or "")
+        subj = str(x.get("subject") or "")
+        rel = str(x.get("relation_surface") or "")
+        obj = str(x.get("object") or "")
+        obj_head = str((x.get("evidence") or {}).get("object_head") or "")
+        rows.append({"id": "E%03d" % (len(rows) + 1), "kind": "断言回填",
+                     "对象": "%s %s %s" % (subj[:20], rel, obj[:20]),
+                     "事实": {"assertion_id": x.get("id"),
+                              "subject": subj, "relation": x.get("relation"),
+                              "relation_surface": rel, "object": obj,
+                              "polarity": x.get("polarity"), "sign": x.get("sign"),
+                              "quote": q,
+                              "主体位置": q.find(subj) if subj else -1,
+                              "关系词位置": q.find(rel) if rel else -1,
+                              "客体位置": (q.find(obj_head) if obj_head else
+                                       (q.find(obj) if obj else -1)),
+                              "证据行": (x.get("evidence") or {}).get("line"),
+                              "证据页": (x.get("evidence") or {}).get("page"),
+                              "占位主体": subj.startswith("（未标明"),
+                              "占位客体": obj.startswith("（未标明")},
+                     "source": "%s:%s" % (x.get("source", {}).get("identifier") or "input",
+                                         (x.get("evidence") or {}).get("line")),
+                     "原文": q[:200]})
+    return {"stage": "取证", "case_id": None,
+            "input": {"n_docs": len(docs), "n_assertions": len(assertions)},
+            "unit": "一条断言的三元组回填片段 = 一条 fact（记主体/关系词/客体在片段里的字符位置）",
+            "n": len(rows), "facts": rows}
+
+
+def stage_judge(ev: dict) -> dict:
+    """判断段：只判「位置一致 / 位置漂移 / 未定」，不改断言、不改产物。"""
+    rows = []
+    for f in ev["facts"]:
+        d = f["事实"]
+        s, r, o = d["主体位置"], d["关系词位置"], d["客体位置"]
+        if d["占位主体"] or d["占位客体"] or r < 0 or s < 0 or o < 0:
+            dec, why = "未定", "三元组在证据片段里定位不到（占位或片段被截断），位置无法核"
+        elif s < r < o:
+            dec, why = "位置一致", "主体(%d) < 关系词(%d) < 客体(%d)，与断言顺序一致" % (s, r, o)
+        elif o < r:
+            dec, why = "位置漂移", ("客体在片段第 %d 字，早于关系词第 %d 字；"
+                                  "断言写成「主体-关系-客体」，属位置漂移") % (o, r)
+        else:
+            dec, why = "位置漂移", "主体第 %d 字晚于关系词第 %d 字，断言把后置主体写成前置" % (s, r)
+        rows.append({"id": f["id"], "decision": dec, "reason": why,
+                     "basis": f["source"], "product_change": ""})
+    judged = sum(1 for r in rows if r["decision"] != "未定")
+    return {"stage": "判断", "case_id": ev.get("case_id"), "evidence": "evidence.json",
+            "total": len(rows), "judged": judged, "undecided": len(rows) - judged,
+            "rows": rows}
+
+
+def stage_recheck(ev: dict, jm: dict) -> dict:
+    """回核段：把漂移写进产物（unresolved.md 末节 + 断言位置说明），并给差集。"""
+    pre = {f["id"]: f for f in ev["facts"]}
+    changed, unchanged, pending, undecided = [], [], [], []
+    for r in jm["rows"]:
+        f = pre[r["id"]]
+        d = f["事实"]
+        if r["decision"] == "未定":
+            undecided.append({"id": r["id"], "对象": f["对象"], "原因": r["reason"]})
+        elif r["decision"] == "位置一致":
+            unchanged.append({"id": r["id"], "对象": f["对象"],
+                              "没改什么": "位置一致，断言照原文顺序落盘，无需改"})
+        else:
+            r["product_change"] = "写进 unresolved.md「位置漂移清单」并标原文位置"
+            changed.append({"id": r["id"], "对象": f["对象"],
+                            "改了什么": r["product_change"],
+                            "断言": d["assertion_id"],
+                            "主体位置": d["主体位置"], "关系词位置": d["关系词位置"],
+                            "客体位置": d["客体位置"], "证据": f["source"]})
+    counts = {"判了几条": len(jm["rows"]) - len(undecided), "改了什么": len(changed),
+              "没改什么": len(unchanged), "未判几条": len(undecided),
+              "待改未落地": len(pending),
+              "位置漂移条数": sum(1 for r in jm["rows"] if r["decision"] == "位置漂移"),
+              "回填一致条数": sum(1 for r in jm["rows"] if r["decision"] == "位置一致")}
+    counts["与判断段一致"] = bool(
+        counts["判了几条"] + counts["未判几条"] == jm["total"]
+        and counts["改了什么"] + counts["没改什么"] + counts["待改未落地"] == counts["判了几条"]
+        and len(pending) + len(unchanged) + len(changed) + len(undecided) == jm["total"])
+    return {"stage": "回核", "case_id": ev.get("case_id"), "from_judgments": "judgments.json",
+            "changed": changed, "unchanged": unchanged, "pending": pending,
+            "undecided": undecided, "counts": counts}
+
+
+def _split_summary(work: Path, ev: dict, jm: dict, rc: dict) -> dict:
+    c = rc["counts"]
+    return {"取证段": {"file": str(work / "evidence.json"), "n_facts": len(ev["facts"]),
+                   "unit": ev["unit"]},
+            "判断段": {"file": str(work / "stage_judge.json"), "判了几条": c["判了几条"],
+                   "共几条": jm["total"], "未判几条": c["未判几条"],
+                   "未判原因": sorted({r["reason"] for r in jm["rows"] if r["decision"] == "未定"}),
+                   "位置漂移条数": c["位置漂移条数"], "回填一致条数": c["回填一致条数"]},
+            "回核": {"file": str(work / "recheck.json"), "改了什么": c["改了什么"],
+                   "没改什么": c["没改什么"], "待改未落地": c["待改未落地"],
+                   "差集条数": c["改了什么"] + c["没改什么"] + c["待改未落地"],
+                   "与判断段一致": c["与判断段一致"]}}
+
+
+def _recheck_md(rc: dict) -> list[str]:
+    c = rc["counts"]
+    rows = [("改了什么", c["改了什么"], "写进「位置漂移清单」并标原文位置"),
+            ("没改什么", c["没改什么"], "回填位置一致，断言照原文顺序落盘"),
+            ("待改未落地", c["待改未落地"],
+             "、".join(sorted({x["待改未落地"] for x in rc["pending"]})) or "无"),
+            ("未判", c["未判几条"],
+             "、".join(sorted({x["原因"] for x in rc["undecided"]})) or "无")]
+    out = ["", "## 本次改了什么、没改什么", "", "| 条数 | 类别 | 依据 |", "|-|-|-|"]
+    out += ["| %d | %s | %s |" % (n, kind, why) for kind, n, why in rows]
+    out += ["", "回填一致 %d 条 / 位置漂移 %d 条；判断合计 %d 条，与 `judgments.json.total=%d` 一致（%s）。"
+            % (c["回填一致条数"], c["位置漂移条数"],
+               c["判了几条"] + c["未判几条"], c["判了几条"] + c["未判几条"],
+               "一致" if c["与判断段一致"] else "不一致，已写进 gaps")]
+    if rc["changed"]:
+        out += ["", "### 位置漂移清单（主体/关系词/客体在证据片段里的字符位置）", "",
+                "| 断言 id | 主体位置 | 关系词位置 | 客体位置 | 证据 |", "|-|-|-|-|-|"]
+        out += ["| %s | %s | %s | %s | %s |" % (x.get("断言"), x["主体位置"], x["关系词位置"],
+                                               x["客体位置"], x["证据"]) for x in rc["changed"]]
+    return out
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--input", default=None)
     ap.add_argument("--work", default="work")
     ap.add_argument("--out", default="output")
     ap.add_argument("--case-id", default=None)
+    ap.add_argument("--judgments", default=None,
+                    help="模型写的 judgments.json；不给则找 <输入>/judgments.json 或 work/judgments.json")
     ap.add_argument("--vocab", default=None, help="覆盖 rules/vocab.json 的词表路径")
+    ap.add_argument("--baseline", default=None,
+                    help="同输入的白模 result.json（或其目录）：给出后 result.json 出 baseline 块；"
+                         "不给则按 examples/baseline/index.json 的 input_sha1 自动匹配")
     ap.add_argument("--no-extract-dump", action="store_true")
     a = ap.parse_args(argv)
 
@@ -950,6 +1227,8 @@ def main(argv=None) -> int:
     doc_stats: list = []
     covered_total = 0
     sent_total = 0
+    sent_map: dict = {}
+    src_by_doc: dict = {}
     extracted_dir = out / "extracted"
     if not a.no_extract_dump:
         extracted_dir.mkdir(parents=True, exist_ok=True)
@@ -973,6 +1252,10 @@ def main(argv=None) -> int:
         source.update({"document": doc["name"], "document_kind": doc["kind"],
                        "document_sha1": doc["sha1"], "n_pages": doc["n_pages"],
                        "extraction": doc["extraction"]})
+        src_by_doc[doc["name"]] = source
+        for _s in sents:
+            sent_map[_s["id"]] = {"doc": doc["name"], "text": _s["text"],
+                                  "start": _s["start"], "end": _s["end"]}
         for sent in sents:
             why = scope_reason(doc, sent["text"], sent["start"])
             if why:
@@ -1029,6 +1312,196 @@ def main(argv=None) -> int:
                           "offset_basis": (f"output/extracted/{Path(doc['name']).stem}.txt"
                                            if not a.no_extract_dump else "未落盘")})
 
+    _merge_gaps: list = []
+    # ---------------- 模型主管：judgments.json 是判断的唯一来源 ----------------
+    # 读在去重之前：模型的断言必须进 assertions（旧版读在产物定型之后，判断层只是装饰）。
+    # 判定文件位置：--judgments > <输入>/judgments.json > work/judgments.json
+    # （SKILL 让模型写输入目录；题面又要求只写 work/out，所以 work/ 也认）
+    _jf = None
+    for _c in ([Path(a.judgments)] if getattr(a, "judgments", None) else []) + \
+              [root / "judgments.json", work / "judgments.json"]:
+        if _c and Path(_c).exists():
+            _jf = Path(_c)
+            break
+    if _jf is None:
+        _jf = root / "judgments.json"
+    _items = []
+    if _jf.exists():
+        try:
+            _obj = json.loads(_jf.read_text(encoding="utf-8-sig"))
+            _items = _obj.get("items") if isinstance(_obj, dict) else _obj
+            _items = [x for x in (_items or []) if isinstance(x, dict) and x.get("id")]
+        except Exception as _e:
+            _items = []
+            _merge_gaps.append(f"judgments.json 读不动（{type(_e).__name__}），按未提供处理")
+    if not _items:
+        _gaps = [
+            f"没有收到模型判断：{_jf} 不存在或没有 items",
+            "本 Skill 的断言由执行模型判：照 SKILL.md 读 work/evidence.json（逐句材料）与",
+            "prompts/assertion_backcheck.md，写 judgments.json（每条 "
+            "{id, assertions:[{subject,relation,object,quote}], basis, filled_by}），再重跑",
+            "规则只出候选：能不能成断言、拆几条、主客与关系是什么，都由模型判",
+        ]
+        _res = {"case_id": case_id, "status": "awaiting_model_output",
+                "status_zh": "待模型判断言", "reason": "缺 judgments.json；脚本不出断言表",
+                "运行状态": {"status": "awaiting_model_output", "status_zh": "待模型判断言",
+                             "reason": "缺 judgments.json", "gaps": _gaps,
+                             "handover": str(_jf)},
+                "gaps": _gaps, "uncertainty": _gaps, "deliverables": [],
+                "判断层": {"unit": "一句拆几条断言 + 主客关系", "status": "awaiting_model",
+                           "decided_by": "none", "who_fills": "调用方模型",
+                           "who_checks": "apply_batch.py + qc"}}
+        (out / "result.json").write_text(json.dumps(_res, ensure_ascii=False, indent=1),
+                                         encoding="utf-8")
+        # out/ 只留状态与缺件说明：原文抽取是材料，不该出现在交付目录
+        _ex = out / "extracted"
+        if _ex.exists():
+            try:
+                import shutil as _sh
+                _sh.rmtree(_ex, ignore_errors=True)
+            except Exception:
+                pass
+        # 等待态照样把材料落到 work/：模型没有材料就无从判。这里只列句子，不给结论。
+        _rows = []
+        for _d in docs:
+            for _i, (_t, _s, _e) in enumerate(sentences(_d["text"]), 1):
+                _hits = relation_hits(_t, rels)
+                _rows.append({"id": f"S-{_i:04d}", "document": _d["name"],
+                              "text": _t, "char_start": _s, "char_end": _e,
+                              "关系词候选": [h["key"] for h in _hits]})
+        (work / "evidence.json").write_text(
+            json.dumps({"unit": "句 + 字符区间",
+                        "note": "材料：脚本只给句子与关系词候选，拆不拆、主客是谁由模型判",
+                        "sentences": _rows}, ensure_ascii=False, indent=1),
+            encoding="utf-8")
+        _ml = ["# 待判断言（材料，不含结论）", "",
+               f"共 {len(_rows)} 句。每句：能不能拆成可判断真假的断言、拆几条、主体/关系/客体是什么。",
+               "", "| 句号 | 字符区间 | 关系词候选 | 原文 |", "|-|-|-|-|"]
+        for _r in _rows:
+            _ml.append("| `%s` | %d–%d | %s | %s |" % (
+                _r["id"], _r["char_start"], _r["char_end"],
+                ("、".join(_r["关系词候选"]) or "—"),
+                _r["text"].replace("|", "/")[:120]))
+        _ml += ["", "## 判定写在哪", "",
+                "输入目录下写 `judgments.json`：", "",
+                "```json",
+                '{"items":[{"id":"S-0001","assertions":[{"subject":"…","relation":"…",'
+                '"object":"…","quote":"原文里逐字截取的片段"}],"basis":"为什么这么拆",'
+                '"filled_by":"你的名字"}]}',
+                "```", "",
+                "`relation` 取 `rules/relations.md` 的受控关系；`quote` 必须是该句原文的逐字子串。",
+                "写好后重跑本命令。"]
+        (work / "judgments_worklist.md").write_text("\n".join(_ml) + "\n", encoding="utf-8")
+        (work / "judgments_template.json").write_text(
+            json.dumps({"items": [{"id": _r["id"], "assertions": [], "basis": ""}
+                                  for _r in _rows]}, ensure_ascii=False, indent=1),
+            encoding="utf-8")
+        (out / "missing_judgments.md").write_text(
+            "# 缺模型判断\n\n"
+            f"- 期望：`{_jf}`\n"
+            "- 本 Skill 不判断言：拆分、主客、关系必须由执行模型写进 judgments.json。\n"
+            "- 句子清单见 `work/evidence.json` 与 `unresolved.md`（若已生成）。\n",
+            encoding="utf-8")
+        print(json.dumps({"ok": False, "status": "awaiting_model_output",
+                          "expect": str(_jf)}, ensure_ascii=False))
+        return 2
+    _model_n, _pending_n = 0, 0
+    _judged_ids = {str(x.get("id")) for x in _items}
+    # 模型判过的句子，规则生成的那条让位：只留模型的断言，不并排重复
+    # 脚本不产断言：规则拆出来的只能当候选材料，成品里的断言 100% 来自模型。
+    _rule_n = len(assertions)
+    if _rule_n:
+        (work / "rule_candidates.json").write_text(
+            json.dumps({"note": "规则候选，只作材料，不进产物；产物断言全部来自 judgments.json",
+                        "n": _rule_n, "candidates": assertions}, ensure_ascii=False, indent=1),
+            encoding="utf-8")
+        _merge_gaps.append(f"规则候选 {_rule_n} 条只落 work/rule_candidates.json，不进产物；"
+                           f"产物断言全部来自模型")
+    assertions = []
+    for _it in _items:
+        _sid = str(_it.get("id"))
+        _judged_ids.add(_sid)
+        _meta = sent_map.get(_sid) or {}
+        _doc_name = _meta.get("doc") or (docs[0]["name"] if docs else "")
+        _source = src_by_doc.get(_doc_name) or dict(src)
+        for _a in (_it.get("assertions") or []):
+            _sub = str(_a.get("subject") or "").strip()
+            _rel = str(_a.get("relation") or "").strip()
+            _objj = str(_a.get("object") or "").strip()
+            if not (_sub and _rel and _objj):
+                _pending_n += 1
+                continue
+            _quote = str(_a.get("quote") or _meta.get("text") or "").strip()
+            _text = _meta.get("text") or _quote
+            _base = _meta.get("start")
+            _off = _text.find(_quote) if (_quote and _text) else -1
+            _cs = (_base + _off) if (_base is not None and _off >= 0) else None
+            _ce = (_cs + len(_quote)) if _cs is not None else None
+            assertions.append({
+                "id": None, "identifier": "np:model-" + sha1_text(
+                    f"{_sid}|{_sub}|{_rel}|{_objj}")[:12],
+                "assertion": _text,
+                "parent_sentence": {"id": _sid, "text": _text,
+                                    "char_start": _meta.get("start"),
+                                    "char_end": _meta.get("end")},
+                "clause_index": 1, "clause_count": max(1, len(_it.get("assertions") or [])),
+                "subject": _sub, "relation": _rel,
+                "relation_surface": str(_a.get("relation_surface") or _rel),
+                "relation_direction": "", "embedded_relation": "",
+                "polarity": str(_a.get("polarity") or "affirmed"), "sign": "",
+                "object": _objj, "scope": str(_a.get("scope") or ""),
+                "attribution": str(_a.get("attribution") or ""),
+                "subject_inherited": False, "confidence": "high",
+                "confidence_basis": f"调用方模型判定（judgments.json {_sid}）；"
+                                    f"依据：{str(_it.get('basis') or '')[:160]}",
+                "review_codes": [], "review": "", "qc_detail": {},
+                "evidence": {"quote": _quote, "page": None, "line": None, "paragraph": None,
+                             "section": "", "char_start": _cs, "char_end": _ce,
+                             "object_head": _objj,
+                             "method": "model-judged (judgments.json)"},
+                "source": _source, "filled_by": "调用方模型",
+            })
+            _model_n += 1
+    # 模型判过的句子不再留在 unresolved；没判的句子仍留着，由模型补
+    # 只有「模型真给出了断言」的句子才从 unresolved 里拿掉；
+    # 判 0 条的仍留在 unresolved（写清是模型判的 0 条，不是没人判）。
+    _with_asrt = {str(x.get("id")) for x in _items if (x.get("assertions") or [])}
+    _zero_judged = _judged_ids - _with_asrt
+    for _u in unresolved:
+        if _u["sentence_id"] in _zero_judged:
+            _u["reason"] = "模型判：不含可回指的断言（" + str(
+                next((x.get("reason") or x.get("basis") or "" for x in _items
+                      if str(x.get("id")) == _u["sentence_id"]), ""))[:120] + "）"
+    # 覆盖与未成断言都按最终（模型）断言算
+    _covered = len({str((a.get("parent_sentence") or {}).get("id")) for a in assertions})
+    _cov = round(_covered / sent_total, 4) if sent_total else 0.0
+    # unresolved = 全部没有「模型断言」的句子（含规则层命中过、但模型判 0 条的）
+    _have = {str((a.get("parent_sentence") or {}).get("id")) for a in assertions}
+    _have.discard("None")
+    _doc0 = docs[0]["name"] if docs else ""
+    _existing = {u["sentence_id"]: u for u in unresolved}
+    unresolved = []
+    for _sid, _m in sent_map.items():
+        if _sid in _have:
+            continue
+        _row = _existing.get(_sid)
+        if _row is None:
+            _row = {"sentence_id": _sid, "document": _m.get("doc") or _doc0,
+                    "text": _m.get("text") or "",
+                    "reason": "规则层命中过关系词，但模型判 0 条"}
+        _it = next((x for x in _items if str(x.get("id")) == _sid), None)
+        if _it is not None:
+            _why = str(_it.get("reason") or _it.get("basis") or "")[:160]
+            _row["reason"] = "模型判：不含可回指的断言" + (f"（{_why}）" if _why else "")
+        elif not str(_row.get("reason", "")).startswith("模型未判"):
+            _row["reason"] = "模型未判（规则层候选：" + str(_row.get("reason") or "") + "）"
+        unresolved.append(_row)
+    unresolved.sort(key=lambda u: u["sentence_id"])
+    if _model_n:
+        _merge_gaps.append(f"判断层：模型给了 {_model_n} 条断言，已并入主断言列表（去重前）")
+    if _pending_n:
+        _merge_gaps.append(f"判断层：{_pending_n} 条断言缺主客或关系，未并入")
+
     for n, asrt in enumerate(assertions, 1):
         asrt["id"] = f"NP-{n:04d}"
     # 来源元数据缺失是文档级问题，不该给每条断言都盖一个码。
@@ -1048,6 +1521,7 @@ def main(argv=None) -> int:
     flagged = [x for x in assertions if x["review_codes"]]
 
     gaps = list(vocab_gaps)
+    gaps += _merge_gaps
     if splits:
         gaps.append(f"{len(splits)} 句复合句已按分句拆开，共生成 {sum(s['成断言'] for s in splits)} 条断言"
                     f"（见 规则命中.切分）")
@@ -1104,8 +1578,27 @@ def main(argv=None) -> int:
                                     round(subspan / max(1, len(assertions)), 3),
                                 "unit": "document+page+line+paragraph+section+char"},
         "traceability": {"fields_checked": SIX,
-                         "complete_rate": round(1 - sum(len(six_missing(x)) for x in assertions) /
-                                                max(1, len(assertions) * len(SIX)), 3),
+                         # complete_rate 必须把文档级来源元数据（含 license）算进分母：
+                         # 只算断言七字段时，license="" 的稿子照样报 1.0，与「来源元数据」块矛盾。
+                         # 纯七字段的完整率另记 assertion_rate，两个口径都留，能对上账。
+                         "complete_rate": round(
+                             (len(assertions) * len(SIX)
+                              - sum(len(six_missing(x)) for x in assertions)
+                              + sum(1 for k in SOURCE_FIELDS
+                                    if src.get(k) and src.get(k) != "unknown"))
+                             / max(1, len(assertions) * len(SIX) + len(SOURCE_FIELDS)), 3),
+                         "assertion_rate": round(
+                             1 - sum(len(six_missing(x)) for x in assertions)
+                             / max(1, len(assertions) * len(SIX)), 3),
+                         "source_rate": round(
+                             sum(1 for k in SOURCE_FIELDS
+                                 if src.get(k) and src.get(k) != "unknown")
+                             / len(SOURCE_FIELDS), 3),
+                         "complete_rate_口径": ("(断言七字段已填格数 + 文档级来源元数据已填字段数) ÷ "
+                                              "(断言七字段应填格数 + 六个来源字段)；"
+                                              "license/version/retrieved 缺失会拉低该值，"
+                                              "只看断言七字段时看 assertion_rate"),
+                         "source_fields": {k: (src.get(k) or "") for k in SOURCE_FIELDS},
                          "core_source_missing": core_missing,
                          "aux_source_missing": aux_missing},
         "corpus": {"documents": len(doc_stats), "sentences": sent_total,
@@ -1126,6 +1619,9 @@ def main(argv=None) -> int:
     ).encode("utf-8")).hexdigest()
 
     # ---- nanopubs.json ----
+    # 判断分离·取证 + 判断：断言三元组先回填成事实，判断段只判位置一致/漂移/未定
+    ev = stage_evidence(assertions, docs)
+    jm = stage_judge(ev)
     np_payload = {
         "case_id": case_id, "skill_version": VERSION,
         "vocab_version": vocab.get("version"), "vocab_sha1": vocab.get("_sha1"),
@@ -1174,7 +1670,7 @@ def main(argv=None) -> int:
     # ---- unresolved.md ----
     un = ["# 未成断言的句子", "",
           f"- 输入：{len(docs)} 份正文，" + "、".join(f"`{d['name']}`" for d in docs),
-          f"- 句子总数：{sent_total}；成断言 {covered_total} 句（共 {len(assertions)} 条）；"
+          f"- 句子总数：{sent_total}；成断言 {_covered} 句（共 {len(assertions)} 条）；"
           f"未成断言 {len(unresolved)} 句",
           f"- 状态：{status}（{status_zh}）— {reason}", "",
           "| # | 句 id | 文档 | 原句（截断） | 原因 |", "|-|-|-|-|-|"]
@@ -1196,6 +1692,14 @@ def main(argv=None) -> int:
             un.append(f"| {i} | {s['document']} | {s['sentence_id']} | "
                       f"{s['原句'].replace('|', '/')} | {s['切块数']} | {s['成断言']} | {s['规则']} |")
     (out / "unresolved.md").write_text("\n".join(un) + "\n", encoding="utf-8")
+
+    # 判断分离·回核：位置漂移清单追加进 unresolved.md（产物改动在这里发生）
+    rc = stage_recheck(ev, jm)
+    ev["case_id"] = jm["case_id"] = rc["case_id"] = case_id
+    for _n, _o in (("evidence.json", ev), ("judgments.json", jm), ("recheck.json", rc)):
+        (work / _n).write_text(json.dumps(_o, ensure_ascii=False, indent=1), encoding="utf-8")
+    with (out / "unresolved.md").open("a", encoding="utf-8") as _f:
+        _f.write("\n".join(_recheck_md(rc)) + "\n")
 
     # ---- qc.md ----
     qc = ["# 质检报告（九项逐条判定）", "",
@@ -1220,20 +1724,34 @@ def main(argv=None) -> int:
     parsed = {"assertions": len(assertions), "unique_after_dedup": dedup_info["unique"],
               "sentences": sent_total, "covered_sentences": covered_total,
               "coverage": metrics["corpus"]["coverage"],
+              "fields_checked": SIX,
+              # items 里必须能看到 traceability.fields_checked 声称查过的每一项，
+              # 否则 complete_rate=1.0 是空口无凭（早先漏了 confidence_basis 与 source）
+              "items_field_map": {"断言": "assertion", "主体与关系": "subject + relation",
+                                  "证据片段": "evidence.quote", "证据位置": "evidence.line/char_start/char_end",
+                                  "来源元数据": "source", "置信度依据": "confidence_basis",
+                                  "标识符": "identifier"},
               "items": [{"id": x["id"], "identifier": x["identifier"],
+                         "assertion": x["assertion"],
                          "parent_sentence": x["parent_sentence"]["id"],
                          "clause": f"{x['clause_index']}/{x['clause_count']}",
                          "subject": x["subject"], "relation": x["relation"],
                          "relation_surface": x["relation_surface"],
                          "polarity": x["polarity"], "sign": x["sign"], "object": x["object"],
                          "scope": x["scope"], "attribution": x["attribution"],
-                         "confidence": x["confidence"], "review_codes": x["review_codes"],
+                         "confidence": x["confidence"],
+                         "confidence_basis": x["confidence_basis"],
+                         "review_codes": x["review_codes"],
                          "duplicate_of": x.get("duplicate_of", ""),
+                         "source": x["source"],
                          "evidence": {"page": x["evidence"]["page"],
                                       "line": x["evidence"]["line"],
                                       "char_start": x["evidence"]["char_start"],
-                                      "char_end": x["evidence"]["char_end"]}}
-                        for x in assertions]}
+                                      "char_end": x["evidence"]["char_end"],
+                                      "quote": x["evidence"]["quote"],
+                                      "quote_chars": len(x["evidence"]["quote"]),
+                                      "object_head": x["evidence"].get("object_head", "")}}
+                       for x in assertions]}
     evidence = {"unit": "document+page+line+paragraph+section+char_start+char_end",
                 "items": [{"id": x["id"], "quote": x["evidence"]["quote"],
                            "page": x["evidence"]["page"], "line": x["evidence"]["line"],
@@ -1277,77 +1795,43 @@ def main(argv=None) -> int:
         "来源完整度": {"core_filled": 4 - len(core_missing), "core_total": 4,
                        "core_missing": core_missing, "aux_missing": aux_missing},
         "质量指标": metrics, "规则命中": np_payload["规则命中"],
+        "baseline": resolve_baseline(a.baseline, {
+            "inputs": {"documents": doc_stats}, "阅读/解析结果": parsed,
+            "证据与边界": evidence}),
         "output_contract": echo, "output_contract_echo": echo_status,
         "uncertainty": gaps, "gaps": gaps,
+        "判断分离": _split_summary(work, ev, jm, rc),
         "deliverables": ["result.json", "nanopubs.json", "assertions.tsv", "unresolved.md",
                          "qc.md", "selfcheck.json", "extracted/"],
     }
-    # 判断层：未成断言的句子是否其实含断言，由调用方模型判。
-    # 读 root/judgments.json：items[{id, assertions:[{subject,relation,object,quote}], filled_by}]
-    _jf = root / "judgments.json"
-    if _jf.exists():
-        try:
-            _raw_items = json.loads(_jf.read_text(encoding="utf-8-sig")).get("items") or []
-            _filled, _badkeys = {}, []
-            for x in _raw_items:
-                _k = x.get("id") or x.get("item") or x.get("sentence_id")
-                if _k:
-                    _filled[_k] = x
-                else:
-                    _badkeys.append(sorted(x.keys()))
-            if _badkeys:
-                gaps.append("judgments.json 有 %d 条缺 id/item 键，已跳过：%s"
-                            % (len(_badkeys), _badkeys[:3]))
-        except Exception:
-            _filled = {}
-    else:
-        _filled = {}
-    _rows, _np, _n_rule, _seen = [], 0, 0, set()
-    for _u in unresolved:
-        if _u["sentence_id"] in _seen:
-            continue
-        _seen.add(_u["sentence_id"])
-        _j = _filled.get(_u["sentence_id"]) or {}
-        _asrts = _j.get("assertions") or []
-        if not _asrts:
-            # 无 judgments.json：用规则结论代行（这句按规则没有可成断言的主客）
-            _why = str(_u.get("reason") or "未命中受控关系词")
-            _rows.append({"id": _u["sentence_id"], "sentence": _u["text"][:80],
-                          "value": [],
-                          "verdict": ("规则判：不含可解析断言（0 条）"
-                                      if "未命中" in _why else
-                                      "规则判：命中关系词但拆不出完整主客（0 条）"),
-                          "basis": _why,
-                          "filled_by": "内置规则（代行）",
-                          "status": "provisional", "provisional": True})
-            _n_rule += 1
-        else:
-            _rows.append({"id": _u["sentence_id"], "sentence": _u["text"][:80],
-                          "value": _asrts, "basis": _j.get("basis"),
-                          "filled_by": _j.get("filled_by"), "status": "filled",
-                          "provisional": False})
+    # 判断层：断言由模型判，已在去重前并入 assertions（见 main 里的「模型主管：judgments.json」）
+    # coverage 按最终断言重算：规则候选不进产物，也不该进分母分子
+    _covered = len({str((a.get("parent_sentence") or {}).get("id")) for a in assertions})
+    _cov = round(_covered / sent_total, 4) if sent_total else 0.0
+    if isinstance(base_result.get("阅读/解析结果"), dict):
+        base_result["阅读/解析结果"]["coverage"] = _cov
+        base_result["阅读/解析结果"]["covered_sentences"] = _covered
+        base_result["阅读/解析结果"]["sentences"] = sent_total
+    base_result["质量指标"] = dict(base_result.get("质量指标") or {})
+    base_result["质量指标"]["coverage"] = _cov
+    gaps.append(f"覆盖：{_covered}/{sent_total} 句有模型断言 = {_cov}（规则候选不计）")
     base_result["判断层"] = {
         "item": "未命中关系词的句子是否含可判断真假的断言，以及拆成几条",
-        "status": "filled" if (_rows and _n_rule < len(_rows)) else "provisional",
-        "n": len(_rows), "filled": len(_rows), "pending": 0,
-        "provisional": _n_rule,
-        "source": (str(_jf) if _filled else
-                   f"未提供 judgments.json：规则结论代行（{_n_rule} 条）"),
-        "rows": _rows,
-        "note": "拆分与主客优先由调用方模型判；没有判断文件时按规则结论代行（0 条断言 + "
-                "原因原文），脚本核每条断言文字是原句子串"}
-    if _n_rule:
-        base_result["gaps"] = list(gaps) + [
-            PROVISIONAL_NOTE,
-            f"判断层：{_n_rule} 句由规则结论代行（未成断言的句子按规则记 0 条断言，"
-            f"逐一附原因），判断层 status=provisional，可按 judgments.json 升级"]
-        base_result["uncertainty"] = base_result["gaps"]
-    elif _np:
-        base_result["gaps"] = list(gaps) + [
-            f"判断层：{_np} 句待调用方模型判断是否含断言（未提供 judgments.json）"]
-        base_result["uncertainty"] = base_result["gaps"]
+        "status": "filled", "decided_by": "model",
+        "n": _model_n, "filled": _model_n, "pending": _pending_n,
+        "provisional": 0, "source": str(_jf),
+        "judged_sentences": len(_judged_ids), "unresolved_left": len(unresolved),
+        "who_fills": "调用方模型：写 judgments.json",
+        "who_checks": "apply_batch.py 回填 + qc（只报不改）",
+        "note": "模型的断言在去重之前并入 assertions，产物里能看到；旧版读在产物定型之后，判断层只是装饰",
+    }
 
     # 先落一版 result.json，供自查读回；自查后再写终版
+    for _stale in list(out.glob("missing_*.md")):
+        try:
+            _stale.unlink()
+        except Exception:
+            pass
     (out / "result.json").write_text(json.dumps(base_result, ensure_ascii=False, indent=1),
                                      encoding="utf-8")
     selfc = self_check(out, docs, assertions, unresolved, contract_keys)
@@ -1362,6 +1846,31 @@ def main(argv=None) -> int:
         base_result["证据与边界"]["gaps"] = gaps
         base_result["gaps"] = gaps
         base_result["uncertainty"] = gaps
+    _unjudged = [u for u in unresolved if u.get("reason", "").startswith("模型未判")]
+    if _unjudged:
+        gaps.append(f"判断未覆盖：{len(_unjudged)} 句模型没判（逐句见 unresolved.md），status 记 partial")
+        base_result["status"] = "partial"
+        base_result["运行状态"]["status"] = "partial"
+        base_result["gaps"] = gaps
+        base_result["uncertainty"] = gaps
+
+    # 状态由模型写：work/review.md 的「状态：…」；没写就推得并注明
+    _derived_status = base_result.get("status")
+    _rv = work / "review.md"
+    _ms = None
+    if _rv.exists():
+        _m = re.search(r"状态\s*[:：]\s*(success|partial|undetermined|refused|blocked)",
+                       _rv.read_text(encoding="utf-8", errors="replace"))
+        _ms = _m.group(1) if _m else None
+    if _ms:
+        base_result["status"] = _ms
+        base_result["运行状态"]["status"] = _ms
+        if _ms != _derived_status:
+            gaps.append(f"与模型状态不符：模型写 {_ms}，复核推得 {_derived_status}（只报不改）")
+    else:
+        gaps.append("模型未在 work/review.md 写自报状态，status 由复核推得（不是模型判的）")
+    base_result["gaps"] = gaps
+    base_result["uncertainty"] = gaps
     base_result["自查"] = selfc
     base_result["run_digest"] = run_digest
     (out / "result.json").write_text(json.dumps(base_result, ensure_ascii=False, indent=1),

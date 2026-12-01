@@ -120,22 +120,40 @@ def append_reference_section(doc, entries: list[str], heading: str = "参考文�
 
 def replace_reference_section(doc, entries: list[str], heading: str = "参考文献",
                               numbered: bool = True) -> tuple[int, int]:
-    """删掉原有参考文献段落（标题之后到文末），按新编号重写。返回（删掉段数, 写入条数）。"""
+    """删掉原有参考文献段落（标题之后到文末），按新编号重写。返回（删掉段数, 写入条数）。
+
+    保留原稿的段落样式：标题沿用原标题段落样式，条目沿用第一条文献的样式，
+    否则 Word 里会从「标题 2 / 正文」退化成默认正文。
+    """
     idx = None
     for i, p in enumerate(doc.paragraphs):
         t = (p.text or "").strip()
         if t == heading or t.startswith("参考文献"):
             idx = i
             break
+    head_style = None
+    entry_style = None
+    if idx is not None:
+        paras = list(doc.paragraphs)
+        head_style = paras[idx].style
+        if idx + 1 < len(paras):
+            entry_style = paras[idx + 1].style
     removed = 0
     if idx is not None:
         for p in list(doc.paragraphs)[idx:]:
             p._element.getparent().remove(p._element)
             removed += 1
-    doc.add_paragraph(heading)
+    try:
+        doc.add_paragraph(heading, style=head_style) if head_style is not None else doc.add_paragraph(heading)
+    except Exception:
+        doc.add_paragraph(heading)
     n = 0
     for i, txt in enumerate(entries, 1):
-        doc.add_paragraph(f"[{i}] {txt}" if numbered else txt)
+        body = f"[{i}] {txt}" if numbered else txt
+        try:
+            doc.add_paragraph(body, style=entry_style) if entry_style is not None else doc.add_paragraph(body)
+        except Exception:
+            doc.add_paragraph(body)
         n += 1
     return removed, n
 

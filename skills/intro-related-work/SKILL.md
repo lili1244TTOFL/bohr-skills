@@ -13,7 +13,12 @@ description: 适用于起草或核对论文引言与相关工作的场景：输�
 2. **由你逐条判断，写成 输入目录下的 `judgments.json`**，文件名用 `judgments.json`，每条给结论与依据，依据必须是原文子串。
 3. 再跑一次，`result.json` 的 `判断层.status` 变成 `filled`。
 
-没做第 2 步时 `判断层.status` 是 `provisional`：产物照出但判断由内置规则代行。两种情况分数不同。
+没做第 2 步（没写 `revised.md`）时**不出成品**：`out/` 里只有 `status=awaiting_model_output`
+的 `result.json` 与 `missing_revised.md`。正文由你写，脚本只核引用与覆盖。
+
+**引用点判断的提示在 `prompts/cite_judge.md`**：它规定每条引用点怎么写 `{id, decision, reason, basis}`，并给三类反例（工具研究撑不住效果论断、同作者不同年份不是同一篇、中英文同一篇的两个版本算同一篇）与位置要求（要写到第几段第几句的哪一个论断位置，相邻句引用不能互相顶替）。改写 `revised.md` 前先读它一次，判断段按它填。
+
+**判断分离三段**：`work/evidence.json`（引用点、补引、未被引用条目的事实）→ `work/judgments.json`（逐条判挂/不挂/未定）→ `work/recheck.json`（与 `revised.md` 对账的差集）。`result.json.判断分离` 报「判了几条 / 共几条 / 未判几条及原因」，`revised.md` 末节「本次改了什么、没改什么」的条数与 `judgments.json.total` 一一对上。
 
 ## 1 用途
 
@@ -99,12 +104,26 @@ C04/C06/C08 的残留属于"要作者补材料/补编号"，只进 `gaps` 与 `�
 
 ## 8 异常处理
 
-| 情况 | 行为 | 状态 |
-|-|-|-|
+六类异常输入记进 `result.json.版本与边界.exceptions`，每条给 `{code, 类型, 触发, 处置, 影响交付}`：
+
+| 码 | 情况 | 行为（处置） | 状态 |
+|-|-|-|-|
+| E01 | 材料不足（缺 draft / 缺章节 / 标题认不出 / 底稿为空） | 缺段不补写，`outline.md` 标「> 待补」并留可用材料行数，缺项进 `gaps` 与 §D | `partial`（C01 不过） |
+| E02 | 文献库为空 | 不猜引用键与元数据，C03/C04/C08/C10 跳过，`citations.json` 的 coverage 留空 | 强制 `partial` |
+| E03 | 引用查不到原文（cite 键不在 bib / 条目缺必要字段） | 缺键进 `cited_not_in_bib`，缺字段进「必要字段」一栏并报 C08；不删引用、不造条目 | 不压状态，元数据真实性未证 |
+| E04 | 目标期刊格式未知（材料提期刊/模板但没给版式文件） | 产物按 Markdown 通用结构输出，不套任何版式 | 不压状态 |
+| E05 | 语言切换（中文底稿 + 英文 bib 题名，或标题靠英文别名认出） | 不译写、不换语言；C12 的转述词面比对对跨语言题名跳过（比不出重合不等于挂错） | 不压状态，跨语言一致性未核 |
+| E06 | 空白缺乏依据（空白段无引用 C05，或引了文献但本稿没记录其局限 C09） | 不推导、不编局限；§G 该行判定写「未推导」，§D 列要补的适用范围/失效条件 | `partial`（C05 属 blocking） |
+
+补充两条与产物形态直接相关的约定：
+
+- **正文不插工具标注**：补引写成真实引用标记 `[@key]`，贡献指向写成「见 Table 2」。编号只记在附录——补引 §B（B1…）、贡献证据指向 §C（C1…）、空白推导链 §G。正文若残留 `补引 Bn`／`补指向 Cn` 这类标注，由 C13 报出并计入 blocking（见检查码全表）。
+- **白模对照在 `result.json.baseline`**：给 `--baseline <白模改稿或目录>`，或把白模改稿放成 `draft.md` 同目录的 `baseline_weak.md`，则按 `md_metrics()` 同一把尺子逐项给 `{指标, 白模, 本 Skill, 差}` 与一句结论；没给白模时该块照出并写明「无白模对照，不能声称优于基础 Agent」。
+
 | 无 draft 无材料 | 写 `result.json` + `missing_input.md`，退出 1 | `blocked` |
-| 无 draft、有材料 | 用材料 `.md` 当底稿改稿，`gaps` 记明 | `success`（改稿过判据） |
-| 无 bib | 引用不核，`gaps` 记"引用无法核验" | `partial` |
-| 引用键不在 bib | 报 C03，不猜对应关系 | `partial` |
+| 无 draft、有材料 | 用材料 `.md` 当底稿改稿，`gaps` 记明（同时记 E01） | `success`（改稿过判据） |
+| 无 bib | 引用不核，`gaps` 记"引用无法核验"（同时记 E02） | `partial` |
+| 引用键不在 bib | 报 C03，不猜对应关系（同时记 E03） | `partial` |
 | 章节标题不规范 | 按关键词定位失败则该段视为缺，报 C01 | `partial` |
 | 改稿仍缺 Fig./Table 编号 | 不编编号，写"待作者补"，进 `gaps` | 不压状态 |
 
@@ -143,10 +162,11 @@ python run.py --input examples --work w --out o   # 期望 status=success
 
 | 码 | 判据 |
 |-|-|
-| C09 | 见 `run.py:127` 的判据实现；残留项写进 `result.json` 的 `判据` 与稿末 §D |
-| C10 | 见 `run.py:145` 的判据实现；残留项写进 `result.json` 的 `判据` 与稿末 §D |
-| C11 | 见 `run.py:152` 的判据实现；残留项写进 `result.json` 的 `判据` 与稿末 §D |
-| C12 | 见 `run.py:170` 的判据实现；残留项写进 `result.json` 的 `判据` 与稿末 §D |
+| C09 | 空白推导链断：研究空白段里引用了文献，但这些文献在本稿「相关工作／研究背景」中没有记录过局限（`compose.critique` 的 `limit == 原文未写`），空白不是由已引文献的缺口推出。残留进 `result.json.改稿残留` 与稿末 §D |
+| C10 | 方法路线零引用：按分组（`compose.regroup` 的路线）盘点引用覆盖，某条路线名下无任何引用键，关键工作可能缺引。残留进 `改稿残留` |
+| C11 | 论断未绑定来源：研究背景／相关工作／研究空白的陈述句既无 `[@key]` 引用，也无「本文认为／笔者认为」类作者判断提示。**计的是正文句**，与 `stats.n_claims_unsourced`（claims 行）不同源，两数不等属正常 |
+| C12 | 疑似挂错引用：转述句与其引用条目的题名同语言词面重合为 0（英文比实词、中文比二元组；题名或句子过短则跳过）。残留进 `改稿残留` |
+| C13 | 正文残留工具标注（`补引 Bn`／`补指向 Cn`／`空白出处待补` 的方括号写法）：编号只许记在 §B/§C/§G 附录，残留即 blocking，`run.py` 的 `TAG_RE` 实现 |
 | L10 | 见 `run.py` 判据实现；残留项写进 `result.json` 的 `判据` |
 
 ## 值不值得看，看这两个文件
@@ -174,9 +194,9 @@ python run.py --input examples --work w --out o   # 期望 status=success
 | 情形 | 行为 | `判断层.status` | 产物 |
 |-|-|-|-|
 | 给了 `<输入目录>/judgments.json` | 用模型的 `group`/`rationale` | `filled` | 照旧 |
-| 没给 | 按原文维度词代行分组（与 `compose.regroup` 同一函数 `dimension_of`，无维度词则沿用上一句维度、都没有写「未标维度」），逐条 `status=provisional`、`filled_by=内置规则（代行）` | `provisional` | `outline.md`/`revised.md`/`citations.json` 照出，`gaps` 加「判断未提供，本条/本节由内置规则代行，调用方可按工作单升级」 |
+| 没写 `revised.md` | `awaiting_model_output`：脚本不出成品，`out/` 只有 `result.json` | `provisional` | `outline.md`/`revised.md`/`citations.json` 照出，`gaps` 加「判断未提供，本条/本节由内置规则代行，调用方可按工作单升级」 |
 
-材料不足以按方法路线分组时（例如病稿只写了"受到广泛关注"与"尚未解决"，没有任何机制描述），**如实归一组并说明**，不硬凑。用脚本出工作单、模型下判断、脚本再核，这一层才算做完；没有判断文件时脚本代行并标明，产物不减。
+材料不足以按方法路线分组时（例如病稿只写了"受到广泛关注"与"尚未解决"，没有任何机制描述），**如实归一组并说明**，不硬凑。用脚本出工作单、模型下判断、脚本再核，这一层才算做完；没有 `revised.md` 时不出成品，等你写完再跑同一命令。
 
 ### 引用一致性码表
 
@@ -202,3 +222,13 @@ python run.py --input examples --work w --out o   # 期望 status=success
 | 脚本 | 作用 |
 |-|-|
 | `scripts/cite_audit.py` | 见同目录实现与调用处的参数说明 |
+
+## 维护
+
+| 项 | 内容 |
+|-|-|
+| 版本 | 见 `environment/resources.yaml` 的 `version`；每次改动同步递增 |
+| 更新方式 | 改 `run.py` 或 `scripts/` 后跑包内示例，`result.json` 的 `status` 与 `checks` 不变坏才保留 |
+| 维护者 | 本 Skill 由参赛者维护；问题与建议写进 `GITHUB_URL.txt` 指向的仓库 issue |
+| 反馈渠道 | 断网环境用包内 `docs/对比与边界.md` 记录已知问题；联网时用仓库 issue |
+| 已知限制 | 见 `docs/对比与边界.md` 的「边界」一节，与 `result.json` 的 `gaps` 同源 |

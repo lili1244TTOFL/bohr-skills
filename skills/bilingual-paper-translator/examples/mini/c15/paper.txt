@@ -1,0 +1,1 @@
+The load was $x_i$ and the gain $10^{6}$ in the trial.

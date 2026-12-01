@@ -1,5 +1,6 @@
 {
- "来源": "基础 Agent 不加载本 Skill 的产物（白模工程不在包内；单文件白模稿另见 baseline_写作13.json 的 base_写作13.tex.txt）",
+ "来源": "基础 Agent 不加载本 Skill 的产物（白模工程不在包内，只有它的残留码清单与编译结果）",
+ "v5说明": "本文件是 3.1.0 口径的对照：当时 defects 只算 T 码，白模侧没有重跑。v5 把 S 码并入初检、把 review 处置表换成 findings，本文件的白模侧数字未重测，不能当 v5 的『模型额外发现』依据；v5 的同输入实测见 docs/对比与边界.md 第二节。",
  "条件": {
   "测量时间": "2026-12-01，两侧同机、同一套 scripts/texcheck.py 与 scripts/build.py 各测一次",
   "输入": "tests/cases/{single,multi} 的同一份输入",

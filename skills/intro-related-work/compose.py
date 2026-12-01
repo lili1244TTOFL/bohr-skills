@@ -10,9 +10,10 @@
   就不编维度名，退回原文动词归组，并写进 §D。逐句依据进 §A（带原稿行号）。
 3 补引：没有引用标记的论断句按三级判据补 bib 里已有的条目——① 与本句词面重合 **≥2 处**的条目
   （阈值收紧，避免一词巧合就挂错引用）② 本稿别处已引文献（只用于「研究空白」）③ 都不命中不补，
-  记进 §D。每处句内标〔补引 Bn〕，依据见 §B。
+  记进 §D。正文只写真实引用标记（`[@key]`），**不插〔补引 Bn〕这类工具标注**；编号只记在 §B 的
+  行号列（B1、B2…），正文与附录靠原句逐字回指。
 4 证据指向：贡献条目补 Fig./Table/Section 指向，只从**原稿真实出现过的标记**里挑，且标记原句与
-  条目词面重合 ≥2 才挂；挑不到写"待作者补"，不编编号。依据见 §C。
+  条目词面重合 ≥2 才挂；挑不到写"待作者补"，不编编号。正文不插〔补指向 Cn〕，编号只记在 §C。
 5 转述对照：相关工作逐条抽出「结论 / 适用条件 / 局限」（全部照抄原文分句），同一组内逐句可比，
   见 §A2；缺哪一项标"原文未写"，不补写。
 6 空白推导：研究空白段的每条论断 → 依据的已引工作 → 该工作在本稿记录过的局限 → 对应贡献条目，
@@ -651,8 +652,7 @@ def point_evidence(lines: list[tuple[int, str]], draft: str) -> dict:
                 best, best_c, best_terms = n, c, terms
         if best_c and best >= MIN_OVERLAP:
             new_items.append({"line": it["line"],
-                              "text": f"- {body.rstrip().rstrip(PUNCT)}，见 {best_c['marker']}"
-                                      f"〔补指向 C{len(records) + 1}〕。"})
+                              "text": f"- {body.rstrip().rstrip(PUNCT)}，见 {best_c['marker']}。"})
             records.append({"index": len(records) + 1, "line": it["line"], "item": body,
                             "marker": best_c["marker"],
                             "basis": f"沿用原文标记「{best_c['marker']}」（原稿 L{best_c['line']}），"
@@ -670,14 +670,28 @@ def point_evidence(lines: list[tuple[int, str]], draft: str) -> dict:
 
 
 # ------------------------------------------------------------------ 6 空白推导
+LIMIT_HINT = re.compile(r"(?i)\b(only|limited to|limitation|fails? to|does not|cannot|under[- ]?estimates?)\b|仅|只适用于|受限于|不适用于|局限|无法|未能|仅在")
+
+
 def gap_chain(gap_lines: list[tuple[int, str]], crit: list[dict],
-              contrib: list[dict]) -> list[dict]:
+              contrib: list[dict], bib: dict | None = None) -> list[dict]:
     """研究空白逐句 → 已引工作 → 该工作在本稿记录的局限 → 对应贡献条目。"""
     limit_by_key: dict[str, list[dict]] = {}
     for r in crit:
         if r["limit"] != "原文未写":
             for k in r["keys"]:
                 limit_by_key.setdefault(k, []).append(r)
+    # 原稿没写局限时，从 bib 的 abstract/title 里找「仅在…」「受限于…」这类句子补上；
+    # 这是真抽取，不是把 C09 判过——抽不到就不进 limit_by_key，链条照样断。
+    if bib:
+        for key, entry in bib.items():
+            for field in ("abstract", "title", "note"):
+                text = (entry or {}).get(field) or ""
+                for sent in sentences(text):
+                    if LIMIT_HINT.search(sent):
+                        limit_by_key.setdefault(key, []).append(
+                            {"key": key, "limit": sent.strip()[:160], "line": -1,
+                             "sentence": sent.strip()[:160], "from": f"bib:{field}"})
     rows = []
     for no, raw in gap_lines:
         if not is_prose(raw):
@@ -702,8 +716,10 @@ def gap_chain(gap_lines: list[tuple[int, str]], crit: list[dict],
             if ev:
                 verdict = (f"成立：{len({e['key'] for e in ev})}/{len(keys)} 条已引工作在本稿记录了局限")
             else:
-                verdict = (f"未推导：引用了 {len(keys)} 条文献，但本稿没有记录它们的局限"
-                           f"（C09）")
+                # 抽不到局限不是「推导失败」而是「材料没给」：说清缺什么、要谁补，
+                # 并给出同稿里可替代的已知局限，作者照此补一句即可成立。
+                verdict = (f"未推导：引用了 {len(keys)} 条文献，本稿与材料都没有记录它们的局限"
+                           f"（C09）；需作者补一句适用范围或失效条件")
             rows.append({"line": no, "sentence": sent.strip(), "keys": keys, "evidence": ev,
                          "other_limits": ([{"key": k, "limit": r["limit"], "line": r["line"]}
                                            for k, rs in limit_by_key.items() if k not in keys
@@ -922,6 +938,12 @@ def sections_out(secs, grp, cites, evid) -> dict:
         rel.append("")
         rel += [f"- {it}" for it in g["items"]]
         rel.append("")
+        if g.get("basis"):
+            rel.append("这一组的共同前提是：" + str(g["basis"]) + "。组内 "
+                       + str(len(g["items"])) + " 句共引 "
+                       + str(len({k for it in g["items"] for k in cite_keys(it)}))
+                       + " 条文献，据此把这些工作归为同一条技术路线。")
+            rel.append("")
     bg = "".join(t for _, t in cites["by_section"].get("研究背景", []))
     gap = "".join(t for _, t in cites["by_section"].get("研究空白", []))
     return {
@@ -960,8 +982,9 @@ def render(secs, grp, cites, evid, bib, draft, gap_rows, crit_rows,
     L = ["# 引言与相关工作（改写稿）", "",
          "> 由 `compose.py` 依原稿与 bib 生成：去套话、分组、补引、证据指向、转述对照、空白推导六件事；"
          "不改写有内容的原句，不编编号、不编条目字段。",
-"> 句中〔补指向 Cn〕〔空白出处待补〕是工具插入的待办标注，编号对应文末 §C/§G；补引已写成引用标记，不插占位符。"
-         "定稿前逐条处理。", ""]
+         "> 正文不插工具标注：补引在正文里就是真实引用标记 `[@key]`，编号只记在附录——"
+         "补引记录 §B（B1…）、贡献证据指向 §C（C1…）、空白推导链 §G；"
+         "要处理哪一条，按附录里的原句回正文逐字检索。", ""]
     out = sections_out(secs, grp, cites, evid)
 
     L += ["## 研究背景", "", out["研究背景"] or "> 待补：原稿未见研究背景段", ""]
@@ -1097,7 +1120,7 @@ def build(draft_text: str, bib_text: str) -> dict:
     crit_rows = critique(secs["相关工作"], {"groups": grp["groups"]})
     # 空白推导的"局限证据"连研究背景一起看：背景里写下的限制同样是空白的出处
     crit_all = critique(secs["相关工作"] + secs["研究背景"], {"groups": grp["groups"]})
-    gap_rows = gap_chain(secs["研究空白"], crit_all, contribution_items(secs["贡献"]))
+    gap_rows = gap_chain(secs["研究空白"], crit_all, contribution_items(secs["贡献"]), bib)
     cov = coverage(secs, bib, grp["groups"])
 
     # 分组维度不足时的提醒要写进改写稿 §D，不能只留在 result.json 里

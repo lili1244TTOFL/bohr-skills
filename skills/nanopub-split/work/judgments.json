@@ -1,0 +1,24 @@
+{
+ "stage": "判断",
+ "case_id": "fmt-001",
+ "evidence": "evidence.json",
+ "total": 2,
+ "judged": 0,
+ "undecided": 2,
+ "rows": [
+  {
+   "id": "E001",
+   "decision": "未定",
+   "reason": "三元组在证据片段里定位不到（占位或片段被截断），位置无法核",
+   "basis": "unknown:None",
+   "product_change": ""
+  },
+  {
+   "id": "E002",
+   "decision": "未定",
+   "reason": "三元组在证据片段里定位不到（占位或片段被截断），位置无法核",
+   "basis": "unknown:None",
+   "product_change": ""
+  }
+ ]
+}

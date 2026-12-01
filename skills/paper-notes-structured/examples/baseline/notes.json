@@ -1,0 +1,80 @@
+{
+  "case_id": "demo-10",
+  "source": {
+    "path": "paper.md",
+    "sha256": "3A50EFCF60E68E3BE20514434B92F381C2753814352615B9DD5317DA6504A34A",
+    "pages": 1,
+    "bytes": 225,
+    "heading_count": 4,
+    "sentence_count": 5,
+    "notes": "单页 md，4 个标题块，5 个正文句"
+  },
+  "heading_map": [
+    {"seq": 1, "heading": "# Abstract", "line": 1, "sentence_count": 2, "note_section": "S1"},
+    {"seq": 2, "heading": "## 1 Methods", "line": 4, "sentence_count": 1, "note_section": "S2"},
+    {"seq": 3, "heading": "## 2 Results", "line": 7, "sentence_count": 1, "note_section": "S3"},
+    {"seq": 4, "heading": "## 3 Limitations", "line": 10, "sentence_count": 1, "note_section": "S4"}
+  ],
+  "card": [
+    {"field": "研究问题", "value": "睡眠限制与工作记忆的关系；原文为研究主题句，未写成可检验的问句或假设", "status": "inferred", "needs_human": true, "anchors": ["P1-L2-S1"]},
+    {"field": "数据", "value": "60 名成人；年龄只知为 young adults，无具体范围", "status": "explicit", "needs_human": false, "anchors": ["P1-L2-S2", "P1-L11-S1"]},
+    {"field": "方法条件", "value": "n-back 任务测工作记忆，连续 7 天；睡眠限制方案未报告", "status": "explicit", "needs_human": false, "anchors": ["P1-L5-S1"]},
+    {"field": "主要发现", "value": "15% 下降，p<0.01；下降对象原文未点名，推断为工作记忆", "status": "explicit", "needs_human": false, "anchors": ["P1-L8-S1"]},
+    {"field": "结论", "value": "not_reported：原文无结论句，无 Discussion/Conclusion 节", "status": "not_reported", "needs_human": true, "anchors": []},
+    {"field": "局限", "value": "作者自述仅一条：仅测试年轻成人；睡眠限制操纵缺失、N=60 无对照为本笔记补记", "status": "explicit", "needs_human": false, "anchors": ["P1-L11-S1", "P1-L2-S2"]}
+  ],
+  "sections": [
+    {"id": "S1", "heading": "# Abstract", "page": 1, "span": "L1-L2", "sentences": 2,
+     "notes": [
+       {"id": "N-01", "role": "purpose", "text": "研究睡眠限制", "quote": "We study sleep restriction.", "anchor": "P1-L2-S1", "status": "explicit"},
+       {"id": "N-02", "role": "data", "text": "样本 60 名成人", "quote": "N = 60 adults.", "anchor": "P1-L2-S2", "status": "explicit"},
+       {"id": "N-03", "role": "method", "text": "摘要内未写方法细节（无盲法、随机化、对照描述）", "quote": null, "anchor": null, "status": "not_reported", "absent_terms": ["randomized", "double-blind", "placebo", "controlled trial"]},
+       {"id": "N-04", "role": "conclusion", "text": "摘要内无结论句", "quote": null, "anchor": null, "status": "not_reported", "absent_terms": ["we conclude", "in conclusion", "结论"]}
+     ]},
+    {"id": "S2", "heading": "## 1 Methods", "page": 1, "span": "L4-L5", "sentences": 1,
+     "notes": [
+       {"id": "N-05", "role": "method", "text": "n-back 任务测量工作记忆，持续 7 天", "quote": "We measured working memory with the n-back task for 7 days.", "anchor": "P1-L5-S1", "status": "explicit"},
+       {"id": "N-06", "role": "gap", "text": "睡眠限制的剂量、时长、实施方式与方法节的对应关系未写", "quote": null, "anchor": null, "status": "not_reported",
+        "absent_terms": ["hours of sleep", "sleep deprivation protocol", "control group", "randomized", "washout"]},
+       {"id": "N-07", "role": "gap", "text": "n-back 阶数与每日测量次数未写", "quote": null, "anchor": null, "status": "not_reported", "absent_terms": ["1-back", "2-back", "3-back", "sessions per day"]}
+     ]},
+    {"id": "S3", "heading": "## 2 Results", "page": 1, "span": "L7-L8", "sentences": 1,
+     "notes": [
+       {"id": "N-08", "role": "result", "text": "下降 15%，p<0.01", "quote": "We found a 15% decline (p<0.01).", "anchor": "P1-L8-S1", "status": "explicit"},
+       {"id": "N-09", "role": "result_object", "text": "下降对象原文未点名，按 Methods 推为工作记忆", "quote": "We found a 15% decline (p<0.01).", "anchor": "P1-L8-S1", "status": "inferred"},
+       {"id": "N-10", "role": "conclusion", "text": "本节无结论句，不得把数值结果改写成因果结论", "quote": null, "anchor": null, "status": "not_reported",
+        "absent_terms": ["conclusion", "these results suggest", "we conclude", "therefore"]}
+     ]},
+    {"id": "S4", "heading": "## 3 Limitations", "page": 1, "span": "L10-L11", "sentences": 1,
+     "notes": [
+       {"id": "N-11", "role": "limitation", "text": "作者自述局限：仅测试年轻成人", "quote": "Only young adults were tested.", "anchor": "P1-L11-S1", "status": "explicit"}
+     ]}
+  ],
+  "knowledge": [
+    {"id": "K01", "type": "概念", "key": "sleep_restriction", "text": "睡眠限制：本篇研究对象，仅在 Abstract 出现一次，无定义与操作化", "quote": "sleep restriction", "anchor": "P1-L2-S1", "status": "explicit"},
+    {"id": "K02", "type": "变量", "key": "working_memory", "text": "工作记忆：被测量的认知功能", "quote": "working memory", "anchor": "P1-L5-S1", "status": "explicit"},
+    {"id": "K03", "type": "工具", "key": "n_back_task", "text": "n-back 任务：工作记忆测量工具，阶数未报告", "quote": "n-back task", "anchor": "P1-L5-S1", "status": "explicit"},
+    {"id": "K04", "type": "条件", "key": "duration_7_days", "text": "测量持续 7 天", "quote": "for 7 days", "anchor": "P1-L5-S1", "status": "explicit"},
+    {"id": "K05", "type": "数值", "key": "sample_n_60", "text": "样本量 N = 60（成人）", "quote": "N = 60 adults", "anchor": "P1-L2-S2", "status": "explicit"},
+    {"id": "K06", "type": "数值", "key": "effect_decline_15pct", "text": "下降 15%", "quote": "15% decline", "anchor": "P1-L8-S1", "status": "explicit"},
+    {"id": "K07", "type": "数值", "key": "p_value_0_01", "text": "p<0.01，未给具体 p 值与检验类型", "quote": "p<0.01", "anchor": "P1-L8-S1", "status": "explicit"},
+    {"id": "K08", "type": "边界条件", "key": "only_young_adults", "text": "仅年轻成人入样，外推受限", "quote": "Only young adults were tested.", "anchor": "P1-L11-S1", "status": "explicit"}
+  ],
+  "index": {
+    "sleep_restriction": ["K01"], "working_memory": ["K02"], "wm": ["K02"],
+    "n_back_task": ["K03"], "n-back": ["K03"], "7 days": ["K04"],
+    "n=60": ["K05"], "15%": ["K06"], "p<0.01": ["K07"], "young adults": ["K08"]
+  },
+  "not_reported": [
+    "题名、作者、期刊、年份、DOI",
+    "睡眠限制的剂量/时长/实施方式",
+    "对照组、随机化、盲法",
+    "15% decline 的下降对象（inferred）",
+    "统计检验方法与自由度",
+    "样本年龄分布与招募方式",
+    "Discussion/Conclusion 节"
+  ],
+  "conflicts": [
+    {"id": "X-01", "text": "Abstract 讲 sleep restriction（操纵），Methods 只写测量 work memory，操纵无操作化描述；两节之间是缺口而不是矛盾，按缺口记录", "anchors": ["P1-L2-S1", "P1-L5-S1"]}
+  ]
+}

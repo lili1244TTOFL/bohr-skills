@@ -1,0 +1,967 @@
+{
+ "stage": "取证",
+ "case_id": "fmt-001",
+ "input": {
+  "graph": "F:\\finalber\\_six\\run\\contract\\r15\\in\\graph.json",
+  "materials": "F:\\finalber\\_six\\run\\contract\\r15\\in",
+  "n_paras": 11
+ },
+ "unit": "一个节点 / 一条边 / 一组同名候选 = 一条 fact",
+ "n": 51,
+ "facts": [
+  {
+   "id": "E001",
+   "kind": "node",
+   "对象": "节点 paper:primary",
+   "事实": {
+    "key": "paper:primary",
+    "label": "Fine-tuning BERT for text classification (example material)",
+    "type": "paper",
+    "source_id": "primary",
+    "paragraph_id": "JATS-P-0007",
+    "池可取": true,
+    "同键序位": 0,
+    "label在池中": false
+   },
+   "source": "graph.json.nodes[0]@primary:JATS-P-0007",
+   "原文": ""
+  },
+  {
+   "id": "E002",
+   "kind": "node",
+   "对象": "节点 paper:secondary",
+   "事实": {
+    "key": "paper:secondary",
+    "label": "Comparing BERT and GNN baselines (example material)",
+    "type": "paper",
+    "source_id": "secondary",
+    "paragraph_id": "JATS-P-0012",
+    "池可取": true,
+    "同键序位": 0,
+    "label在池中": false
+   },
+   "source": "graph.json.nodes[1]@secondary:JATS-P-0012",
+   "原文": ""
+  },
+  {
+   "id": "E003",
+   "kind": "node",
+   "对象": "节点 author:devlin-et-al",
+   "事实": {
+    "key": "author:devlin-et-al",
+    "label": "Devlin et al.",
+    "type": "author",
+    "source_id": "primary",
+    "paragraph_id": "JATS-P-0009",
+    "池可取": true,
+    "同键序位": 0,
+    "label在池中": true
+   },
+   "source": "graph.json.nodes[2]@primary:JATS-P-0009",
+   "原文": "Devlin et al. reported that BERT outperforms the CNN baselin"
+  },
+  {
+   "id": "E004",
+   "kind": "node",
+   "对象": "节点 dataset:sst-2-primary",
+   "事实": {
+    "key": "dataset:sst-2-primary",
+    "label": "SST-2",
+    "type": "dataset",
+    "source_id": "primary",
+    "paragraph_id": "JATS-P-0007",
+    "池可取": true,
+    "同键序位": 0,
+    "label在池中": true
+   },
+   "source": "graph.json.nodes[3]@primary:JATS-P-0007",
+   "原文": "e fine-tune BERT on SST-2 and report accuracy of 0.91 in our classification expe"
+  },
+  {
+   "id": "E005",
+   "kind": "node",
+   "对象": "节点 dataset:sst-2-secondary",
+   "事实": {
+    "key": "dataset:sst-2-secondary",
+    "label": "SST-2",
+    "type": "dataset",
+    "source_id": "secondary",
+    "paragraph_id": "JATS-P-0012",
+    "池可取": true,
+    "同键序位": 0,
+    "label在池中": true
+   },
+   "source": "graph.json.nodes[4]@secondary:JATS-P-0012",
+   "原文": "We evaluate BERT on SST-2 as well, and report F1 scores across datasets."
+  },
+  {
+   "id": "E006",
+   "kind": "node",
+   "对象": "节点 dataset:wikitext",
+   "事实": {
+    "key": "dataset:wikitext",
+    "label": "Wikitext",
+    "type": "dataset",
+    "source_id": "primary",
+    "paragraph_id": "JATS-P-0008",
+    "池可取": true,
+    "同键序位": 0,
+    "label在池中": true
+   },
+   "source": "graph.json.nodes[5]@primary:JATS-P-0008",
+   "原文": "arning objective on Wikitext."
+  },
+  {
+   "id": "E007",
+   "kind": "node",
+   "对象": "节点 dataset:ms-marco",
+   "事实": {
+    "key": "dataset:ms-marco",
+    "label": "MS MARCO",
+    "type": "dataset",
+    "source_id": "secondary",
+    "paragraph_id": "JATS-P-0013",
+    "池可取": true,
+    "同键序位": 0,
+    "label在池中": true
+   },
+   "source": "graph.json.nodes[6]@secondary:JATS-P-0013",
+   "原文": "e retrieval task on MS MARCO."
+  },
+  {
+   "id": "E008",
+   "kind": "node",
+   "对象": "节点 method:bert",
+   "事实": {
+    "key": "method:bert",
+    "label": "BERT",
+    "type": "method",
+    "source_id": "primary",
+    "paragraph_id": "JATS-P-0007",
+    "池可取": true,
+    "同键序位": 0,
+    "label在池中": true
+   },
+   "source": "graph.json.nodes[7]@primary:JATS-P-0007",
+   "原文": "We fine-tune BERT on SST-2 and report accuracy of 0.91 in our classificat"
+  },
+  {
+   "id": "E009",
+   "kind": "node",
+   "对象": "节点 method:transformer-encoder",
+   "事实": {
+    "key": "method:transformer-encoder",
+    "label": "transformer encoder",
+    "type": "method",
+    "source_id": "primary",
+    "paragraph_id": "JATS-P-0008",
+    "池可取": true,
+    "同键序位": 0,
+    "label在池中": true
+   },
+   "source": "graph.json.nodes[8]@primary:JATS-P-0008",
+   "原文": "The transformer encoder is trained with a contrastive learning o"
+  },
+  {
+   "id": "E010",
+   "kind": "node",
+   "对象": "节点 method:cnn-baseline",
+   "事实": {
+    "key": "method:cnn-baseline",
+    "label": "CNN baseline",
+    "type": "method",
+    "source_id": "primary",
+    "paragraph_id": "JATS-P-0009",
+    "池可取": true,
+    "同键序位": 0,
+    "label在池中": true
+   },
+   "source": "graph.json.nodes[9]@primary:JATS-P-0009",
+   "原文": "ERT outperforms the CNN baseline on SST-2 by 2.1 accuracy points."
+  },
+  {
+   "id": "E011",
+   "kind": "node",
+   "对象": "节点 method:gnn-baseline",
+   "事实": {
+    "key": "method:gnn-baseline",
+    "label": "graph neural network baseline",
+    "type": "method",
+    "source_id": "secondary",
+    "paragraph_id": "JATS-P-0013",
+    "池可取": true,
+    "同键序位": 0,
+    "label在池中": true
+   },
+   "source": "graph.json.nodes[10]@secondary:JATS-P-0013",
+   "原文": "A graph neural network baseline is used for the retrieval task"
+  },
+  {
+   "id": "E012",
+   "kind": "node",
+   "对象": "节点 method:contrastive-learning",
+   "事实": {
+    "key": "method:contrastive-learning",
+    "label": "contrastive learning objective",
+    "type": "method",
+    "source_id": "primary",
+    "paragraph_id": "JATS-P-0008",
+    "池可取": true,
+    "同键序位": 0,
+    "label在池中": true
+   },
+   "source": "graph.json.nodes[11]@primary:JATS-P-0008",
+   "原文": "r is trained with a contrastive learning objective on Wikitext."
+  },
+  {
+   "id": "E013",
+   "kind": "node",
+   "对象": "节点 task:text-classification",
+   "事实": {
+    "key": "task:text-classification",
+    "label": "classification",
+    "type": "task",
+    "source_id": "primary",
+    "paragraph_id": "JATS-P-0007",
+    "池可取": true,
+    "同键序位": 0,
+    "label在池中": true
+   },
+   "source": "graph.json.nodes[12]@primary:JATS-P-0007",
+   "原文": "racy of 0.91 in our classification experiments."
+  },
+  {
+   "id": "E014",
+   "kind": "node",
+   "对象": "节点 task:retrieval",
+   "事实": {
+    "key": "task:retrieval",
+    "label": "retrieval task",
+    "type": "task",
+    "source_id": "secondary",
+    "paragraph_id": "JATS-P-0013",
+    "池可取": true,
+    "同键序位": 0,
+    "label在池中": true
+   },
+   "source": "graph.json.nodes[13]@secondary:JATS-P-0013",
+   "原文": "ine is used for the retrieval task on MS MARCO."
+  },
+  {
+   "id": "E015",
+   "kind": "node",
+   "对象": "节点 metric:accuracy",
+   "事实": {
+    "key": "metric:accuracy",
+    "label": "accuracy",
+    "type": "metric",
+    "source_id": "primary",
+    "paragraph_id": "JATS-P-0007",
+    "池可取": true,
+    "同键序位": 0,
+    "label在池中": true
+   },
+   "source": "graph.json.nodes[14]@primary:JATS-P-0007",
+   "原文": "on SST-2 and report accuracy of 0.91 in our classification experiments."
+  },
+  {
+   "id": "E016",
+   "kind": "node",
+   "对象": "节点 metric:f1",
+   "事实": {
+    "key": "metric:f1",
+    "label": "F1",
+    "type": "metric",
+    "source_id": "secondary",
+    "paragraph_id": "JATS-P-0012",
+    "池可取": true,
+    "同键序位": 0,
+    "label在池中": true
+   },
+   "source": "graph.json.nodes[15]@secondary:JATS-P-0012",
+   "原文": "as well, and report F1 scores across datasets."
+  },
+  {
+   "id": "E017",
+   "kind": "node",
+   "对象": "节点 material:annotated-corpus-primary",
+   "事实": {
+    "key": "material:annotated-corpus-primary",
+    "label": "annotated corpus",
+    "type": "material",
+    "source_id": "primary",
+    "paragraph_id": "JATS-P-0010",
+    "池可取": true,
+    "同键序位": 0,
+    "label在池中": true
+   },
+   "source": "graph.json.nodes[16]@primary:JATS-P-0010",
+   "原文": "Our annotated corpus contains 12 000 abstracts from computationa"
+  },
+  {
+   "id": "E018",
+   "kind": "node",
+   "对象": "节点 material:annotated-corpus-secondary",
+   "事实": {
+    "key": "material:annotated-corpus-secondary",
+    "label": "annotated corpus",
+    "type": "material",
+    "source_id": "secondary",
+    "paragraph_id": "JATS-P-0017",
+    "池可取": true,
+    "同键序位": 0,
+    "label在池中": true
+   },
+   "source": "graph.json.nodes[17]@secondary:JATS-P-0017",
+   "原文": "The annotated corpus is released with sentence-level classificat"
+  },
+  {
+   "id": "E019",
+   "kind": "node",
+   "对象": "节点 finding:bert-accuracy-0.91",
+   "事实": {
+    "key": "finding:bert-accuracy-0.91",
+    "label": "fine-tuned BERT reports 0.91 accuracy on SST-2",
+    "type": "finding",
+    "source_id": "primary",
+    "paragraph_id": "JATS-P-0007",
+    "池可取": true,
+    "同键序位": 0,
+    "label在池中": false
+   },
+   "source": "graph.json.nodes[18]@primary:JATS-P-0007",
+   "原文": ""
+  },
+  {
+   "id": "E020",
+   "kind": "node",
+   "对象": "节点 finding:bert-beats-cnn-reported",
+   "事实": {
+    "key": "finding:bert-beats-cnn-reported",
+    "label": "BERT outperforms the CNN baseline on SST-2 by 2.1 accuracy points (Devlin et al.)",
+    "type": "finding",
+    "source_id": "primary",
+    "paragraph_id": "JATS-P-0009",
+    "池可取": true,
+    "同键序位": 0,
+    "label在池中": false
+   },
+   "source": "graph.json.nodes[19]@primary:JATS-P-0009",
+   "原文": ""
+  },
+  {
+   "id": "E021",
+   "kind": "node",
+   "对象": "节点 finding:attention-main-gain",
+   "事实": {
+    "key": "finding:attention-main-gain",
+    "label": "attention accounts for most of the gain on SST-2 classification",
+    "type": "finding",
+    "source_id": "primary",
+    "paragraph_id": "JATS-P-0011",
+    "池可取": true,
+    "同键序位": 0,
+    "label在池中": true
+   },
+   "source": "graph.json.nodes[20]@primary:JATS-P-0011",
+   "原文": "We find that attention accounts for most of the gain on SST-2 classificat"
+  },
+  {
+   "id": "E022",
+   "kind": "node",
+   "对象": "节点 finding:gnn-no-f1-gain",
+   "事实": {
+    "key": "finding:gnn-no-f1-gain",
+    "label": "GNN does not improve F1 on MS MARCO in the replication",
+    "type": "finding",
+    "source_id": "secondary",
+    "paragraph_id": "JATS-P-0014",
+    "池可取": true,
+    "同键序位": 0,
+    "label在池中": false
+   },
+   "source": "graph.json.nodes[21]@secondary:JATS-P-0014",
+   "原文": ""
+  },
+  {
+   "id": "E023",
+   "kind": "node",
+   "对象": "节点 finding:contrastive-benefits-bert",
+   "事实": {
+    "key": "finding:contrastive-benefits-bert",
+    "label": "BERT benefits from contrastive learning on SST-2 (ablation)",
+    "type": "finding",
+    "source_id": "secondary",
+    "paragraph_id": "JATS-P-0016",
+    "池可取": true,
+    "同键序位": 0,
+    "label在池中": false
+   },
+   "source": "graph.json.nodes[22]@secondary:JATS-P-0016",
+   "原文": ""
+  },
+  {
+   "id": "E024",
+   "kind": "edge",
+   "对象": "paper:primary -uses-> method:bert",
+   "事实": {
+    "key": [
+     "paper:primary",
+     "method:bert"
+    ],
+    "quote": "We fine-tune BERT on SST-2",
+    "type": "uses",
+    "source_id": "primary",
+    "paragraph_id": "JATS-P-0007",
+    "池可取": true,
+    "quote在池中": true,
+    "两端在节点表": true,
+    "关系在白名单": true
+   },
+   "source": "graph.json.edges[0]@primary:JATS-P-0007",
+   "原文": "We fine-tune BERT on SST-2 and report accuracy of 0.91 in our classification exp"
+  },
+  {
+   "id": "E025",
+   "kind": "edge",
+   "对象": "paper:primary -uses-> task:text-classification",
+   "事实": {
+    "key": [
+     "paper:primary",
+     "task:text-classification"
+    ],
+    "quote": "in our classification experiments",
+    "type": "uses",
+    "source_id": "primary",
+    "paragraph_id": "JATS-P-0007",
+    "池可取": true,
+    "quote在池中": true,
+    "两端在节点表": true,
+    "关系在白名单": true
+   },
+   "source": "graph.json.edges[1]@primary:JATS-P-0007",
+   "原文": "rt accuracy of 0.91 in our classification experiments."
+  },
+  {
+   "id": "E026",
+   "kind": "edge",
+   "对象": "paper:primary -uses-> material:annotated-corpus-primary",
+   "事实": {
+    "key": [
+     "paper:primary",
+     "material:annotated-corpus-primary"
+    ],
+    "quote": "Our annotated corpus",
+    "type": "uses",
+    "source_id": "primary",
+    "paragraph_id": "JATS-P-0010",
+    "池可取": true,
+    "quote在池中": true,
+    "两端在节点表": true,
+    "关系在白名单": true
+   },
+   "source": "graph.json.edges[2]@primary:JATS-P-0010",
+   "原文": "Our annotated corpus contains 12 000 abstracts from computational linguistics."
+  },
+  {
+   "id": "E027",
+   "kind": "edge",
+   "对象": "paper:primary -uses-> method:transformer-encoder",
+   "事实": {
+    "key": [
+     "paper:primary",
+     "method:transformer-encoder"
+    ],
+    "quote": "The transformer encoder is trained with a contrastive learning objective on Wikitext.",
+    "type": "uses",
+    "source_id": "primary",
+    "paragraph_id": "JATS-P-0008",
+    "池可取": true,
+    "quote在池中": true,
+    "两端在节点表": true,
+    "关系在白名单": true
+   },
+   "source": "graph.json.edges[3]@primary:JATS-P-0008",
+   "原文": "The transformer encoder is trained with a contrastive learning objective on Wiki"
+  },
+  {
+   "id": "E028",
+   "kind": "edge",
+   "对象": "method:transformer-encoder -uses-> method:contrastive-learning",
+   "事实": {
+    "key": [
+     "method:transformer-encoder",
+     "method:contrastive-learning"
+    ],
+    "quote": "trained with a contrastive learning objective",
+    "type": "uses",
+    "source_id": "primary",
+    "paragraph_id": "JATS-P-0008",
+    "池可取": true,
+    "quote在池中": true,
+    "两端在节点表": true,
+    "关系在白名单": true
+   },
+   "source": "graph.json.edges[4]@primary:JATS-P-0008",
+   "原文": "nsformer encoder is trained with a contrastive learning objective on Wikitext."
+  },
+  {
+   "id": "E029",
+   "kind": "edge",
+   "对象": "method:transformer-encoder -uses-> dataset:wikitext",
+   "事实": {
+    "key": [
+     "method:transformer-encoder",
+     "dataset:wikitext"
+    ],
+    "quote": "with a contrastive learning objective on Wikitext",
+    "type": "uses",
+    "source_id": "primary",
+    "paragraph_id": "JATS-P-0008",
+    "池可取": true,
+    "quote在池中": true,
+    "两端在节点表": true,
+    "关系在白名单": true
+   },
+   "source": "graph.json.edges[5]@primary:JATS-P-0008",
+   "原文": " encoder is trained with a contrastive learning objective on Wikitext."
+  },
+  {
+   "id": "E030",
+   "kind": "edge",
+   "对象": "method:bert -evaluates_on-> dataset:sst-2-primary",
+   "事实": {
+    "key": [
+     "method:bert",
+     "dataset:sst-2-primary"
+    ],
+    "quote": "We fine-tune BERT on SST-2 and report accuracy of 0.91",
+    "type": "evaluates_on",
+    "source_id": "primary",
+    "paragraph_id": "JATS-P-0007",
+    "池可取": true,
+    "quote在池中": true,
+    "两端在节点表": true,
+    "关系在白名单": true
+   },
+   "source": "graph.json.edges[6]@primary:JATS-P-0007",
+   "原文": "We fine-tune BERT on SST-2 and report accuracy of 0.91 in our classification exp"
+  },
+  {
+   "id": "E031",
+   "kind": "edge",
+   "对象": "finding:bert-accuracy-0.91 -uses-> metric:accuracy",
+   "事实": {
+    "key": [
+     "finding:bert-accuracy-0.91",
+     "metric:accuracy"
+    ],
+    "quote": "report accuracy of 0.91",
+    "type": "uses",
+    "source_id": "primary",
+    "paragraph_id": "JATS-P-0007",
+    "池可取": true,
+    "quote在池中": true,
+    "两端在节点表": true,
+    "关系在白名单": true
+   },
+   "source": "graph.json.edges[7]@primary:JATS-P-0007",
+   "原文": "e BERT on SST-2 and report accuracy of 0.91 in our classification experiments."
+  },
+  {
+   "id": "E032",
+   "kind": "edge",
+   "对象": "paper:primary -supports-> finding:bert-accuracy-0.91",
+   "事实": {
+    "key": [
+     "paper:primary",
+     "finding:bert-accuracy-0.91"
+    ],
+    "quote": "report accuracy of 0.91 in our classification experiments",
+    "type": "supports",
+    "source_id": "primary",
+    "paragraph_id": "JATS-P-0007",
+    "池可取": true,
+    "quote在池中": true,
+    "两端在节点表": true,
+    "关系在白名单": true
+   },
+   "source": "graph.json.edges[8]@primary:JATS-P-0007",
+   "原文": "e BERT on SST-2 and report accuracy of 0.91 in our classification experiments."
+  },
+  {
+   "id": "E033",
+   "kind": "edge",
+   "对象": "method:bert -outperforms-> method:cnn-baseline",
+   "事实": {
+    "key": [
+     "method:bert",
+     "method:cnn-baseline"
+    ],
+    "quote": "BERT outperforms the CNN baseline on SST-2 by 2.1 accuracy points",
+    "type": "outperforms",
+    "source_id": "primary",
+    "paragraph_id": "JATS-P-0009",
+    "池可取": true,
+    "quote在池中": true,
+    "两端在节点表": true,
+    "关系在白名单": true
+   },
+   "source": "graph.json.edges[9]@primary:JATS-P-0009",
+   "原文": "t al. reported that BERT outperforms the CNN baseline on SST-2 by 2.1 accuracy points."
+  },
+  {
+   "id": "E034",
+   "kind": "edge",
+   "对象": "author:devlin-et-al -supports-> finding:bert-beats-cnn-reported",
+   "事实": {
+    "key": [
+     "author:devlin-et-al",
+     "finding:bert-beats-cnn-reported"
+    ],
+    "quote": "Devlin et al. reported that BERT outperforms the CNN baseline on SST-2 by 2.1 accuracy points.",
+    "type": "supports",
+    "source_id": "primary",
+    "paragraph_id": "JATS-P-0009",
+    "池可取": true,
+    "quote在池中": true,
+    "两端在节点表": true,
+    "关系在白名单": true
+   },
+   "source": "graph.json.edges[10]@primary:JATS-P-0009",
+   "原文": "Devlin et al. reported that BERT outperforms the CNN baseline on SST-2 by 2.1 ac"
+  },
+  {
+   "id": "E035",
+   "kind": "edge",
+   "对象": "paper:primary -supports-> finding:attention-main-gain",
+   "事实": {
+    "key": [
+     "paper:primary",
+     "finding:attention-main-gain"
+    ],
+    "quote": "We find that attention accounts for most of the gain on SST-2 classification.",
+    "type": "supports",
+    "source_id": "primary",
+    "paragraph_id": "JATS-P-0011",
+    "池可取": true,
+    "quote在池中": true,
+    "两端在节点表": true,
+    "关系在白名单": true
+   },
+   "source": "graph.json.edges[11]@primary:JATS-P-0011",
+   "原文": "We find that attention accounts for most of the gain on SST-2 classification."
+  },
+  {
+   "id": "E036",
+   "kind": "edge",
+   "对象": "paper:secondary -uses-> task:retrieval",
+   "事实": {
+    "key": [
+     "paper:secondary",
+     "task:retrieval"
+    ],
+    "quote": "the retrieval task on MS MARCO",
+    "type": "uses",
+    "source_id": "secondary",
+    "paragraph_id": "JATS-P-0013",
+    "池可取": true,
+    "quote在池中": true,
+    "两端在节点表": true,
+    "关系在白名单": true
+   },
+   "source": "graph.json.edges[12]@secondary:JATS-P-0013",
+   "原文": "aseline is used for the retrieval task on MS MARCO."
+  },
+  {
+   "id": "E037",
+   "kind": "edge",
+   "对象": "paper:secondary -uses-> method:gnn-baseline",
+   "事实": {
+    "key": [
+     "paper:secondary",
+     "method:gnn-baseline"
+    ],
+    "quote": "A graph neural network baseline is used",
+    "type": "uses",
+    "source_id": "secondary",
+    "paragraph_id": "JATS-P-0013",
+    "池可取": true,
+    "quote在池中": true,
+    "两端在节点表": true,
+    "关系在白名单": true
+   },
+   "source": "graph.json.edges[13]@secondary:JATS-P-0013",
+   "原文": "A graph neural network baseline is used for the retrieval task on MS MARCO."
+  },
+  {
+   "id": "E038",
+   "kind": "edge",
+   "对象": "paper:secondary -uses-> metric:f1",
+   "事实": {
+    "key": [
+     "paper:secondary",
+     "metric:f1"
+    ],
+    "quote": "report F1 scores across datasets",
+    "type": "uses",
+    "source_id": "secondary",
+    "paragraph_id": "JATS-P-0012",
+    "池可取": true,
+    "quote在池中": true,
+    "两端在节点表": true,
+    "关系在白名单": true
+   },
+   "source": "graph.json.edges[14]@secondary:JATS-P-0012",
+   "原文": " SST-2 as well, and report F1 scores across datasets."
+  },
+  {
+   "id": "E039",
+   "kind": "edge",
+   "对象": "paper:secondary -uses-> material:annotated-corpus-secondary",
+   "事实": {
+    "key": [
+     "paper:secondary",
+     "material:annotated-corpus-secondary"
+    ],
+    "quote": "The annotated corpus is released with sentence-level classification labels.",
+    "type": "uses",
+    "source_id": "secondary",
+    "paragraph_id": "JATS-P-0017",
+    "池可取": true,
+    "quote在池中": true,
+    "两端在节点表": true,
+    "关系在白名单": true
+   },
+   "source": "graph.json.edges[15]@secondary:JATS-P-0017",
+   "原文": "The annotated corpus is released with sentence-level classification labels."
+  },
+  {
+   "id": "E040",
+   "kind": "edge",
+   "对象": "paper:secondary -supports-> finding:gnn-no-f1-gain",
+   "事实": {
+    "key": [
+     "paper:secondary",
+     "finding:gnn-no-f1-gain"
+    ],
+    "quote": "the graph neural network does not improve F1 on MS MARCO in our replication",
+    "type": "supports",
+    "source_id": "secondary",
+    "paragraph_id": "JATS-P-0014",
+    "池可取": true,
+    "quote在池中": true,
+    "两端在节点表": true,
+    "关系在白名单": true
+   },
+   "source": "graph.json.edges[16]@secondary:JATS-P-0014",
+   "原文": "However, the graph neural network does not improve F1 on MS MARCO in our replication."
+  },
+  {
+   "id": "E041",
+   "kind": "edge",
+   "对象": "paper:secondary -supports-> finding:contrastive-benefits-bert",
+   "事实": {
+    "key": [
+     "paper:secondary",
+     "finding:contrastive-benefits-bert"
+    ],
+    "quote": "Our ablation confirms that BERT benefits from contrastive learning on SST-2.",
+    "type": "supports",
+    "source_id": "secondary",
+    "paragraph_id": "JATS-P-0016",
+    "池可取": true,
+    "quote在池中": true,
+    "两端在节点表": true,
+    "关系在白名单": true
+   },
+   "source": "graph.json.edges[17]@secondary:JATS-P-0016",
+   "原文": "Our ablation confirms that BERT benefits from contrastive learning on SST-2."
+  },
+  {
+   "id": "E042",
+   "kind": "edge",
+   "对象": "method:gnn-baseline -evaluates_on-> dataset:ms-marco",
+   "事实": {
+    "key": [
+     "method:gnn-baseline",
+     "dataset:ms-marco"
+    ],
+    "quote": "does not improve F1 on MS MARCO",
+    "type": "evaluates_on",
+    "source_id": "secondary",
+    "paragraph_id": "JATS-P-0014",
+    "池可取": true,
+    "quote在池中": true,
+    "两端在节点表": true,
+    "关系在白名单": true
+   },
+   "source": "graph.json.edges[18]@secondary:JATS-P-0014",
+   "原文": "raph neural network does not improve F1 on MS MARCO in our replication."
+  },
+  {
+   "id": "E043",
+   "kind": "edge",
+   "对象": "finding:gnn-no-f1-gain -uses-> metric:f1",
+   "事实": {
+    "key": [
+     "finding:gnn-no-f1-gain",
+     "metric:f1"
+    ],
+    "quote": "does not improve F1 on MS MARCO",
+    "type": "uses",
+    "source_id": "secondary",
+    "paragraph_id": "JATS-P-0014",
+    "池可取": true,
+    "quote在池中": true,
+    "两端在节点表": true,
+    "关系在白名单": true
+   },
+   "source": "graph.json.edges[19]@secondary:JATS-P-0014",
+   "原文": "raph neural network does not improve F1 on MS MARCO in our replication."
+  },
+  {
+   "id": "E044",
+   "kind": "edge",
+   "对象": "method:bert -evaluates_on-> dataset:sst-2-secondary",
+   "事实": {
+    "key": [
+     "method:bert",
+     "dataset:sst-2-secondary"
+    ],
+    "quote": "We evaluate BERT on SST-2 as well, and report F1 scores across datasets.",
+    "type": "evaluates_on",
+    "source_id": "secondary",
+    "paragraph_id": "JATS-P-0012",
+    "池可取": true,
+    "quote在池中": true,
+    "两端在节点表": true,
+    "关系在白名单": true
+   },
+   "source": "graph.json.edges[20]@secondary:JATS-P-0012",
+   "原文": "We evaluate BERT on SST-2 as well, and report F1 scores across datasets."
+  },
+  {
+   "id": "E045",
+   "kind": "edge",
+   "对象": "finding:contrastive-benefits-bert -supports-> method:contrastive-learning",
+   "事实": {
+    "key": [
+     "finding:contrastive-benefits-bert",
+     "method:contrastive-learning"
+    ],
+    "quote": "BERT benefits from contrastive learning on SST-2",
+    "type": "supports",
+    "source_id": "secondary",
+    "paragraph_id": "JATS-P-0016",
+    "池可取": true,
+    "quote在池中": true,
+    "两端在节点表": true,
+    "关系在白名单": true
+   },
+   "source": "graph.json.edges[21]@secondary:JATS-P-0016",
+   "原文": "ation confirms that BERT benefits from contrastive learning on SST-2."
+  },
+  {
+   "id": "E046",
+   "kind": "edge",
+   "对象": "method:bert -compares_with-> method:gnn-baseline",
+   "事实": {
+    "key": [
+     "method:bert",
+     "method:gnn-baseline"
+    ],
+    "quote": "We compare BERT with the graph neural network baseline under the same tokenizer",
+    "type": "compares_with",
+    "source_id": "secondary",
+    "paragraph_id": "JATS-P-0015",
+    "池可取": true,
+    "quote在池中": true,
+    "两端在节点表": true,
+    "关系在白名单": true
+   },
+   "source": "graph.json.edges[22]@secondary:JATS-P-0015",
+   "原文": "We compare BERT with the graph neural network baseline under the same tokenizer."
+  },
+  {
+   "id": "E047",
+   "kind": "merge",
+   "对象": "同名候选 dataset:sst-2-primary|dataset:sst-2-secondary",
+   "事实": {
+    "key": [
+     "dataset:sst-2-primary",
+     "dataset:sst-2-secondary"
+    ],
+    "候选都在节点表": true,
+    "模型结论": "keep_separate",
+    "依据": "primary JATS-P-0007 写 \"We fine-tune BERT on SST-2 and report accuracy of 0.91\"，secondary JATS-P-0012 写 \"We evaluate BERT on SST-2 as well, and report F1 scores across datasets.\"；两篇指标不同（accuracy 与 F1），都没报版次和划分，是两个评测实例。"
+   },
+   "source": "graph.json.merges[0]",
+   "原文": "primary JATS-P-0007 写 \"We fine-tune BERT on SST-2 and report accuracy of 0.91\"，secondary JATS-P-0012 写 \"We evaluate BERT on SST-2 as well, and report F1 scores "
+  },
+  {
+   "id": "E048",
+   "kind": "merge",
+   "对象": "同名候选 material:annotated-corpus-primary|material:annotated-corpus-secondary",
+   "事实": {
+    "key": [
+     "material:annotated-corpus-primary",
+     "material:annotated-corpus-secondary"
+    ],
+    "候选都在节点表": true,
+    "模型结论": "keep_separate",
+    "依据": "primary JATS-P-0010 写 \"Our annotated corpus contains 12 000 abstracts from computational linguistics.\"，secondary JATS-P-0017 写 \"The annotated corpus is released with sentence-level classification labels.\"；规模、来源、发布方式都对不上，没有共享标识，不是同一份语料。"
+   },
+   "source": "graph.json.merges[1]",
+   "原文": "primary JATS-P-0010 写 \"Our annotated corpus contains 12 000 abstracts from computational linguistics.\"，secondary JATS-P-0017 写 \"The annotated corpus is released"
+  },
+  {
+   "id": "E049",
+   "kind": "merge",
+   "对象": "同名候选 method:bert|method:transformer-encoder",
+   "事实": {
+    "key": [
+     "method:bert",
+     "method:transformer-encoder"
+    ],
+    "候选都在节点表": true,
+    "模型结论": "keep_separate",
+    "依据": "泛指的 \"The transformer encoder\"（JATS-P-0008）与具名模型 \"BERT\"（JATS-P-0007 \"We fine-tune BERT on SST-2\"）不是同一对象；同类类别与具体模型不合并。"
+   },
+   "source": "graph.json.merges[2]",
+   "原文": "泛指的 \"The transformer encoder\"（JATS-P-0008）与具名模型 \"BERT\"（JATS-P-0007 \"We fine-tune BERT on SST-2\"）不是同一对象；同类类别与具体模型不合并。"
+  },
+  {
+   "id": "E050",
+   "kind": "merge",
+   "对象": "同名候选 method:cnn-baseline|method:gnn-baseline",
+   "事实": {
+    "key": [
+     "method:cnn-baseline",
+     "method:gnn-baseline"
+    ],
+    "候选都在节点表": true,
+    "模型结论": "keep_separate",
+    "依据": "两个基线架构不同、评在不同数据上：JATS-P-0009 的 \"the CNN baseline\" 在 SST-2，JATS-P-0013 的 \"graph neural network baseline\" 在 MS MARCO；无实例级同一性证据。"
+   },
+   "source": "graph.json.merges[3]",
+   "原文": "两个基线架构不同、评在不同数据上：JATS-P-0009 的 \"the CNN baseline\" 在 SST-2，JATS-P-0013 的 \"graph neural network baseline\" 在 MS MARCO；无实例级同一性证据。"
+  },
+  {
+   "id": "E051",
+   "kind": "merge",
+   "对象": "同名候选 metric:accuracy|metric:f1",
+   "事实": {
+    "key": [
+     "metric:accuracy",
+     "metric:f1"
+    ],
+    "候选都在节点表": true,
+    "模型结论": "keep_separate",
+    "依据": "JATS-P-0007 报 \"accuracy of 0.91\"，JATS-P-0012 报 \"F1 scores\"；两个指标不是别名，数值不可直接并列。"
+   },
+   "source": "graph.json.merges[4]",
+   "原文": "JATS-P-0007 报 \"accuracy of 0.91\"，JATS-P-0012 报 \"F1 scores\"；两个指标不是别名，数值不可直接并列。"
+  }
+ ]
+}

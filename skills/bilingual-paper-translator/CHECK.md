@@ -38,6 +38,26 @@
 
 假设执行者只读过 `SKILL.md`：第一步跑什么、产出写哪、失败怎么看，三问都要能在文档里找到答案。找不到的位置就是会卡住的位置，写清行号。
 
+## 七、长文实测（`examples/full`，19 段 / 39 句）
+
+跑 `python run.py --input examples/full --work w --out o` 后的实测数，写在 `result.json.stats`：
+
+| 项 | 值 | 怎么核 |
+|-|-|-|
+| segments | 19 | `stats.segments` 与 `segments.json.segments` 长度一致 |
+| sentences | 39 | `stats.sentences` 与各段 `sentences` 之和一致 |
+| coverage | 1.0 | `stats.coverage`（原文非空白字符覆盖率），<0.999 会报 Q02 |
+| cross_page | `["S017"]`（1 段） | `stats.cross_page`：跨页接续的段号，本样例含 1 处分页 |
+| pages | 2 | `stats.pages`（原文分页符计数） |
+| role 分支 | 9 支全有内容 | `阅读/解析结果.roles.branches`：title 1 / heading 7 / abstract 1 / body 5 / caption_fig 1 / caption_tab 1 / table 1 / equation 1 / reference 1 |
+
+这一跑同时抓到 1 条 `Q03 hedge`：`S003` 译文多出「似乎」（原文 `rose by 0.8%` 没有限定词），
+`checks.problems` 与 `checks.hedge` 都记了，`status=partial`。样例译文本身有这一处偏差，
+按判据就该报出来，没有为了跑绿去改样例。
+
+短样例 `examples/case`（3 段 / 4 句）走另一头：`coverage=1.0`、`cross_page=[]`、9 个 role 分支里
+只有 `body=3`，其余 8 支记 0 并在 `gaps` 写「本输入没有以下分支内容……不是漏译」。
+
 ## 输出格式
 
 ```text

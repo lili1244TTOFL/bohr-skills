@@ -13,7 +13,12 @@ description: 适用于需要按论文原章节产出可回溯结构化笔记的�
 2. **由你逐条判断，写成 `--notes <file.json>`**，文件名用 `notes.json`，每条给结论与依据，依据必须是原文子串。
 3. 再跑一次，`result.json` 的 `判断层.status` 变成 `filled`。
 
-没做第 2 步时 `判断层.status` 是 `provisional`：产物照出但判断由内置规则代行。两种情况分数不同。
+没做第 2 步（没交 `--notes`）时**不出成品**：`out/` 里只有 `status=awaiting_model_output`
+的 `result.json`；自动抽取结果只写 `work/notes_auto.json` 当材料，不进 `out/`。
+
+**块角色判断的提示在 `prompts/block_role.md`**：它要求先写四条版面假设（单栏·双栏 / 页眉页脚 / 表格是否跨页 / 标题靠编号还是字号），逐块给 `role/level/parent_section/why` 四项，解析后回填「假设是否成立」；另给三类反例（表格首列当标题、跨页续表当两个新表、双栏左右栏当上下段）与位置要求（quote 要带块 id + 页码 + span，卡片字段的 quote 必须落在同名节里）。
+
+**判断分离三段**：`work/evidence.json`（标题候选块的事实：页码、文本、编号、头部词、同名次数、是否在参考文献之后）→ `work/judgments.json`（逐条判保留 / 降级 / 未定）→ `work/recheck.json`（与 `parse.json` 里块的实际角色对账）。`result.json.判断分离` 报「判了几条 / 共几条 / 未判几条及原因」，`notes.md` 末节「本次改了什么、没改什么」的条数与 `judgments.json.total` 一一对上。
 
 ## 1 用途
 
@@ -24,7 +29,7 @@ description: 适用于需要按论文原章节产出可回溯结构化笔记的�
 | `notes.md` | 论文卡片 + 章节笔记 + 知识点清单 |
 | `notes.json` | 结构化笔记：`sections`、`card`、`knowledge` |
 | `card.json` | 五字段卡片：研究问题、数据、方法条件、主要发现、局限 |
-| `verify.json` | 判据码 N00–N05 的逐条问题清单与计数 |
+| `verify.json` | 判据码 N00–N09 的逐条问题清单与计数；`counts` 十个码全列（命中 0 也保留），`checked` 给每码查了多少项 |
 | `result.json` | 主结果、证据单位、缺口、`case_id`、`output_contract` 回显 |
 
 证据单位是块 id：`P4-12` 指第 4 页第 12 个正文块，块序按该页 kept 角色计。
@@ -47,7 +52,7 @@ description: 适用于需要按论文原章节产出可回溯结构化笔记的�
 v1 写的 `notes.json` 不是真实路径。`--notes` 指向不存在的文件时按自动模式跑，只留一条 gaps，不报错。
 
 ```bash
-# 平台形态：没给 --notes 时用内置规则抽取代行（notes_status=auto，判断层 status=provisional）
+# 平台形态：没给 --notes 就不出成品（awaiting_model_output）；自动抽取只写 work/notes_auto.json
 python run.py --input /input --work /app/work --out /app/output
 
 # 平台形态：读调用方改写后的笔记（notes_status=agent，判断层 status=filled）
@@ -77,7 +82,7 @@ python run.py --pdf examples/paper.md --work work --out output --case-id demo
 4. 仍 partial 就读 verify.json 的 problems 改锚点或删数字，回 2；超过 3 轮记 partial 并写明原因
 ```
 
-没给 `--notes` 时内置规则抽取代行（`notes_status=auto`），产物与 `--notes` 形态同构；判断层逐条 `status=provisional`，`gaps` 记一句代行说明。`--notes` 交回后判断层变 `agent`/`status=filled`。
+没给 `--notes` 就不出成品：`out/` 只有 `status=awaiting_model_output` 的 `result.json`，自动抽取结果留在 `work/notes_auto.json` 当材料。交了模型写的 `--notes` 后判断层为 `agent`/`status=filled`。
 
 ## 4 流程
 
@@ -110,7 +115,7 @@ python run.py --pdf examples/paper.md --work work --out output --case-id demo
 |-|-|
 | `case_id` | `case.json` 的 `case_id` 或 `id`；都缺用 `--case-id`，再缺用 `case` |
 | `status` | `success`（核验 0 问题且笔记非空，`auto`/`agent` 均可）、`partial`（有产物但判据未过）、`blocked`（找不到源文件） |
-| `notes_status` | `agent`（读了 `--notes` 文件，判断层 `status=filled`）或 `auto`（没给 `--notes`，内置规则抽取代行，判断层 `status=provisional`） |
+| `notes_status` | `agent`（读了模型写的 `--notes`，判断层 `status=filled`）；没给 `--notes` 时不出成品，只有 `awaiting_model_output` |
 | `source` | `path`、`n_pages`、`n_sections` |
 | `stats` | `sections`、`knowledge`、`items`（带锚点条目数）、`card_filled`（已填字段名数组）、`elapsed_s` |
 | `deliverables` | 4 个产物的 `kind`、`path`、`bytes` |
@@ -160,7 +165,7 @@ python run.py --pdf examples/paper.md --work work --out output --case-id demo
 | 情况 | 行为 | 状态 |
 |-|-|-|
 | 找不到源文件 | 写 `result.json` 与 `missing_input.md`（列出找过的后缀与要补什么），stdout 打 `{"ok":false,"status":"blocked"}`，退出码 1 | `blocked` |
-| `--notes` 路径不存在 | 静默退自动模式，`notes_status=auto`、判断层 `status=provisional`（规则代行），`gaps` 记代行一句 | 按核验结果 `success` / `partial` |
+| `--notes` 路径不存在 | 不出成品，`gaps` 指出期望路径 | `awaiting_model_output` |
 | 改稿缺 `sections`、`card`、`knowledge` | 记缺口「缺 X，回退到自动抽取」，整份回退 | 按核验结果 `success` / `partial` |
 | 改稿三键齐但 `sections` 为空 | 记 N00，核验不过 | `partial`（`agent`） |
 | 锚点越界或数字不在原文 | 记 N01 或 N02，该条目不自动改数 | `partial`（`agent`） |
@@ -178,7 +183,7 @@ python -c "import json;r=json.load(open('output/result.json',encoding='utf-8'));
 ```
 
 1. `status` 为 `success` 或 `partial`；`partial` 的 `gaps` 非空。不给 `--notes` 时，规则抽取版本核验全过即 `success`。
-2. `checks` 四项全 `ok`；另看 `verify.json.counts` 是否还有 N00、N05。
+2. `checks` 十项全 `ok`；`verify.json.counts` 列满 N00–N09（零问题也列，避免"没跑"与"跑了没命中"混淆），另看 `checked` 的分母。
 3. `output_contract` 键数等于 case 字段数；echo 全为 `partial` 时在 `gaps` 注明 pointer。
 4. 抽查 3 条 `knowledge[]`：`anchor` 的页与序号在 `parse.json` 中存在，`text` 里的数字在原文出现。
 
@@ -209,7 +214,19 @@ python -c "import json;r=json.load(open('output/result.json',encoding='utf-8'));
 | 与现成工具比，边界在哪、做不到什么 | `docs/对比与边界.md` |
 | 每条结论的出处 | `result.json` 里带出处的那几个字段，见上面的输出契约表 |
 
-## 判断层：要点分类
+## 判断层
+
+## 异常码（`result.json.异常处置` 与 `gaps` 里出现）
+
+| 码 | 类型 | 触发（实测量） | 处置 | 压状态 |
+|-|-|-|-|-|
+| E01 | 扫描件（无文字层） | 整页抽不到字符块 | 占位不猜字，页号进 `gaps`；整份无字则 `undetermined` | 是 |
+| E02 | 加密或权限受限 | pypdf 抛 `FileNotDecryptedError` / 空口令解不开 | 拒答，不试口令 | 是（refused） |
+| E03 | 双栏错序 | 块阅读顺序与栏位置矛盾的行数 >0 | 记条数与行号，交人工核对栏序 | 否 |
+| E04 | 图表公式缺失 | 图注/表注/表网格/公式块计数为 0 | 标注：图表映射留空，不编造内容 | 否 |
+| E05 | 超长文 | 页数或块数超过预算阈值 | 记规模，分页处理建议写进 `gaps` | 否 |
+| E06 | 非中文论文 | 中文字符占比 < 阈值 | 字段信号表切英文模式，`quote` 保持原文逐字 | 否 |
+：要点分类
 
 脚本切章节、给锚点；以下判断优先由调用方模型做，没有判断文件时由内置规则代行，脚本再核。
 
@@ -226,3 +243,13 @@ python -c "import json;r=json.load(open('output/result.json',encoding='utf-8'));
 `判断层` 键：`unit`、`status`、`n`/`filled`/`pending`（代行时 `pending=0`）、`provisional`、`source`、`by_field`/`by_kind`；`items[]` 每条含 `id`（`锚点@card.字段#序`）、`候选`、`规则判类`、`value`、`basis`（quote 前 100 字）、`filled_by`、`status`、`provisional`、`in_candidates`、`basis_verbatim`。
 
 `--notes` 缺、坏、缺字段按原逻辑整份回落自动抽取并记 gap，判断层跟着回到 `provisional`。
+
+## 维护
+
+| 项 | 内容 |
+|-|-|
+| 版本 | 见 `environment/resources.yaml` 的 `version`；每次改动同步递增 |
+| 更新方式 | 改 `run.py` 或 `scripts/` 后跑包内示例，`result.json` 的 `status` 与 `checks` 不变坏才保留 |
+| 维护者 | 本 Skill 由参赛者维护；问题与建议写进 `GITHUB_URL.txt` 指向的仓库 issue |
+| 反馈渠道 | 断网环境用包内 `docs/对比与边界.md` 记录已知问题；联网时用仓库 issue |
+| 已知限制 | 见 `docs/对比与边界.md` 的「边界」一节，与 `result.json` 的 `gaps` 同源 |

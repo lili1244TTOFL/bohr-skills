@@ -33,6 +33,9 @@ from pathlib import Path
 NUM = re.compile(r"\d+(?:[.,]\d+)?")
 KEEP = ("body", "caption", "table", "reference", "formula")
 SIX = ("研究问题", "数据", "方法条件", "主要发现", "结论", "局限")
+# 十项判据：N00–N09。核验跑完要逐码报「查了多少、命中几条」，不能只报有问题的码
+N_CODES = ("N00", "N01", "N02", "N03", "N04",
+           "N05", "N06", "N07", "N08", "N09")
 
 
 def _utf8() -> None:
@@ -166,7 +169,6 @@ def verify(parse: dict, notes: dict) -> dict:
         if not v.get("items") and v.get("status") not in ("not_reported", "undetermined"):
             problems.append({"code": "N04",
                              "detail": f"{field} 为空且未标 not_reported/undetermined"})
-
     # ---- N05 重复（归一化 key + 术语别名）
     seen: dict[str, str] = {}
     aliases: dict[str, str] = {}
@@ -259,10 +261,18 @@ def verify(parse: dict, notes: dict) -> dict:
         elif st == "auto" and v.get("machine_checkable") is False:
             problems.append({"code": "N09", "detail": f"{field} 有 items 但标了机器不可判"})
 
-    counts: dict[str, int] = {}
+    # 十项判据每条都跑过，counts 要把十个码全列出来：只列"有问题的码"会让
+    # 零问题时 counts={}，读的人以为核验没执行（与 change_records 的 N00–N09 自相矛盾）。
+    n_items_all = sum(1 for _ in iter_items(notes))
+    applied = {"N00": len(secs), "N01": n_items_all, "N02": n_items_all,
+               "N03": len(titles_parse), "N04": 1, "N05": n_items_all,
+               "N06": len(derived), "N07": n_items_all, "N08": len(secs),
+               "N09": len(card)}
+    counts: dict[str, int] = {c: 0 for c in N_CODES}
     for p in problems:
         counts[p["code"]] = counts.get(p["code"], 0) + 1
     return {"ok": not problems, "counts": counts, "problems": problems,
+            "n_checks": len(N_CODES), "checked": applied,
             "n_problems": len(problems), "n_sections": len(secs),
             "n_items": sum(1 for _ in iter_items(notes)),
             "sections_aligned": n03,
@@ -270,6 +280,18 @@ def verify(parse: dict, notes: dict) -> dict:
                          "ratio": round(len(common) / len(titles_parse), 4) if titles_parse else 1.0,
                          "order_ok": in_order},
             "card_filled": [k for k, v in card.items() if (v or {}).get("items")],
+            # 六字段逐项报状态：只报"有 items 的"会把 not_reported 的「结论」藏掉，
+            # 读的人以为六项都齐。这一列是 checks.字段完整.detail 的来源。
+            "card_fields": [{"字段": f,
+                             "条数": len(((card.get(f) or {}).get("items")) or []),
+                             "状态": (("filled" if ((card.get(f) or {}).get("items"))
+                                      else str((card.get(f) or {}).get("status")
+                                               or ("缺字段" if f not in card else "空"))))}
+                            for f in SIX],
+            "card_missing_fields": [f for f in SIX if f not in card],
+            "card_not_reported": [f for f in SIX
+                                  if str((card.get(f) or {}).get("status") or "")
+                                  in ("not_reported", "undetermined")],
             "n_not_reported": n_not_reported, "n_undetermined": n_undetermined,
             "n_handoff": n_handoff,
             "anchors_by_kind": anchors, "n_quote_verbatim": n_quote,

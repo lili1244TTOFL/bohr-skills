@@ -1,0 +1,21 @@
+{
+ "来源": "F:\\finalber\\09_temp\\_eval_r03\\base\\A（白模：自写 base_pipeline.py 一次跑完，未读本包；做法与自评见该目录 run_note.md）",
+ "对照侧": "本包 --stage finalize 在同一输入上的 out/result.json 与 out/bilingual.md",
+ "条件": {
+  "同一输入": "d9851798-ed847d19-1a36782c-3e881e6e（按文件名排序的四个输入文件 sha256 前 8 位；含 paper.md 1693 B、glossary.md 400 B、targets.txt 1709 B、case.json 345 B）",
+  "产出方式": "基础 Agent 不加载 Skill（自写脚本）；本侧按 SKILL.md 两段式运行，review.md 由模型写",
+  "预算": "单次",
+  "复算命令": "python examples/baseline/measure.py --base <白模产物目录> --skill <本包 out 目录>"
+ },
+ "指标": [
+  {"指标": "段数", "基础": 19, "本 Skill": 19, "方向": "持平"},
+  {"指标": "段带页码", "基础": 19, "本 Skill": 19, "方向": "持平"},
+  {"指标": "段带字符区间", "基础": 19, "本 Skill": 19, "方向": "持平"},
+  {"指标": "句数", "基础": null, "本 Skill": 39, "方向": "不可比"},
+  {"指标": "术语命中率", "基础": 1.0, "本 Skill": 1.0, "方向": "持平"},
+  {"指标": "检出问题数", "基础": 0, "本 Skill": 1, "方向": "更高"},
+  {"指标": "待确认标注条数", "基础": 4, "本 Skill": 2, "方向": "更低"},
+  {"指标": "bilingual 字节", "基础": 15871, "本 Skill": 17903, "方向": "更高"}
+ ],
+ "口径": "两侧同输入；null 表示该侧没有这个字段，不作 0 处理。段数/页码/区间来自 result.json 的 segments（基础侧）与 证据与边界.anchors（本侧）；术语率取 checks.term_rate 与 checks.term_consistency.译名命中率；检出问题数取 checks.problems 长度与 checks.n_problems；待确认标注条数取 gaps 与 uncertainty 非空项之和（基础侧）与 checks.n_manual_check（本侧）。「检出问题数 0 vs 1」的 1 条是 Q03 hedge：S003 译文多出「似乎」；白模 checks.problems 为空。「待确认标注条数 4 vs 2」说明白模列的缺口比本包多，本包这两条是 manual_check 的指代项。"
+}

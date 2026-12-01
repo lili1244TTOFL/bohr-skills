@@ -1,0 +1,38 @@
+{
+ "stage": "判断",
+ "case_id": "fmt-001",
+ "evidence": "evidence.json",
+ "total": 4,
+ "judged": 4,
+ "undecided": 0,
+ "rows": [
+  {
+   "id": "E001",
+   "decision": "保留",
+   "reason": "无假标题特征且带编号或头部词",
+   "basis": "parse.json:page 1",
+   "product_change": ""
+  },
+  {
+   "id": "E002",
+   "decision": "保留",
+   "reason": "无假标题特征且带编号或头部词",
+   "basis": "parse.json:page 1",
+   "product_change": ""
+  },
+  {
+   "id": "E003",
+   "decision": "保留",
+   "reason": "无假标题特征且带编号或头部词",
+   "basis": "parse.json:page 1",
+   "product_change": ""
+  },
+  {
+   "id": "E004",
+   "decision": "保留",
+   "reason": "无假标题特征且带编号或头部词",
+   "basis": "parse.json:page 1",
+   "product_change": ""
+  }
+ ]
+}

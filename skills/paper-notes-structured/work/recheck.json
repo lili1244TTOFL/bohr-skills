@@ -1,0 +1,38 @@
+{
+ "stage": "回核",
+ "case_id": "fmt-001",
+ "from_judgments": "judgments.json",
+ "changed": [],
+ "unchanged": [
+  {
+   "id": "E001",
+   "对象": "# Abstract",
+   "没改什么": "parse 里仍为 heading"
+  },
+  {
+   "id": "E002",
+   "对象": "## 1 Methods",
+   "没改什么": "parse 里仍为 heading"
+  },
+  {
+   "id": "E003",
+   "对象": "## 2 Results",
+   "没改什么": "parse 里仍为 heading"
+  },
+  {
+   "id": "E004",
+   "对象": "## 3 Limitations",
+   "没改什么": "parse 里仍为 heading"
+  }
+ ],
+ "pending": [],
+ "undecided": [],
+ "counts": {
+  "判了几条": 4,
+  "改了什么": 0,
+  "没改什么": 4,
+  "未判几条": 0,
+  "待改未落地": 0,
+  "与判断段一致": true
+ }
+}

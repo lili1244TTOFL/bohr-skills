@@ -1,15 +1,65 @@
 # Resource entry point: environment/resources.yaml
 # Bundled files are relative to this directory.
+
 skill: ../SKILL.md
-version: "2.0.0"
-install: 无需安装；Python 3.9+ 标准库（re/json/pathlib/argparse），无第三方依赖
-source: 随 Skill 附带，无外部下载
-conditions: 需可写工作目录；输入为配置/日志/代码/正文的目录（UTF-8 文本）；输出 md 与 tsv；运行时不联网；不解析 PDF/docx
+version: "3.2.0"
+install: 无需安装。Python 3.9+ 标准库（re/json/pathlib/argparse/html/hashlib），无第三方依赖，无网络请求。
+source: 随 Skill 附带的本地脚本与文档，无外部下载。
+conditions: 需要一个可写的工作目录与输出目录；输入为 UTF-8 文本（配置/日志/代码/说明/原稿）；PDF 与 DOCX 不解析，只提示先转文本。
+entry: ../run.py
+entry_usage: |
+  python run.py --stage evidence --input <输入目录> --work <工作目录> --out <输出目录>
+  # 调用方模型写 work/ 下四份文件
+  python run.py --stage finalize --input <输入目录> --work <工作目录> --out <输出目录>
+
 resources:
+  - ../SKILL.md
+  - ../run.py
+  - ../scripts/audit.py
+  - ../rules/writing_rules.md
+  - ../tests/run_cases.py
+  - ../tests/README.md
+  - ../examples/sample_output/methods_section.md
+  - ../examples/sample_output/evidence.md
+  - ../examples/sample_output/params.md
+  - ../examples/sample_output/review.md
+  - ../examples/sample_output/result.json
+  - ../examples/sample_output/体检.md
+  - ../examples/sample_output/README.md
+  - ../tests/fixtures/rev/manuscript_revised.md
+  - ../tests/fixtures/rev/evidence.md
+  - ../tests/fixtures/rev/params.md
+  - ../tests/fixtures/rev/review.md
+  - ../tests/fixtures/log/methods_section.md
+  - ../tests/fixtures/log/evidence.md
+  - ../tests/fixtures/log/params.md
+  - ../tests/fixtures/log/review.md
+  - ../tests/fixtures/onlyms/manuscript_revised.md
+  - ../tests/fixtures/onlyms/evidence.md
+  - ../tests/fixtures/onlyms/params.md
+  - ../tests/fixtures/onlyms/review.md
+  - ../tests/fixtures/wet/methods_section.md
+  - ../tests/fixtures/wet/evidence.md
+  - ../tests/fixtures/wet/params.md
+  - ../tests/fixtures/wet/review.md
+  - ../tests/fixtures/gen2/methods_section.md
+  - ../tests/fixtures/gen2/evidence.md
+  - ../tests/fixtures/in_only_log/run.txt
+  - ../tests/fixtures/in_only_ms/manuscript.md
+  - ../docs/对比与边界.md
+  - ../docs/notes.md
   - ../examples/call.md
   - ../examples/case/case.json
   - ../examples/case/config.yaml
   - ../examples/case/materials.md
-  - ../prompts/inspect_materials.md
-  - ../run.py
-  - ../SKILL.md
+  - ../examples/case/README.md
+  - ../examples/case/requirements.txt
+  - ../examples/case_revision/case.json
+  - ../examples/case_revision/config.yaml
+  - ../examples/case_revision/materials.md
+  - ../examples/case_revision/manuscript.md
+  - ../examples/wet_lab/case.json
+  - ../examples/wet_lab/materials.md
+  - ../examples/wet_lab/README.md
+  - ../GITHUB_URL.txt
+  - ../environment/resources.yaml

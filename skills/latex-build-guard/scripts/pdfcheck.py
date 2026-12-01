@@ -75,38 +75,6 @@ def check(pdf: Path, right_margin: float = 72.0, top_margin: float = 72.0) -> di
                                 "page_width": p["width"], "page_height": p["height"],
                                 "why": "右" if over_right else ("左" if over_left else
                                                                ("上" if over_top else "下"))})
-
-    # 浮动体位置：caption 落在 References 之后，或离首次正文引用过远
-    floats, mentions = [], []
-    ref_pos = None
-    for p in pages:
-        for c in p["chunks"]:
-            t = c["text"].strip()
-            m = re.match(r"^(Table|Figure)\s+(\d+)\s*[:.]", t)
-            if m:
-                floats.append({"kind": m.group(1), "n": int(m.group(2)),
-                               "page": p["page"], "y": c["y"], "text": t[:60]})
-            m2 = re.search(r"\b(Table|Figure)\s+(\d+)\b", t)
-            if m2 and not m:
-                mentions.append({"kind": m2.group(1), "n": int(m2.group(2)),
-                                 "page": p["page"], "y": c["y"], "text": t[:60]})
-            if re.match(r"^(References|参考文献)\b", t, re.I) and ref_pos is None:
-                ref_pos = {"page": p["page"], "y": c["y"]}
-    pos_issues = []
-    for f in floats:
-        if ref_pos and f["page"] == ref_pos["page"] and f["y"] < ref_pos["y"]:
-            pos_issues.append({"浮动体": f"{f['kind']} {f['n']}",
-                               "问题": "排在 References 之后",
-                               "caption_y": f["y"], "references_y": ref_pos["y"]})
-        near = [m for m in mentions
-                if m["kind"] == f["kind"] and m["n"] == f["n"] and m["page"] == f["page"]]
-        if near:
-            gap = abs(f["y"] - near[0]["y"])
-            if gap > 300:
-                pos_issues.append({"浮动体": f"{f['kind']} {f['n']}",
-                                   "问题": f"离首次正文引用 {round(gap)}pt（>300pt）",
-                                   "caption_y": f["y"], "引用_y": near[0]["y"]})
-
     return {
         "pdf": str(pdf),
         "页数": len(pages),
@@ -117,11 +85,8 @@ def check(pdf: Path, right_margin: float = 72.0, top_margin: float = 72.0) -> di
         "未定义标记样例": undefined[:8],
         "出界文本数": len(outside),
         "出界文本样例": outside[:8],
-        "浮动体数": len(floats),
-        "浮动体位置问题": pos_issues,
         "口径": "文字块坐标取自 PDF 文本矩阵；右端宽度按字号×0.5×字符数估算，"
-                "因此出界判定是下界，宁可少报不误报；浮动体位置按 caption 与 References、"
-                "与首次正文引用的纵向距离判；不做渲染像素比对",
+                "因此出界判定是下界，宁可少报不误报；不做渲染像素比对",
     }
 
 

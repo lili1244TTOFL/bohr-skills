@@ -28,6 +28,10 @@ FIELDS = ("question", "data", "method", "finding", "conclusion", "limitation")
 FIELD_CN = {"question": "研究问题", "data": "数据", "method": "方法条件",
             "finding": "主要发现", "conclusion": "结论", "limitation": "局限"}
 CARD_ORDER = tuple(FIELD_CN[f] for f in FIELDS)
+# 章节角色的中文说法：归纳句里不能出现 intro/method 这种内部码
+ROLE_CN = {"intro": "引言/开场", "method": "方法", "result": "结果", "discussion": "讨论",
+           "conclusion": "结论", "related": "相关工作", "abstract": "摘要",
+           "limitation": "局限", "background": "背景", "other": "其他"}
 
 # 字段信号：键是字段，值是「规则名 → 正则」。规则名进 why.rule，供独立复核。
 SIGNALS: dict[str, dict[str, str]] = {
@@ -618,15 +622,38 @@ def build(parse: dict) -> tuple[dict, dict]:
 
 
 # ---------------------------------------------------------------- 落盘渲染
+def section_summary(s: dict, knows: list) -> str:
+    """章节的中文一句话归纳：只用本节数出来的东西拼，不猜内容。
+
+    归纳句是为了「可继续使用」：一句话说清这节是什么、抽出几条什么，后面接原句 quote 与锚点。
+    抽不出的部分如实说没抽到，不补写。
+    """
+    role = ROLE_CN.get(str(s.get("role") or ""), s.get("role") or "未定角色")
+    cands = s.get("candidates") or {}
+    have = [(FIELD_CN[f], len(cands.get(f) or [])) for f in FIELDS if cands.get(f)]
+    kinds: dict[str, int] = {}
+    for k in knows or []:
+        kinds[str(k.get("kind") or "其他")] = kinds.get(str(k.get("kind") or "其他"), 0) + 1
+    parts = [f"本节是{role}节", f"{s.get('n_paras', 0)} 段 {s.get('n_tables', 0)} 表"]
+    parts.append("抽出 " + "、".join(f"{cn} {n} 条" for cn, n in have) if have
+                 else "六类字段都没抽到候选（见「未报告与无法判断」）")
+    if kinds:
+        parts.append("知识点 " + "、".join(f"{k} {n}" for k, n in
+                                       sorted(kinds.items(), key=lambda kv: -kv[1])))
+    return "；".join(parts) + "。"
+
+
 def to_markdown(res: dict) -> str:
     card = res.get("card") or {}
     secs = res.get("sections") or []
     know = res.get("knowledge") or []
     conf = res.get("conflicts") or []
     cov = res.get("coverage") or {}
+    n_handoff = sum(len((obj or {}).get("handoff") or []) for obj in (card or {}).values())
     lines = ["# 结构化笔记", ""]
     lines.append(f"> 版本 {res.get('meta', {}).get('version', '2.0.0')}｜"
-                 f"{len(secs)} 节｜{len(know)} 条知识点｜{len(conf)} 个待核对点｜"
+                 f"{len(secs)} 节｜{len(know)} 条知识点｜{len(conf)} 个多值/极性待核对点｜"
+                 f"{n_handoff} 条未报告交接｜"
                  f"标题覆盖 {cov.get('ratio', 0):.0%}｜证据单位：块 id + 字符区间")
     lines.append("")
     lines.append("## 论文卡片（六字段，可并排比较）")
@@ -661,6 +688,10 @@ def to_markdown(res: dict) -> str:
     for s in secs:
         lines.append(f"### {s['sec_id']} {s['title']}（p.{s['page']} · role={s.get('role')}"
                      f" · {s.get('n_paras')} 段 · {s.get('n_tables')} 表）")
+        # 先给一句中文归纳，再给原句 quote 与锚点：先看懂这节讲什么，再去核原句
+        kn_sec = [k for k in know
+                  if k.get("sec_id") == s.get("sec_id") or k.get("section") == s.get("title")]
+        lines.append(f"- 归纳：{section_summary(s, kn_sec)}")
         basis = s.get("role_basis") or {}
         if basis:
             lines.append(f"- 角色依据：{basis.get('source')} {basis.get('match') or basis.get('field') or ''}")

@@ -1,0 +1,76 @@
+{
+ "case_id": "graph-demo",
+ "图谱版本": "base-1",
+ "说明": "基础 Agent 直读 primary-material.json / secondary-material.json / corpus-manifest.json 写出的图谱；每节点每边带 source_id + paragraph_id + 原文短引；未做实体规范化算法，别名合并只列候选并写依据。",
+ "papers": [
+  {"source_id": "primary", "doi": "10.1000/example.primary", "title": "Fine-tuning BERT for text classification (example material)", "authors": "Example A, Example B"},
+  {"source_id": "secondary", "doi": "10.1000/example.secondary", "title": "Comparing BERT and GNN baselines (example material)", "authors": "Example C, Example D"}
+ ],
+ "nodes": [
+  {"id": "P1", "type": "论文", "name": "Fine-tuning BERT for text classification", "source_id": "primary", "paragraph_id": "JATS-P-0007", "quote": "We fine-tune BERT on SST-2 and report accuracy of 0.91"},
+  {"id": "P2", "type": "论文", "name": "Comparing BERT and GNN baselines", "source_id": "secondary", "paragraph_id": "JATS-P-0012", "quote": "We evaluate BERT on SST-2 as well"},
+  {"id": "M1", "type": "方法", "name": "BERT", "aliases": ["BERT"], "source_id": "primary", "paragraph_id": "JATS-P-0007", "quote": "We fine-tune BERT on SST-2"},
+  {"id": "M2", "type": "方法", "name": "transformer encoder", "source_id": "primary", "paragraph_id": "JATS-P-0008", "quote": "The transformer encoder is trained with a contrastive learning objective"},
+  {"id": "M3", "type": "方法", "name": "contrastive learning", "source_id": "primary", "paragraph_id": "JATS-P-0008", "quote": "contrastive learning objective on Wikitext"},
+  {"id": "M4", "type": "方法", "name": "CNN baseline", "source_id": "primary", "paragraph_id": "JATS-P-0009", "quote": "BERT outperforms the CNN baseline on SST-2 by 2.1 accuracy points"},
+  {"id": "M5", "type": "方法", "name": "attention", "source_id": "primary", "paragraph_id": "JATS-P-0011", "quote": "attention accounts for most of the gain"},
+  {"id": "M6", "type": "方法", "name": "graph neural network baseline", "aliases": ["graph neural network"], "source_id": "secondary", "paragraph_id": "JATS-P-0013", "quote": "A graph neural network baseline is used for the retrieval task on MS MARCO"},
+  {"id": "T1", "type": "任务", "name": "SST-2 情感分类", "source_id": "primary", "paragraph_id": "JATS-P-0007", "quote": "report accuracy of 0.91 in our classification experiments"},
+  {"id": "T2", "type": "任务", "name": "MS MARCO 检索", "source_id": "secondary", "paragraph_id": "JATS-P-0013", "quote": "the retrieval task on MS MARCO"},
+  {"id": "D1", "type": "数据集", "name": "SST-2", "source_id": "primary", "paragraph_id": "JATS-P-0007", "quote": "We fine-tune BERT on SST-2"},
+  {"id": "D2", "type": "数据集", "name": "Wikitext", "source_id": "primary", "paragraph_id": "JATS-P-0008", "quote": "contrastive learning objective on Wikitext"},
+  {"id": "D3", "type": "数据集", "name": "MS MARCO", "source_id": "secondary", "paragraph_id": "JATS-P-0013", "quote": "the retrieval task on MS MARCO"},
+  {"id": "D4", "type": "数据集", "name": "annotated corpus（本体，第一篇）", "source_id": "primary", "paragraph_id": "JATS-P-0010", "quote": "Our annotated corpus contains 12 000 abstracts from computational linguistics"},
+  {"id": "D5", "type": "数据集", "name": "annotated corpus（第二篇所称，同名未合并）", "source_id": "secondary", "paragraph_id": "JATS-P-0017", "quote": "The annotated corpus is released with sentence-level classification labels"},
+  {"id": "R1", "type": "指标", "name": "accuracy 0.91", "source_id": "primary", "paragraph_id": "JATS-P-0007", "quote": "report accuracy of 0.91"},
+  {"id": "R2", "type": "指标", "name": "2.1 accuracy points", "source_id": "primary", "paragraph_id": "JATS-P-0009", "quote": "outperforms the CNN baseline on SST-2 by 2.1 accuracy points"},
+  {"id": "R3", "type": "指标", "name": "F1 scores", "source_id": "secondary", "paragraph_id": "JATS-P-0012", "quote": "report F1 scores across datasets"},
+  {"id": "C1", "type": "结论", "name": "attention 承担 SST-2 上的大部分增益", "source_id": "primary", "paragraph_id": "JATS-P-0011", "quote": "We find that attention accounts for most of the gain on SST-2 classification"},
+  {"id": "C2", "type": "结论", "name": "GNN 在 MS MARCO 上未提升 F1", "source_id": "secondary", "paragraph_id": "JATS-P-0014", "quote": "the graph neural network does not improve F1 on MS MARCO in our replication"},
+  {"id": "C3", "type": "结论", "name": "BERT 从 contrastive learning 受益（SST-2 消融）", "source_id": "secondary", "paragraph_id": "JATS-P-0016", "quote": "Our ablation confirms that BERT benefits from contrastive learning on SST-2"},
+  {"id": "A1", "type": "外述来源", "name": "Devlin et al.", "source_id": "primary", "paragraph_id": "JATS-P-0009", "quote": "Devlin et al. reported that BERT outperforms the CNN baseline"}
+ ],
+ "edges": [
+  {"id": "E1", "type": "使用", "source": "P1", "target": "M1", "source_id": "primary", "paragraph_id": "JATS-P-0007", "quote": "We fine-tune BERT on SST-2", "方向": "P1 -> M1"},
+  {"id": "E2", "type": "评价于", "source": "P1", "target": "T1", "source_id": "primary", "paragraph_id": "JATS-P-0007", "quote": "on SST-2 and report accuracy of 0.91 in our classification experiments", "方向": "P1 -> T1"},
+  {"id": "E3", "type": "报告", "source": "P1", "target": "R1", "source_id": "primary", "paragraph_id": "JATS-P-0007", "quote": "report accuracy of 0.91", "方向": "P1 -> R1"},
+  {"id": "E4", "type": "测量于", "source": "R1", "target": "D1", "source_id": "primary", "paragraph_id": "JATS-P-0007", "quote": "on SST-2 and report accuracy of 0.91", "方向": "R1 -> D1"},
+  {"id": "E5", "type": "使用", "source": "P1", "target": "D1", "source_id": "primary", "paragraph_id": "JATS-P-0007", "quote": "fine-tune BERT on SST-2", "方向": "P1 -> D1"},
+  {"id": "E6", "type": "训练于", "source": "M2", "target": "M3", "source_id": "primary", "paragraph_id": "JATS-P-0008", "quote": "trained with a contrastive learning objective", "方向": "M2 -> M3"},
+  {"id": "E7", "type": "使用", "source": "M2", "target": "D2", "source_id": "primary", "paragraph_id": "JATS-P-0008", "quote": "contrastive learning objective on Wikitext", "方向": "M2 -> D2"},
+  {"id": "E8", "type": "转述他人结果", "source": "A1", "target": "R2", "source_id": "primary", "paragraph_id": "JATS-P-0009", "quote": "Devlin et al. reported that BERT outperforms the CNN baseline on SST-2 by 2.1 accuracy points", "方向": "A1 -> R2", "条件": "作者转述，非本篇实验；不得当作本篇自证结果"},
+  {"id": "E9", "type": "优于", "source": "M1", "target": "M4", "source_id": "primary", "paragraph_id": "JATS-P-0009", "quote": "BERT outperforms the CNN baseline on SST-2", "方向": "M1 -> M4", "条件": "转述 Devlin et al.，评价数据集 SST-2"},
+  {"id": "E10", "type": "拥有", "source": "P1", "target": "D4", "source_id": "primary", "paragraph_id": "JATS-P-0010", "quote": "Our annotated corpus contains 12 000 abstracts", "方向": "P1 -> D4"},
+  {"id": "E11", "type": "归因", "source": "C1", "target": "M5", "source_id": "primary", "paragraph_id": "JATS-P-0011", "quote": "attention accounts for most of the gain on SST-2 classification", "方向": "C1 -> M5"},
+  {"id": "E12", "type": "属于", "source": "C1", "target": "T1", "source_id": "primary", "paragraph_id": "JATS-P-0011", "quote": "the gain on SST-2 classification", "方向": "C1 -> T1"},
+  {"id": "E13", "type": "评价于", "source": "P2", "target": "T1", "source_id": "secondary", "paragraph_id": "JATS-P-0012", "quote": "We evaluate BERT on SST-2 as well", "方向": "P2 -> T1"},
+  {"id": "E14", "type": "报告", "source": "P2", "target": "R3", "source_id": "secondary", "paragraph_id": "JATS-P-0012", "quote": "report F1 scores across datasets", "方向": "P2 -> R3"},
+  {"id": "E15", "type": "使用", "source": "P2", "target": "M6", "source_id": "secondary", "paragraph_id": "JATS-P-0013", "quote": "A graph neural network baseline is used", "方向": "P2 -> M6"},
+  {"id": "E16", "type": "用于任务", "source": "M6", "target": "T2", "source_id": "secondary", "paragraph_id": "JATS-P-0013", "quote": "used for the retrieval task on MS MARCO", "方向": "M6 -> T2"},
+  {"id": "E17", "type": "使用", "source": "T2", "target": "D3", "source_id": "secondary", "paragraph_id": "JATS-P-0013", "quote": "the retrieval task on MS MARCO", "方向": "T2 -> D3"},
+  {"id": "E18", "type": "未提升", "source": "M6", "target": "R3", "source_id": "secondary", "paragraph_id": "JATS-P-0014", "quote": "the graph neural network does not improve F1 on MS MARCO", "方向": "M6 -> R3", "条件": "限定在 MS MARCO、本篇复现（in our replication）"},
+  {"id": "E19", "type": "支持", "source": "P2", "target": "C2", "source_id": "secondary", "paragraph_id": "JATS-P-0014", "quote": "does not improve F1 on MS MARCO in our replication", "方向": "P2 -> C2"},
+  {"id": "E20", "type": "比较", "source": "M1", "target": "M6", "source_id": "secondary", "paragraph_id": "JATS-P-0015", "quote": "We compare BERT with the graph neural network baseline", "方向": "M1 <-> M6", "条件": "under the same tokenizer；比较条件只到分词器，未说明其他设置相同"},
+  {"id": "E21", "type": "支持", "source": "P2", "target": "C3", "source_id": "secondary", "paragraph_id": "JATS-P-0016", "quote": "Our ablation confirms that BERT benefits from contrastive learning on SST-2", "方向": "P2 -> C3"},
+  {"id": "E22", "type": "受益于", "source": "M1", "target": "M3", "source_id": "secondary", "paragraph_id": "JATS-P-0016", "quote": "BERT benefits from contrastive learning on SST-2", "方向": "M1 -> M3"},
+  {"id": "E23", "type": "发布", "source": "P2", "target": "D5", "source_id": "secondary", "paragraph_id": "JATS-P-0017", "quote": "The annotated corpus is released with sentence-level classification labels", "方向": "P2 -> D5"}
+ ],
+ "merge_candidates": [
+  {"候选": "BERT", "出现在": ["primary:JATS-P-0007", "secondary:JATS-P-0012"], "节点": ["M1"], "依据": "两篇写法与缩写一致（BERT），且第二篇明确说 evaluate BERT on SST-2 as well。", "决定": "合并成 M1"},
+  {"候选": "SST-2", "出现在": ["primary:JATS-P-0007", "secondary:JATS-P-0012"], "节点": ["D1"], "依据": "两篇都点名 SST-2 作为评价集；只合并数据集节点，指标（accuracy vs F1）不合并。", "决定": "合并成 D1"},
+  {"候选": "annotated corpus", "出现在": ["primary:JATS-P-0010", "secondary:JATS-P-0017"], "节点": ["D4", "D5"], "依据": "第一篇说 12 000 条 computational linguistics 摘要，第二篇只说出带句级分类标签；同名但条数、领域、用途都对不上，不能证明是同一物理语料。", "决定": "不合并，保留 D4 / D5"},
+  {"候选": "contrastive learning", "出现在": ["primary:JATS-P-0008", "secondary:JATS-P-0016"], "节点": ["M3"], "依据": "第一篇把 contrastive learning 当作 encoder 的训练目标（Wikitext），第二篇只有消融结论（SST-2）；名称相同但角色与数据集不同。", "决定": "方法名共用一个 M3，结论 C1 / C3 不合并"}
+ ],
+ "queries": [
+  {"q": "两篇里 BERT 在 SST-2 上分别报告了什么？", "结果": ["primary 报 accuracy 0.91（P0007）", "secondary 报 F1（P0012），未给具体数值"], "证据": ["JATS-P-0007", "JATS-P-0012"], "不确定": "secondary 的 F1 数值在本材料里没有写出，图上不补数字。"},
+  {"q": "GNN 在 MS MARCO 上是否提升 F1？", "结果": ["secondary 说未提升（P0014），限定为本篇复现"], "证据": ["JATS-P-0014"], "不确定": "只有一篇给出该结论，不能推广到其他数据集或其他 GNN 设置。"},
+  {"q": "SST-2 上的增益被归因于什么？", "结果": ["primary 归因于 attention（P0011）；secondary 的消融指向 contrastive learning（P0016）"], "证据": ["JATS-P-0011", "JATS-P-0016"], "不确定": "两篇归因对象不同，也不在同一实验条件下，图上并列而不合并成一条结论。"},
+  {"q": "BERT 与 GNN 的比较在什么条件下做的？", "结果": ["secondary：same tokenizer（P0015）"], "证据": ["JATS-P-0015"], "不确定": "除分词器外的训练/评测设置材料未写，不能声称条件完全一致。"}
+ ],
+ "边界": [
+  "材料为示例文本（DOI 前缀 10.1000），非真实论文；不复述材料外的常识。",
+  "位置只到 JATS 段落 ID，本材料没有 PDF 页码，不写页码。",
+  "别名/全称只按材料里出现的写法处理，不做外部知识补全（例如未把 transformer encoder 等同于 BERT 以外的模型）。",
+  "转述（Devlin et al.）与本篇自证结果分开标注，不合并成同一结论。"
+ ]
+}

@@ -1,0 +1,11 @@
+{
+ "说明": "白模（基础 Agent）在同输入 case2 上的产物，原样收录，供 run.py 算 baseline 对照",
+ "unit": "input_sha1 = 抽取后正文的 sha1；与本包 inputs.documents[].sha1 相同才自动对照",
+ "cases": {
+  "case2": {
+   "input_sha1": "9d1f9b999e7a4fb4b574e30eaf594fd8b512fd96",
+   "result": "case2_result.json",
+   "来源": "09_temp/_eval_r14/base/case2/result.json（38537B）"
+  }
+ }
+}

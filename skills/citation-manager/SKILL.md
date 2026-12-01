@@ -1,261 +1,201 @@
 ---
 name: citation-manager
-description: 适用于需要给中英文论文补引用、重排编号、合并重复文献或核对正文与文献表的场景：输入 docx/md 稿件加 BibTeX/RIS 文献库，输出带正常上标编号的可编辑稿与 GB/T 7714—2015 文献表。句子分流与句—库匹配无模型输出时用内置规则替身，照样出成品。不做联网核验条目真伪。
+description: 适用于给中英文论文补引用、重排编号、合并重复文献、核对正文与文献表的场景：输入 docx 稿件加 BibTeX/RIS/EndNote 文献库，两段式——脚本取证出可改的稿件文本，调用方模型判断哪句要引、配哪篇、文献表怎么排，脚本再把模型改后的文本写回 docx 并复核。判断归调用方模型，脚本只取材料与复核，不代写成品。
 ---
 
-# 引用管理
+# 引用管理（判断归你，脚本只取材料与复核）
 
-## 必做步骤：判断由调用方模型完成
+## 1 用途与适用条件
 
-你自己就是执行这个 Skill 的模型，判断由你做，脚本只准备材料与核对结果。
-
-1. 先跑一次，得到工作单（待判断条目逐条列出，见 `rules/judgment.md`）。
-2. **由你逐条判断，写成 `--judgments <file.json>`**，文件名用 `judgments.json`，每条给结论与依据，依据必须是原文子串。
-3. 再跑一次，`result.json` 的 `判断层.status` 变成 `filled`。
-
-没做第 2 步时 `判断层.status` 是 `provisional`：产物照出但判断由内置规则代行。两种情况分数不同。
-
-## 1 用途
-
-输入一份稿件与一个文献库，输出可继续编辑的引用成品：
-
-- `<原文件名>_cited.docx`：上标 `[n]` 已插入的可编辑稿
-- `numbering.tsv` / `refs_rendered.txt`：序号、条目、锚点与重建的文献表
-- `report.json`、`result.json`：逐项检查结果与契约回显
-
-不做：
-
-- 不联网核验条目真伪，不解析 DOI 真值（只做形态检查）。
-- 不处理著者-出版年制的脚注形式。
-- 不改正文文字，只改引用标记与文献表，只插标记与重建文献表。
-
-## 2 适用条件
+你就是执行这个 Skill 的模型。判断全归你：哪句要挂引用、挂在哪个位置、配哪条文献、文献表怎么排、哪两条要合并、哪条交作者。脚本只做两件事：第一段把材料摆好，第二段把你改后的文本写回 docx 并跑机械核验。
 
 | 适合 | 不适合 |
 |-|-|
-| `.docx` / `.md` 稿件，含或不含原有 `[n]` 标记 | 无正文的纯文献库整理 |
-| `.bib` / `.ris`，可多份 | 非学术文本（公文、新闻、产品文档） |
-| 目标规范为 GB/T 7714—2015 顺序编码制，或 APA 7 / IEEE | 需要真实 DOI 核验的场景 |
-| 需要去重合并、编号连锁更新 | 手绘图表内容识别 |
+| 有 docx 稿件（或 md 稿，`scripts/caseinput.py` 会先转 docx）与 `.bib` / EndNote / RIS 文献库 | 只有 PDF 没有可编辑稿：先拿到源码或 docx |
+| 要补引用、改号、合并重复条目、按 GB/T 7714-2015 / APA 7 / IEEE 出文献表 | 要判文献内容真伪：本包只取 DOI/题名事实，不替你下真伪结论 |
+| 要逐条留下「这句为什么挂这条」的记录 | 公式语义、图片内容识别 |
 
-## 3 调用
+## 2 调用：两段式
 
 ```bash
-# 平台形态：读 /input（case.json + task.md + 稿件 + 文献库），写 /app/output
-python run.py --input /input --work /app/work --out /app/output
+# 第一段：只取材料，不出成品
+python run.py --stage evidence --input /input --work /app/work --out /app/output
 
-# 本地形态
-python run.py --docx manuscript.docx --refs refs.txt --lib library.bib \
-              --work work --out output --case-id case01
+# （中间由你改稿、写文献表、写依据与状态——见第 3 节）
 
-# 重放已有两次模型输出（不花模型请求）
-python run.py --docx manuscript.docx --refs refs.txt --lib library.bib \
-              --work work --out output --no-model \
-              --pass1 work/pass1_out.txt --match work/pass3_match.txt
+# 第二段：只复核，把成果写回 docx
+python run.py --stage finalize --input /input --work /app/work --out /app/output
 ```
 
-`--lib` 可省：只给 `--refs` 时先落一个空库，第 2 步把稿件原有文献表并进去当库用（`gaps` 写明「库内 N 条均来自稿件文献表」）。术语表 `rules/glossary_zh_en.md` 解析到 0 条时同样记 `gaps`，不静默失效。
+第一段 stdout 报 `paragraphs` / `sentences` / `entries` / `cite_candidates`；第二段报 `status` / `problems` / `entries` / `markers` / `mismatch`。
 
-本 Skill 有两步本来靠模型判断（句子分流、句—库匹配）。**不给模型输出也不会停**：句子分流有内置规则替身；句—库匹配优先用调用方判断，没有判断文件时按候选最高分代行并标 `provisional`（见 §13 判断层）。`gaps` 记明哪一步是规则做的。要更高精度时再按下面循环交模型输出：
+## 3 六步
+
+| 步 | 做什么 | 产物 | 判定 |
+|-|-|-|-|
+| 1 | 跑第一段 | `work/manuscript.md`、`work/library.md`、`work/candidates.tsv`、`work/guide.md`、`work/project.json` | stdout `status=awaiting_model_output` |
+| 2 | 读 `/input/task.md` 全文、`case.json`、`work/guide.md`、`work/manuscript.md`、`work/library.md` | 无 | 能说出这篇要挂几处、哪些句是自有内容 |
+| 3 | 改 `work/manuscript.md`：在该挂的位置写 `[n]`，编号按首次出现从 1 排；只加标记，不改原文措辞、不改行首 `[Pnnn]` | 改后的 `manuscript.md` | 每处 `[n]` 对得上一条文献；原句一字未改 |
+| 4 | 写 `work/references.md`：按目标样式逐条渲染，一行一条 `[n] 条目文本` | `references.md` | 字段按类型齐全（作者/题名/年/出处/卷期页/DOI） |
+| 5 | 写 `work/evidence.md`（句子片段 → 编号 → 依据）与 `work/review.md`（状态 / 表外情形 / 交作者项） | 两份 md | 三节齐全；没挂引用的段落、库里没用上的条目都要写一句理由；判不了的写 `partial` 并写明缺什么 |
+| 6 | 跑第二段，看 `out/result.json` 的 `体检.未过项` | `out/` 下 docx、`refs_rendered.txt`、`result.json` | 未过项不空就回第 3 步改，再跑第二段 |
+
+三条禁止：不许把「脚本代行」写成 `success`；不许改 `manuscript.md` 里的原文措辞；不许把「需作者决定」的项当已处理。
+
+## 4 三个文件怎么写
+
+### 4.1 `work/manuscript.md`
 
 ```text
-1. run.py --input /input                                 → 得到 work/pass1_input.txt
-2. 按 prompts/pass1_sentence_triage.md 逐句分流，写 work/pass1_out.txt
-   每行：uid|类别|理由码|句首
-3. run.py --input /input --pass1 work/pass1_out.txt      → 得到 work/match_input.tsv
-4. 两种选法任选：写 judgments.json（uid→ids），或按 prompts/pass3_match.md 写 pass3 文件
-   5a. run.py --input /input --pass1 … --judgments judgments.json   → 产出成品
-   5b. run.py --input /input --pass1 … --match work/pass3_match.txt → 产出成品
-6. 第 2/4 步输出不合规时按校验报码重做，最多 3 轮
+[P004] 睡眠是维持认知功能的基础生理过程。已有研究表明，慢性睡眠限制会导致注意力和执行功能下降。Smith 等[1] 对 1 200 名成年人进行了两周追踪……
+[P005] 睡眠限制范式最早由 Van Dongen 等[2] 系统化……
 ```
 
-内置替身（确定性，逐条记入 `result.json.规则命中`）：
+- 行首 `[Pnnn]` 是段落锚点，脚本靠 `work/manuscript_pids.json` 找 docx 段落；不要改、不要删、不要自己造段。
+- 行内是原文：措辞一字不改，只在需要来源的句子末尾或句中插 `[n]`；一句多引写 `[1,2]`，连续多篇写 `[3-5]`。
+- 原稿里已有的 `[n]` 可以挪位置、改编号、删掉；摘要、关键词、致谢、作者简介不挂；自有数据与自有方法不挂。
 
-| 缺什么 | 替身怎么算 | 产物 |
-|-|-|-|
-| `--pass1` 句子分流 | 已有 `[n]` 标记→`CITE`；方法节→`OWN`（伦理资助→`STRUCT`）；结果节→`OWN`；他人研究线索→`CITE`；其余→`AMBIG` | `pass1.txt` |
-| `--match` / `--judgments` 句—库匹配 | 有判断文件用判断；没有则按语义分取候选首位（0.30/0.18 分 H/M/L，无候选 `NONE`），逐句标 `provisional`，候选与分数写进 `out/match_worklist.md` | `pass3_auto.txt`（含代行标记） |
+### 4.2 `work/references.md`
 
-## 4 流程
-
-| 步 | 脚本 | 花模型 | 做什么 |
-|-|-|-|-|
-| 0 读输入 | `caseinput.py` | 否 | `/input` → `case_id`、`output_contract`、稿件、文献库 |
-| 1 建库 | `mklib.py` | 否 | `.bib`/`.ris` → `library.json` + TSV |
-| 2 并库查重 | `ingest_refs.py` | 否 | 稿件文献表 + 库 → `library_merged.json` + `orig_map.json` |
-| 2b DOI 形态检查 | `doi_check.py` | 否 | 库 → `doi_status.json`（`--online` 才联网） |
-| 3 关键词 | `keywords.py` | 否 | 库 → 关键词、索引、查重候选 |
-| 4 分句编号 | `pass1_prep.py` | 否 | 正文 → `prep.json` + `pass1_input.txt` |
-| 5 句子分流 | 内置规则（`prompts/pass1_sentence_triage.md` 可选） | 否 | 编号句 → `uid\|类别\|理由码\|句首`；无模型输出时走内置替身 |
-| 6 候选检索 | `match_candidates.py` | 否 | prep + 分流 + 库 → `match_input.tsv` |
-| 7 句—库匹配 | 内置规则（`prompts/pass3_match.md` 可选） | 否 | 句子 + 候选 + 库 → `uid\|编号\|置信度\|依据`；无模型输出时走内置替身 |
-| 8 编号重排 | `renumber.py` | 否 | 匹配表 + 库 + `orig_map` → `numbering.json` |
-| 9 写入 docx | `insert_refs.py` | 否 | 原稿 + numbering → `*_cited.docx` |
-| 9b 图表编号 | `captions.py` | 否 | `--renumber-captions` 时重排图表式编号 |
-| 10 成品校验 | `check_refs.py` | 否 | 编号、上标、列表、首现顺序、图表与附录引用 |
-| 11 文献表复查 | `check_gbt.py` | 否 | GB/T 样式下的条目格式 |
-
-可选步骤：`export.py`（`--export bib,ris` 回写标准化库）、`captions.py`（`--renumber-captions` 重排图表式编号）、`preview.py`（渲染 PDF/PNG 预览，依赖 LibreOffice）、`check_pass2.py`（校验库整理输出）、`pdftext.py`（PDF 取文本，供 `.pdf` 稿件转换）、`styles.py`（生成/检查上标与标题样式）。
-
-规则与提示词：
-
-| 文件 | 用途 |
-|-|-|
-| `rules/paper_sections.md` | 章节引用表、中英信号词、9 问决策树、理由码 |
-| `rules/gbt7714.md` | 类型标识、条目骨架、作者与标点规则 |
-| `rules/glossary_zh_en.md` | 中英术语，用于中文句子匹配英文题名 |
-| `prompts/pass1_sentence_triage.md` | 第 5 步句子分流的提示词 |
-| `prompts/pass3_match.md` | 第 7 步句—库匹配的提示词 |
-| `prompts/pass2_library.md` | 可选的库整理提示词（不传 `--lib-triage` 时不使用） |
-
-## 5 判定口径
-
-| 组 | 判据 |
-|-|-|
-| 分流 | 摘要、关键词、题名不标注；软件、仪器、统计工具不引 |
-| 归属 | 本文数据/结论/方法 → `OWN`；他人数据、方法、标准、数据集 → `CITE` |
-| 位置 | 已有 `[n]` 原位保留只换号；新增编号挂在句中已命中的成分之后 |
-| 顺序 | 按正文**首现顺序**编号，句内按锚点位置排 |
-| 合并 | 以库内条目为准；同一文献一个编号，同位置多篇合集 `[1]`/`[1,3]`/`[1-3]` |
-
-错误码分两组，码表由脚本持有，不在此重复：
-
-- 条目格式：检查码定义见 `scripts/check_gbt.py`（error 影响退出码，warn/info 只提示）
-- 成品一致性：检查码定义见 `scripts/check_refs.py`（编号连续、上标、首现顺序、图表题注）
-
-## 6 输出契约
-
-`result.json` 字段：
-
-| 字段 | 含义 |
-|-|-|
-| `case_id` | 取自 `case.json`；缺失用目录名并记 `gaps` |
-| `status` | `success`（成品写出且各分项检查过）/ `partial`（成品在但有缺口）/ `blocked`（缺稿件或缺必需步骤） |
-| `deliverables` | 产物路径 → 是否真实生成 |
-| `fact_source_map` | 数字、引用、关键论断 → 来源条目或原稿位置 |
-| `evidence`（并入 `fact_source_map`） | 单位 `paragraph`：段落号 + 句内偏移 + uid；每条引用可回指原文 |
-| `version_boundary` | 改动差异、人工确认项、材料缺口 |
-| `规则命中` | 句子分流与句—库匹配用了哪条替身规则，逐句记类别/理由码/候选分 |
-| `checks` | 分项检查的 `ok` 与 `detail` |
-| `gaps` | 缺口清单，每条可执行 |
-| `output_contract` | 按字段名显式回显，不用关键词猜 |
-| `output_contract_echo` | 每字段填充状态 `full` / `partial` / `pointer` |
-
-平台字段到产物的显式映射：
-
-| platform 字段 | 回显内容 | 状态 |
-|-|-|-|
-| 目标产物 | `*_cited.docx` 与 `refs_rendered.txt` | `full` |
-| 事实与来源映射 | `numbering.tsv` 的「首现句 + 锚点 + 条目」列 | `full` |
-| 版本与边界 | `changelog.md` 与 `gaps`、`uncertainty` | `full` |
-
-`version_boundary` 与 `uncertainty` 同时写顶层字段，便于按名取值。
-
-## 检查码与判据
-
-全部检查码、判据与落点见 `rules/codes.md`。
-
-## 8 异常处理
-
-| 情况 | 行为 | 状态 |
-|-|-|-|
-| 缺稿件 | 写 `result.json` + `missing_input.md`（列出找过的后缀与要补什么） | `blocked` |
-| 缺 `--pass1` / `--match` 模型输出 | 用内置规则替身（见 §3），成品照出，`gaps` 与 `规则命中` 记明 | `success`（各检查过） |
-| 缺稿件原有文献表 | 跳过并库只用库；无映射的标记记 `unmapped_markers` | `partial` |
-| 库内找不到对应条目 | 匹配给 `NONE`，文献表不新增，记 `dropped_ids` | `partial` |
-| 条目字段缺失 | 照常渲染，交给条目检查组报码，不猜值 | `partial` |
-| docx 段落与 prep 文本不一致 | 拒绝写入该段并报 `mismatch` | `partial` |
-| 编号冲突或重复 | 成品检查组报码，列入 `gaps` | `partial` |
-| 模型输出格式错 | 校验脚本报码，按循环重做该步 | `partial` |
-
-## 9 自查与预算
-
-```bash
-python run.py --input /input --work /app/work --out /app/output
-python scripts/check_pass3.py pass3.txt --pass1 pass1.txt --lib work/library_merged.json
-python scripts/check_gbt.py --refs output/refs_rendered.txt --json /tmp/gbt.json
-python scripts/check_refs.py --docx output/*_cited.docx --numbering work/numbering.json
-python -c "import json;r=json.load(open('output/result.json'));print(r['status'],r['checks'],r['gaps'])"
+```text
+[1] ZHANG Q, LI W. Sleep restriction and working memory: a meta-analysis of effect sizes[J]. Sleep Medicine Reviews, 2019, 46: 1-12. DOI:10.1016/j.smrv.2019.03.002.
+[2] VAN DONGEN H P A, MAISLIN G. The cumulative cost of additional wakefulness[J]. Sleep, 2003, 26(2): 117-126.
 ```
 
-1. `check_pass3.py` 退出码 0（CITE 句不漏不重、编号在库内、置信度合法）
-2. `check_refs.py` 退出码 0（编号连续、上标、列表升序、首现顺序）
-3. `report.json` 的 error 级条目为 0
-4. 抽查 3 条 `numbering.tsv`，「首现句」能在稿件里找到
-5. 不给 `--pass1`/`--match` 也跑一遍：必须真出 `*_cited.docx`，`status=success`，`规则命中` 有逐句记录
+编号从 1 连续到 N，与正文标记一一对应；条目从 `work/library.md` 取，不编造库外文献；库里重复条目合并成一条并在 `evidence.md` 写合并依据。
 
-预算：建库、切句、重排、校验、两次内置替身均为纯本地处理，无模型请求。要更高精度时再交两次模型请求（分流 + 匹配），重试按循环上限 3 轮，最坏 6 次，低于 64 次上限。50 页量级本地处理 < 10 s。
+### 4.3 `work/evidence.md` 与 `work/review.md`
 
-## 10 题目对齐
+```text
+| 句子片段（20 字内，逐字） | 编号 | 依据（库里的 key、题名、DOI、命中词） |
+|-|-|-|
+| 已有研究表明，慢性睡眠限制会 | [1] | zhang2019：元分析，同自变量同类结果 |
+```
 
-| 评分轴 | 机制 | 落在哪里 | 自查 |
+```text
+## 自报状态
+状态：success | partial | blocked
+理由：一句话
+
+## 表外情形
+| 位置 | 情形 | 我怎么判的 | 依据 |
+
+## 交作者项
+| 位置 | 缺什么 | 为什么不能替你补 |
+```
+
+`状态` 只能你写：改完且未过项为空写 `success`；有未过项或交作者项写 `partial`；缺稿件/缺文献库写 `blocked`。表外情形可以 0 条，但要写依据。
+
+## 5 状态与对账
+
+| 情况 | 脚本行为 |
+|-|-|
+| `manuscript.md` 与取证时逐字节相同 | `status=awaiting_model_output`，脚本不代写 |
+| `manuscript.md` 里没有任何 `[n]` | 同上 |
+| `review.md` 没有 `状态：` 行 | 按 `partial` 记，并在 `gaps` 写明「状态只能由模型写」 |
+| 你写 `success` 而体检有未过项 | `体检.与模型状态不符=true`，`status` 仍是 `success`，脚本不改 |
+| 你写 `partial` | 原样记 `partial` |
+
+## 6 检查口径（脚本只报事实）
+
+| 检查 | 口径 |
+|-|-|
+| 编号连续 | 正文出现过的编号去重后应为 1..N |
+| 首现递增 | 编号按正文首次出现顺序递增 |
+| 标记↔条目 | 每个编号在 `references.md` 有条目；条目没被引用记提示 |
+| 原文未改 | 去掉 `[n]` 后每段与 docx 原文逐字一致，不一致报 error 并跳过该段 |
+| 上标数 | 写回 docx 后上标 run 数等于正文标记数 |
+| 条目字段 | 按 GB/T 7714-2015 查作者/题名/年/出处等字段（`scripts/check_gbt.py`） |
+| 成品内部对照 | `scripts/render_audit.py`：A 文献表每条回溯到库、逐项比年份/刊名/卷/期号/页/DOI/出版地出版社、比作者姓、查 et al./等 是否保留、查标点与作者体例；B docx 段落（去掉上标）与 `manuscript.md`（去掉 `[n]`）逐段比、上标序列与标记序列比、docx 文献节与 `refs_rendered.txt` 逐条比；C 文献表顺序与正文首现比 |
+
+## 输出（第二段落盘）
+
+| 文件 | 内容 | 谁产出 |
+|-|-|-|
+| `out/<原文件名>_cited.docx` | 上标 `[n]` 已插入、文末文献表已按你的 `references.md` 重写的可编辑稿 | 脚本按你的稿写回 |
+| `out/refs_rendered.txt` | 文献表纯文本（`[n] 条目`），供复核 | 脚本从 `references.md` 生成 |
+| `out/preview/<稿名>.pdf` | 成品 PDF 预览（有 LibreOffice/Word 时生成；没有就 `版本与边界.预览` 报 unavailable） | 脚本渲染 |
+| `out/result.json` | 三个中文字段 + `体检` + `gaps` + `steps` | 脚本汇总 |
+| `out/report.md` | 状态、未过项、缺口的人读版 | 脚本汇总 |
+
+## 7 预算
+
+两段都是纯本地、零模型请求；请求只花在你读材料与改稿上。`work/candidates.tsv` 只当词面参考，不要求逐条抄；先通读 `manuscript.md` 一次定哪些句要挂，再一次改完。题面给 64 次请求上限，本包用不到那么多。
+
+## 8 异常与限制
+
+| 情况 | 表现与处置 |
+|-|-|
+| 输入目录没有 docx/md 稿 | 第一段报 `blocked`，`gaps` 写「没找到稿件」；补稿件后重跑 |
+| 只给 `refs.txt` 没有 `.bib` | 第一段记 `gaps`「文献表条目仍需从 .bib/导出文件补」；把文献库补进输入重跑 |
+| 文献库字段缺（无 DOI/卷期页） | 不让编造；`references.md` 照实渲染，缺字段在 `evidence.md` 或 `review.md` 写明 |
+| 离线环境 | 默认不联网；要给 DOI 事实加 `--online-doi`，取不到就在 `review.md` 写「DOI 未核验」 |
+| 平台固定案例 | 参赛者拿不到，只用 `examples/` 与自造输入验证 |
+| 目标样式 | 只做 GB/T 7714-2015、APA 7、IEEE（`--style`） |
+| 公式与图片 | 不解析公式语义、不读图片里的文字 |
+
+## 9 自查
+
+交之前逐条过：
+
+1. `manuscript.md` 里每个 `[n]` 都能在 `references.md` 找到同号条目？
+2. 编号是不是按首次出现从 1 连续？
+3. 去掉 `[n]` 后，每段和 docx 原文是否一字不差？
+4. `evidence.md` 是否覆盖了正文所有编号，且句子片段是逐字复制？
+5. `review.md` 的状态与体检的未过项是否对得上（有未过项就不该写 `success`）？
+6. `python tests/run_cases.py` 是否 0 失败？
+
+## 10 包内文件
+
+| 文件 | 作用 |
+|-|-|
+| `run.py` | 两段式入口：`--stage evidence` 取材料，`--stage finalize` 复核并写回 |
+| `SKILL.md` | 本文件 |
+| `environment/resources.yaml` | 资源入口：版本、安装、条件、文件清单 |
+| `scripts/manuscript_text.py` | docx ↔ 可改稿件文本：`--emit` 出 `manuscript.md` 与段号表，`--apply` 把 `[n]` 写回上标 |
+| `scripts/pass1_prep.py` | 拆段拆句、标章节、`--verify` 校验分流结果 |
+| `scripts/caseinput.py` | 读 `/input`：找 docx、md 转 docx、找 `refs.txt` 与文献库 |
+| `scripts/mklib.py` | 建文献库：解析 `.bib` / EndNote / RIS |
+| `scripts/ingest_refs.py` | 把稿件原有文献表并进库 |
+| `scripts/dedupe_audit.py` | 去重候选与判据码（只给证据，合并由你定） |
+| `scripts/doi_check.py` | 取 DOI/Crossref 事实（`--online` 才联网） |
+| `scripts/match_candidates.py` | 逐句词面候选与分值（材料，不是结论） |
+| `scripts/check_gbt.py` | 按 GB/T 7714-2015 查条目字段 |
+| `scripts/docx_io.py` | docx 读写与上标插入的底层函数 |
+| `scripts/render_audit.py` | 成品内部逐项对照：文献表↔库、正文↔docx、编号↔首现 |
+| `scripts/preview.py` | 把成品 docx 渲染成 PDF 预览（LibreOffice/Word COM，都没有就报 unavailable） |
+| `rules/codes.md` | 证据与问题的编码说明 |
+| `rules/gbt7714.md` | GB/T 7714-2015 渲染与字段要求 |
+| `rules/glossary_zh_en.md` | 中英题名/术语对照（去重与检索用） |
+| `rules/paper_sections.md` | 章节判定与「该不该挂引用」的判据参考 |
+| `examples/call.md` | 最小调用示例与示意输出 |
+| `examples/sample.md` | 示例稿；`examples/make_docx.py` 把它转 docx |
+| `examples/refs.txt` | 示例稿的原有文献表 |
+| `examples/lib/enw_sample.txt` | EndNote 导出样例（字段映射用） |
+| `examples/lib/REFERENCE.md` | 文献库字段说明 |
+| `examples/case.json` | 示例 `output_contract`，演示契约回显 |
+| `tests/run_cases.py` | 两段式回归四案；`tests/README.md` 写每个案子与夹具口径 |
+| `docs/对比与边界.md` | 与基础 Agent 的边界、判断归属、改前改后对照 |
+| `docs/notes.md` | 变更记录（4.0.0 起为模型主管版） |
+
+## 11 case_id 与 output_contract
+
+- `case_id`：第一段从 `--input` 的 `case.json` 读 `case_id`，读不到就用稿件文件名；第二段把它原样写进 `result.json.case_id`，不改写。
+- `output_contract`：把 `case.json` 的 `output_contract` 原样搬进 `result.json.output_contract`，另在 `output_contract_echo` 里逐键报档位。字段与档位的显式映射：
+
+| 平台字段 | result.json 键 | 内容 | 档位 |
 |-|-|-|-|
-| 挂得对 | 9 问决策树 + 句中锚点，不挂段末 | `numbering.tsv` 的「首现句」列 | 第 9 节第 4 条 |
-| 编得顺 | 首现顺序重排 + 上标写入 + 图表题注连锁 | `check_refs.py` 分项 | 第 9 节第 2 条 |
-| 收得净 | 三级判据合并，每次合并写依据 | `ingest_refs.py` 的 `basis` | 抽查 `library_merged.json` |
-| 对得上 | 句—库匹配给置信度与依据 | `pass3_match.txt` 第 3、4 列 | 第 9 节第 1 条 |
+| 目标产物 | `目标产物` | 交付物清单（`cited_manuscript` / `reference_list` / 三份 md） | full |
+| 事实与来源映射 | `事实与来源映射` | `evidence.md` 解析出的逐条证据行（句子片段 + 编号 + 依据） | full |
+| 版本与边界 | `版本与边界` | `status` + `changes` + `未过项` + `提示` + `gaps` + 状态校验说明 | full |
 
-## 六类动作覆盖
+三个中文字段在 `result.json` 顶层都有实体值（不是指针）：缺哪个就记 `partial` 并在 `gaps` 写明缺什么。
 
-题目把这项任务拆成六类动作。逐条说明本 Skill 做不做、落在哪。
-
-| 动作 | 本 Skill | 落在哪 |
-|-|-|-|
-| 引用插入位置 | 做 | `scripts/pass1_prep.py` 定句级锚点，`scripts/insert_refs.py` 按锚点插入 |
-| 编号更新 | 做 | `scripts/renumber.py` 重排，`numbering.tsv` 记录首现顺序 |
-| 文献去重 | 做 | `scripts/ingest_refs.py` + `scripts/match_candidates.py` 归并同一条目 |
-| 格式转换与字段补齐 | 部分 | `scripts/check_gbt.py` 按 GB/T 7714 校验并补字段；不支持 APA/EndNote 导出 |
-| 来源核验与一致性 | 部分 | `scripts/doi_check.py` 校验 DOI 可达性，`scripts/check_refs.py` 校验正文—列表一致；不做联网全文比对 |
-| 交付可编辑成品 | 做 | `out/*_cited.docx`，并生成渲染预览供人工核对 |
-
-不做的部分会在 `gaps` 与 `uncertainty` 里逐条写明，不静默省略。
-
-## 题目对齐（写作04）
-
-| 关注点 | 本 Skill 的机制 | 落在哪 |
-|-|-|-|
-| 挂得对 | 逐句判定是否需要来源，引用插到论断句而非段末 | `pass1` 分诊 → `report.json` 的句级位置 |
-| 编得顺 | 插入/删除/调序后重排编号，正文标记与文末列表同步 | `scripts/renumber.py`、`changelog.md` |
-| 收得净 | 中英文题名、预印本与正式版、多库导出按判据合并并给依据 | `scripts/ingest_refs.py`、合并依据写入 changelog |
-| 对得上 | 条目真实性、元数据字段、正文论断与所引文献主题匹配 | `scripts/check_refs.py`、`pass3` 匹配结果 |
-
-## 契约字段映射
-
-| 字段 | 来源 |
-|-|-|
-| 目标产物 | `deliverables`（成品稿件与文献表路径） |
-| 事实与来源映射 | `fact_source_map`（每条引用的匹配依据与改动记录） |
-| 版本与边界 | `version_boundary`（缺口、未确认项、改动清单） |
-
-## 辅助脚本
-
-| 脚本 | 作用 |
-|-|-|
-| scripts/check_style.py | 按目标样式渲染并检查必备字段（DOI、卷期页、类型标识），输出逐条合规率 |
-| scripts/coverage_report.py | 统计引用覆盖：哪些论断有引用、哪些 bib 条目未被引 |
-| scripts/dedupe_audit.py | 去重决策审计：合并依据与保留分离的理由 |
-| scripts/provenance.py | 记录输入文件的 sha256 与来源 |
-| scripts/verify_sources.py | 正文论断与所引条目的主题匹配核验 |
-| scripts/score_run.py | 汇总本次运行的量化指标 |
-
-## 值不值得看，看这两个文件
-
-| 想知道的 | 看哪 |
-|-|-|
-| 与现成工具比，边界在哪、做不到什么 | `docs/对比与边界.md` |
-| 每条结论的出处 | `result.json` 里带出处的那几个字段，见上面的输出契约表 |
-
-## 判断层
-
-拆分、匹配、分组、改写、归类这类判断由调用方模型做；脚本只准备候选、核验结果。
-字段、填写格式、核验码与示例见 `rules/judgment.md`。
-
-## 维护信息
+## 12 维护
 
 | 项 | 值 |
 |-|-|
-| 版本 | 3.2.0（与 `environment/resources.yaml` 的 `version` 同步） |
-| 维护者 | 本包作者 |
-| 变更记录 | 见 `docs/notes.md` |
-| 依赖 | Python 3.10+ 标准库；无网络依赖（`--online-doi` 显式开启才联网） |
-| 适用范围 | GB/T 7714—2015 顺序编码制、APA 7、IEEE；BibTeX 库与 Markdown 稿 |
+| 版本 | 4.0.3（与 `environment/resources.yaml` 的 `version` 同步） |
+| 调用方模型 | DeepSeek Harness（ds）；判断归模型，脚本只复核 |
+| 回归 | `python tests/run_cases.py`（四案，见 `tests/README.md`） |
+| 变更 | `docs/notes.md` 的 4.0.0 一节写了这一版改了什么 |

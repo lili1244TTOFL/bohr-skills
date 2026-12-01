@@ -1,15 +1,17 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""tests/run_cases.py — 两段式回归。
+"""tests/run_cases.py — v5 两段式回归（材料 / 模型产物 / 复核三块）。
 
 对 tests/cases/<名>/ 每个案子：
   1. 把 *.tex.txt / *.bib.txt 还原成 *.tex / *.bib（包内只许五种扩展名，故源码存为 .txt）；
-  2. 跑 --stage evidence，比对主文件与缺陷码；
-  3. 若案子带 fixture_fixed.tex.txt 与 fixture_review.md，就当模型产物放进 work/seed，
-     跑 --stage finalize --no-compile，比对 status / 未处置 / error 残留 / 与模型状态不符。
+  2. 跑 --stage evidence，比对主文件、初检条数与码集合；
+  3. 有 fixture_findings.md 时，把它与 fixture_review.md 当模型产物放进 work/，
+     把 fixed/ 或 fixture_fixed.tex.txt 当改后稿，跑 --stage finalize，比对
+     status / findings / extra / unmentioned / unlanded / residue_error / mismatch / fixed 是否产出；
+     没有夹具的案子（如 no_model）直接跑 finalize，验 blocked 且不出成品。
 
 用法：
-  python tests/run_cases.py            # 跑全部
+  python tests/run_cases.py            # 跑全部（不编译）
   python tests/run_cases.py --keep     # 保留临时目录
   python tests/run_cases.py --compile  # finalize 段真编译（本机要有 TeX）
 """
@@ -104,27 +106,29 @@ def main(argv: list[str] | None = None) -> int:
         rc, so = run_stage(["--stage", "evidence", "--input", str(inp),
                             "--work", str(work), "--out", str(out), "--no-compile"])
         check(rc == 0, f"evidence 退出码 {rc}", fails)
-        defects = json.loads((work / "defects.json").read_text(encoding="utf-8"))
-        codes = sorted({p.get("code") for p in defects.get("problems") or []})
-        if exp.get("main"):
-            check(defects.get("case_id") is not None, "defects.json 缺 case_id", fails)
+        scan = json.loads((work / "scan.json").read_text(encoding="utf-8"))
+        codes = sorted({p.get("code") for p in scan.get("problems") or []})
         proj = json.loads((work / "project.json").read_text(encoding="utf-8"))
         if exp.get("main"):
             check(proj.get("main") == exp["main"],
                   f"主文件识别 {proj.get('main')} != {exp['main']}", fails)
-        if exp.get("defects") is not None:
-            check(defects.get("n_problems") == exp["defects"],
-                  f"缺陷数 {defects.get('n_problems')} != {exp['defects']}", fails)
-        if exp.get("defect_codes"):
-            missing = [c for c in exp["defect_codes"] if c not in codes]
+        if exp.get("scan_defects") is not None:
+            check(scan.get("n_problems") == exp["scan_defects"],
+                  f"初检条数 {scan.get('n_problems')} != {exp['scan_defects']}", fails)
+        if exp.get("scan_codes"):
+            missing = [c for c in exp["scan_codes"] if c not in codes]
             check(not missing, f"缺期望码 {missing}（实得 {codes}）", fails)
-        fin_expected = exp.get("finalize")
-        review = case_dir / "fixture_review.md"
-        if fin_expected and review.is_file():
+
+        fin = exp.get("finalize")
+        findings_fix = case_dir / "fixture_findings.md"
+        review_fix = case_dir / "fixture_review.md"
+        if fin:
             main_rel = proj.get("main") or "paper.tex"
-            if not apply_fixture(case_dir, work / "seed", main_rel):
-                pass
-            shutil.copyfile(review, work / "review.md")
+            has_model = findings_fix.is_file() and review_fix.is_file()
+            if has_model:
+                apply_fixture(case_dir, work / "seed", main_rel)
+                shutil.copyfile(findings_fix, work / "findings.md")
+                shutil.copyfile(review_fix, work / "review.md")
             fin_args = ["--stage", "finalize", "--input", str(inp),
                         "--work", str(work), "--out", str(out)]
             if not a.compile:
@@ -132,21 +136,38 @@ def main(argv: list[str] | None = None) -> int:
             rc2, so2 = run_stage(fin_args)
             check(rc2 == 0, f"finalize 退出码 {rc2}", fails)
             res = json.loads((out / "result.json").read_text(encoding="utf-8"))
-            chk = res.get("体检") or {}
-            if "status" in fin_expected:
-                check(res.get("status") == fin_expected["status"],
-                      f"status {res.get('status')} != {fin_expected['status']}", fails)
-            if "uncovered" in fin_expected:
-                check(chk.get("未处置") == fin_expected["uncovered"],
-                      f"未处置 {chk.get('未处置')} != {fin_expected['uncovered']}", fails)
-            if "residue_error" in fin_expected:
-                got = (chk.get("修复稿残留") or {}).get("error")
-                check(got == fin_expected["residue_error"],
-                      f"error 残留 {got} != {fin_expected['residue_error']}", fails)
-            if "mismatch" in fin_expected:
-                check(chk.get("与模型状态不符") == fin_expected["mismatch"],
-                      f"与模型状态不符 {chk.get('与模型状态不符')} != {fin_expected['mismatch']}",
+            chk = res.get("复核") or {}
+            if "status" in fin:
+                check(res.get("status") == fin["status"],
+                      f"status {res.get('status')} != {fin['status']}", fails)
+            if "fixed_exists" in fin:
+                got = (out / "fixed.tex").is_file()
+                check(got == fin["fixed_exists"],
+                      f"fixed.tex 存在={got} != {fin['fixed_exists']}", fails)
+            if "findings" in fin:
+                check(chk.get("模型发现") == fin["findings"],
+                      f"findings {chk.get('模型发现')} != {fin['findings']}", fails)
+            if "extra" in fin:
+                check(len(chk.get("模型额外发现") or []) == fin["extra"],
+                      f"额外发现 {len(chk.get('模型额外发现') or [])} != {fin['extra']}", fails)
+            if "unmentioned" in fin:
+                check(len(chk.get("脚本初检未提及") or []) == fin["unmentioned"],
+                      f"初检未提及 {len(chk.get('脚本初检未提及') or [])} != {fin['unmentioned']}",
                       fails)
+            if "unmentioned_error" in fin:
+                check(chk.get("脚本初检未提及_error") == fin["unmentioned_error"],
+                      f"初检未提及 error {chk.get('脚本初检未提及_error')} != "
+                      f"{fin['unmentioned_error']}", fails)
+            if "unlanded" in fin:
+                check(len(chk.get("已改未落地") or []) == fin["unlanded"],
+                      f"已改未落地 {len(chk.get('已改未落地') or [])} != {fin['unlanded']}", fails)
+            if "residue_error" in fin:
+                got = (chk.get("复检残留") or {}).get("error")
+                check(got == fin["residue_error"],
+                      f"error 残留 {got} != {fin['residue_error']}", fails)
+            if "mismatch" in fin:
+                check(chk.get("与模型状态不符") == fin["mismatch"],
+                      f"与模型状态不符 {chk.get('与模型状态不符')} != {fin['mismatch']}", fails)
             print(f"[{case_dir.name}] finalize: {so2[:200]}")
         status = "PASS" if not fails else "FAIL"
         print(f"[{case_dir.name}] evidence: {so[:200]}")

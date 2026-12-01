@@ -1,0 +1,101 @@
+{
+ "stage": "判断",
+ "case_id": "fmt-001",
+ "evidence": "evidence.json",
+ "total": 13,
+ "judged": 13,
+ "undecided": 0,
+ "rows": [
+  {
+   "id": "E001",
+   "decision": "需改",
+   "reason": "引用的键在 bib 里不存在：改键或由作者补条目",
+   "basis": "draft.md:L4",
+   "product_change": ""
+  },
+  {
+   "id": "E002",
+   "decision": "需改",
+   "reason": "引用的键在 bib 里不存在：改键或由作者补条目",
+   "basis": "draft.md:L4",
+   "product_change": ""
+  },
+  {
+   "id": "E003",
+   "decision": "需改",
+   "reason": "引用的键在 bib 里不存在：改键或由作者补条目",
+   "basis": "draft.md:L4",
+   "product_change": ""
+  },
+  {
+   "id": "E004",
+   "decision": "需改",
+   "reason": "引用的键在 bib 里不存在：改键或由作者补条目",
+   "basis": "draft.md:L7",
+   "product_change": ""
+  },
+  {
+   "id": "E005",
+   "decision": "需改",
+   "reason": "引用的键在 bib 里不存在：改键或由作者补条目",
+   "basis": "draft.md:L7",
+   "product_change": ""
+  },
+  {
+   "id": "E006",
+   "decision": "需改",
+   "reason": "引用的键在 bib 里不存在：改键或由作者补条目",
+   "basis": "draft.md:L7",
+   "product_change": ""
+  },
+  {
+   "id": "E007",
+   "decision": "需改",
+   "reason": "引用的键在 bib 里不存在：改键或由作者补条目",
+   "basis": "draft.md:L10",
+   "product_change": ""
+  },
+  {
+   "id": "E008",
+   "decision": "需改",
+   "reason": "引用的键在 bib 里不存在：改键或由作者补条目",
+   "basis": "draft.md:L10",
+   "product_change": ""
+  },
+  {
+   "id": "E009",
+   "decision": "需改",
+   "reason": "引用的键在 bib 里不存在：改键或由作者补条目",
+   "basis": "draft.md:L10",
+   "product_change": ""
+  },
+  {
+   "id": "E010",
+   "decision": "需改",
+   "reason": "候选键不在 bib，不能挂",
+   "basis": "draft.md:L10",
+   "product_change": "revised.md 该句补上 @li2020、@wang2021、@chen2019"
+  },
+  {
+   "id": "E011",
+   "decision": "需改",
+   "reason": "正文引了 bib 里没有的键",
+   "basis": "draft.md",
+   "product_change": ""
+  },
+  {
+   "id": "E012",
+   "decision": "需改",
+   "reason": "正文引了 bib 里没有的键",
+   "basis": "draft.md",
+   "product_change": ""
+  },
+  {
+   "id": "E013",
+   "decision": "需改",
+   "reason": "正文引了 bib 里没有的键",
+   "basis": "draft.md",
+   "product_change": ""
+  }
+ ]
+}

@@ -1,0 +1,1 @@
+Reaction time rose by 0.8% under load.

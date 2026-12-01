@@ -7,14 +7,19 @@
   },
   "expect": {
     "main": "paper.tex",
-    "defect_codes": ["T01", "T02", "T05", "T06", "T09", "T10"],
-    "defects": 6,
+    "scan_codes": ["S01", "S02", "S04", "T01", "T02", "T05", "T06", "T09", "T10"],
+    "scan_defects": 10,
     "finalize": {
       "status": "success",
-      "uncovered": 0,
-      "residue_error": 1,
-      "mismatch": true
+      "findings": 8,
+      "extra": 1,
+      "unmentioned": 2,
+      "unmentioned_error": 2,
+      "unlanded": 0,
+      "residue_error": 0,
+      "mismatch": true,
+      "fixed_exists": true
     },
-    "note": "模型写了 success，但 T10 那处实际没改：脚本应报与模型状态不符=true，status 仍是模型写的 success（脚本不改）"
+    "note": "模型写了 success，但 paper.tex:12 的缺宏包/缺图两条初检 error 没进 findings：脚本应报 脚本初检未提及_error=2、与模型状态不符=true，status 仍是模型写的 success（脚本不改）"
   }
 }

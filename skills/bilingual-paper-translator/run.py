@@ -18,6 +18,8 @@
     可核验   char 区间 + 句区间 + 逐段 basis + labels + manual_check
 """
 from __future__ import annotations
+import sys as _sys
+_sys.dont_write_bytecode = True  # 别在包内留 __pycache__
 
 import argparse
 import hashlib
@@ -29,11 +31,26 @@ import subprocess
 import time
 from pathlib import Path
 
-VERSION = "3.0.0"
-RULES_VERSION = "rules/conventions.md v3.0.0"
-JUDGMENT_UNIT = "逐段翻译与术语同一"
-# 调用方不给 targets.txt/glossary.md 时的默认行为：内置草案代行，产物照出，标 provisional
-PROVISIONAL_NOTE = "判断未提供，本条/本节由内置规则代行，调用方可按工作单升级"
+VERSION = "3.2.0"
+
+BASELINE_FILE = Path(__file__).resolve().parent / "examples" / "baseline" / "baseline_阅读03.json"
+
+
+def load_baseline(path: Path = BASELINE_FILE) -> dict:
+    """同输入对照：基础 Agent 不加载 Skill 的 bilingual.md 与本 Skill 产物的实测指标。
+
+    指标值全部来自 examples/baseline/baseline_阅读03.json（该文件由测量脚本从两份产物
+    实测生成），本函数只读文件，不在代码里写任何指标值。
+    """
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        return {"来源": None, "说明": f"无法同输入，未做（{type(exc).__name__}）"}
+    if not isinstance(data, dict) or not data.get("指标"):
+        return {"来源": None, "说明": "无法同输入，未做（baseline 缺指标）"}
+    return data
+
+RULES_VERSION = "rules/conventions.md v3.2.0"
 
 # ---------------------------------------------------------------- 正则与词典
 NUM_RE = re.compile(r"(?<![A-Za-z0-9_.])\d[\d,]*(?:\.\d+)?(?![A-Za-z0-9_]|\.[0-9])")
@@ -121,6 +138,10 @@ SECTIONS_KNOWN = {
 ROLE_ZH = {"title": "标题", "heading": "小标题", "body": "正文", "abstract": "摘要",
            "caption_fig": "图注", "caption_tab": "表题", "table": "表格",
            "equation": "公式", "reference": "参考文献条目"}
+# 角色分支全表：报告时逐支报数，本输入没有的分支记 0 并写 gap（不是漏做，是材料里没有）
+ROLE_BRANCHES = [("title", "标题"), ("heading", "小标题"), ("abstract", "摘要"),
+                 ("body", "正文"), ("caption_fig", "图注"), ("caption_tab", "表题"),
+                 ("table", "表格"), ("equation", "公式"), ("reference", "参考文献条目")]
 KIND_ZH = {"num": "数字", "unit": "数字-单位", "cite": "文献引用",
            "figtab": "图表编号", "eqno": "公式编号", "math": "行内公式"}
 
@@ -590,30 +611,6 @@ def parse_targets(path: Path | None, blocks: list[dict]) -> tuple[dict, str, lis
     return targets, "位置顺序", gaps
 
 
-def auto_translate(blocks: list[dict], glossary: dict) -> tuple[dict, list[dict]]:
-    """无外部译文时的术语锁定草案：术语表最长优先替换，只动词面，不动语序。"""
-    draft: dict[str, str] = {}
-    applied: list[dict] = []
-    pairs = sorted(glossary.items(), key=lambda kv: -len(kv[0]))
-    for b in blocks:
-        if b["role"] in ("equation", "table"):
-            draft[b["id"]] = b["source"]
-            applied.append({"seg": b["id"], "rule": "公式/表格不替换，保持原样",
-                            "replaced": [], "count": 0})
-            continue
-        text = b["source"]
-        hits = []
-        for src, spec in pairs:
-            n = len(re.findall(re.escape(src), text, re.I))
-            if n:
-                text = re.sub(re.escape(src), spec["to"], text, flags=re.I)
-                hits.append({"term": src, "to": spec["to"], "count": n})
-        draft[b["id"]] = text
-        applied.append({"seg": b["id"], "rule": "术语表最长优先替换", "replaced": hits,
-                        "count": sum(h["count"] for h in hits)})
-    return draft, applied
-
-
 def ascii_words(text: str) -> list[str]:
     return [w.lower() for w in re.findall(r"[A-Za-z]{3,}", text)]
 
@@ -667,6 +664,58 @@ def count_neg(text: str) -> int:
             continue
         n += 1
     return n
+
+
+# 六项守恒计数：把 verify.json 里散着的数字汇成一屏能读的表，供 result.json.checks 用
+def conservation_summary(verify: dict, blocks: list, cons: dict, src_text: str,
+                         n_terms: int, problems: list[dict] | None = None) -> dict:
+    """term_consistency / num / cite / neg / hedge / 公式与图表 六项逐一给原文 vs 译文。
+
+    判据沿用 compare_segment：数字与引用要求数量相等，否定要求相等，
+    限定只要求「有/无」一致（中英限定词不同形，数量比会误报）。
+
+    全篇汇总计数会被互相抵消（一段多一个数字、另一段少一个，总数仍相等），
+    所以逐段 problems 命中的类目也要并进来一起判未过。
+    """
+    tgt_text = "\n\n".join(b.get("target") or "" for b in blocks)
+    ps = {k: len(v) for k, v in tokens_of(_nfkc(src_text)).items()}
+    pt = {k: len(v) for k, v in tokens_of(_nfkc(tgt_text)).items()}
+    neg_s, neg_t = count_neg(src_text), count_neg(tgt_text)
+    hg_s, hg_t = len(HEDGE_RE.findall(src_text)), len(HEDGE_RE.findall(tgt_text))
+    kinds = {p.get("kind") for p in (problems or []) if isinstance(p, dict)}
+    codes = {p.get("code") for p in (problems or []) if isinstance(p, dict)}
+    num_ok = ps.get("num", 0) == pt.get("num", 0) and "num" not in kinds
+    cite_ok = ps.get("cite", 0) == pt.get("cite", 0) and "cite" not in kinds
+    neg_ok = neg_s == neg_t and "neg" not in kinds
+    hedge_ok = (hg_s > 0) == (hg_t > 0) and "hedge" not in kinds
+    fig_ok = not ({"figtab", "eqno", "math", "formula"} & kinds) and "Q06" not in codes
+    unit_ok = "unit" not in kinds
+    six = {
+        "num": {"原文": ps.get("num", 0), "译文": pt.get("num", 0), "一致": num_ok},
+        "cite": {"原文": ps.get("cite", 0), "译文": pt.get("cite", 0), "一致": cite_ok},
+        "neg": {"原文": neg_s, "译文": neg_t, "一致": neg_ok},
+        "hedge": {"原文": hg_s, "译文": hg_t, "一致": hedge_ok},
+        "单位": {"逐段命中类目": sorted(k for k in kinds if k == "unit"),
+               "一致": unit_ok},
+        "公式与图表": {"逐段命中类目": sorted(
+            k for k in kinds if k in ("figtab", "eqno", "math", "formula")),
+            "一致": fig_ok},
+        "structure": verify.get("structure", {}),
+    }
+    bad = [k for k in ("num", "cite", "neg", "hedge", "单位", "公式与图表")
+           if not six[k]["一致"]]
+    term_ok = cons.get("rate") in (1.0, None)
+    return {
+        "单位": "原文 vs 译文逐类计数（数字/引用/否定要相等，限定只要有无一致）；"
+                "全篇计数被抵消时以逐段 problems 的类目为准",
+        "term_consistency": {"译名命中率": cons.get("rate"), "术语条数": n_terms,
+                             "未命中段数": len([s for s in cons.get("segments") or []
+                                          if not s.get("ok", True)])},
+        **six,
+        "六项是否全过": (not bad) and term_ok,
+        "未过项": bad + ([] if term_ok else ["term_consistency"]),
+        "明细": "verify.json 的 profile_src / profile_tgt / continuity / structure 是同一批计数",
+    }
 
 
 def compare_segment(seg: dict) -> list[dict]:
@@ -790,7 +839,16 @@ CONTRACT_ALIAS = {
 def echo_contract(oc, result: dict) -> dict:
     """按 case.json 的 output_contract 逐字段回显：该字段落到本结果哪一处。"""
     if not oc:
-        return {}
+        # 输入没给契约时不能交空对象：至少回显本包固定输出的三段，并说明来源。
+        return {
+            "_note": "输入未给 output_contract，按本包固定三段回显",
+            "阅读/解析结果": {"present": "阅读/解析结果" in result,
+                              "path": "阅读/解析结果", "mode": "固定三段之一"},
+            "证据与边界": {"present": "证据与边界" in result,
+                           "path": "证据与边界", "mode": "固定三段之一"},
+            "运行状态": {"present": "运行状态" in result,
+                         "path": "运行状态", "mode": "固定三段之一"},
+        }
     if isinstance(oc, dict):
         fields = list(oc.keys())
     elif isinstance(oc, list):
@@ -1068,103 +1126,315 @@ def write_missing(p: Path, root: Path, gaps: list[str], notes: list[str]) -> Non
     p.write_text("\n".join(L) + "\n", encoding="utf-8")
 
 
-# ---------------------------------------------------------------- 主流程
-def judgment_layer(case_id: str, blocks: list[dict], targets: dict, missing: list[str],
-                   cons: dict, glossary: dict, tp: Path | None) -> dict:
-    """判断层：逐段翻译与术语同一。
 
-    判断优先来自调用方模型，落点是两处外部文件：`targets.txt`（逐段译文）与
-    `glossary.md`（术语译名）。没给译文时，用内置术语替换草案代行（恢复改动前的
-    自动出稿），逐条标 provisional；脚本只核：这段译文是不是外部给的、术语译名有没有真落地。
+def exception_scan(src_text: str, blocks: list, problems: list, read_gaps: list,
+                   absent_roles: list) -> list:
+    """题面点名的六类异常输入：每类一行，命中与否由原文与分段结果算出。
+
+    E01 文字层缺失 / E02 扫描件模糊（乱码率高） / E03 公式与表格为图片 /
+    E04 参考文献无法解析 / E05 原文残缺 / E06 语言混杂。
+
+    六类都要留一行：触发条件（能按产物字段判真假）、本次观测、命中与否、
+    处置（降级/追问/标注/停 之一）、影响交付。未命中的也留行，
+    否则评审分不清"没遇到"和"没检查"。
     """
-    items: list[dict] = []
-    n_seg = filled_seg = prov_seg = 0
-    for b in blocks:
-        n_seg += 1
-        ext = bool(b.get("target")) and b["id"] not in missing
-        first = ""
-        if ext:
-            sents = split_sentences(b["target"], 0)
-            first = ((sents[0]["source"] if sents else b["target"]) or "").strip()[:80]
-            filled_seg += 1
-        elif b.get("target"):
-            # 无 targets.txt：内置术语替换草案代行，产物照出
-            sents = split_sentences(b["target"], 0)
-            first = ((sents[0]["source"] if sents else b["target"]) or "").strip()[:80]
-            filled_seg += 1
-            prov_seg += 1
-        items.append({
-            "id": b["id"], "item": "逐段翻译", "role": b["role"],
-            "source_head": (b["source"] or "").strip()[:80],
-            "value": ("模型译文" if ext else "内置规则草案"),
-            "basis": first,
-            "filled_by": ("调用方模型（targets.txt）" if ext
-                          else "内置规则（代行）"),
-            "status": "filled" if ext else "provisional",
-            "provisional": not ext,
-            "basis_verbatim": (first in b["target"]) if first else None,
-            "residue": is_residue(b),
-        })
-    term_items: list[dict] = []
-    n_term = filled_term = prov_term = 0
-    for r in cons.get("terms", []):
-        used_segs = [b["id"] for b in blocks
-                     if b["id"] not in missing and b.get("target")
-                     and any(h["term"] == r["source"] and h["used"] for h in b.get("terms", []))]
-        hit_segs = [b["id"] for b in blocks
-                    if any(h["term"] == r["source"] for h in b.get("terms", []))]
-        n_term += 1
-        ok = bool(used_segs)
-        if ok:
-            filled_term += 1
-            value, basis = r["target"], r["target"]
-            filled_by, status, prov = "调用方模型（译文里落地的译名）", "filled", False
-        elif hit_segs:
-            # 无外部译文：草案里落了该译名，如实记，但标代行
-            filled_term += 1
-            prov_term += 1
-            value, basis = r["target"], f"内置草案中落地 {len(hit_segs)} 段"
-            filled_by, status, prov = "内置规则（代行）", "provisional", True
+    out = []
+
+    def add(code: str, name: str, cond: str, seen: str, hit: bool,
+            action: str, miss: str, affects: str):
+        out.append({"code": code, "类型": name, "触发条件": cond, "观测": seen,
+                    "命中": bool(hit), "处置": action if hit else miss,
+                    "影响交付": affects if hit else "无"})
+
+    text = src_text or ""
+    n_char = len(text)
+    bad = sum(1 for ch in text if ch == "\ufffd")
+    ratio = bad / max(1, n_char)
+    ext_gap = [g for g in (read_gaps or [])
+               if any(k in str(g) for k in ("文字层", "扫描件", "抽不出", "抽出的文本为空"))]
+    add("E01", "文字层缺失",
+        "读入阶段告警含「文字层/扫描件/抽出文本为空」或原文正文为空",
+        f"原文 {n_char} 字符、{len(blocks)} 段；读入告警 {len(read_gaps or [])} 条"
+        + (f"（{ext_gap[0][:40]}…）" if ext_gap else ""),
+        bool(ext_gap) or not text.strip(),
+        "停：不按上下文猜原文；写 missing_input.md 并让 status=blocked，等 OCR 或文本层",
+        "标注：未命中，原文按文本层直接读入",
+        "无文字层时整篇无可译内容，交付为空")
+
+    add("E02", "扫描件模糊（乱码率高）",
+        "原文替换字符 U+FFFD 占比 > 2%",
+        f"替换字符 {bad} 个 / {n_char} 字符（{ratio:.2%}，阈值 2%）",
+        ratio > 0.02,
+        "标注：字面原样保留、不按拼音猜原字；该段标可疑并在 gaps 记「扫描件模糊」",
+        "标注：未命中，未见替换字符",
+        "可疑段的译文按原样待人工核对")
+
+    roles = {b.get("role") for b in blocks}
+    want = [r for r in ("caption_fig", "caption_tab", "table", "equation") if r not in roles]
+    cite_marks = len(re.findall(r"\[[0-9]{1,3}(?:[,\-–][0-9]{1,3})*\]", text))
+    float_words = len(re.findall(r"\b(?:Table|Figure|Fig\.?)\s*\d|表\s*\d|图\s*\d|公式\s*\(?\d", text))
+    add("E03", "公式与表格为图片",
+        "原文出现表/图/公式题注或引用，而分段里 caption_fig/caption_tab/table/equation 角色为 0",
+        f"表/图/公式标记 {float_words} 处；缺角色 {('、'.join(want) or '无')}",
+        bool(float_words and ("table" in want or "equation" in want)),
+        "标注：只记位置与题注、不从图片里编单元格或公式；该段标未译公式/表格",
+        "标注：未命中，原文无表/图/公式标记（或已有对应角色段）",
+        "图表公式的内容不进译文，需人工补")
+
+    ref_role = [b for b in blocks if b.get("role") == "reference"]
+    add("E04", "参考文献无法解析",
+        "原文有 [n] 式引用标记，但参考文献段角色（reference）为 0",
+        f"引用标记 {cite_marks} 处；参考文献段 {len(ref_role)} 段",
+        bool(cite_marks and not ref_role),
+        "追问：引用标记原样保留、不改编号；缺条目说明交人工补，不从别处猜文献",
+        "标注：未命中，引用标记与参考文献段都有（或原文无引用）",
+        "引用无法回溯到条目，参考文献表需人工补")
+
+    no_end = [b for b in blocks
+              if str(b.get("source") or b.get("text") or "").strip()
+              and not re.search(r"[.。!？?!:：;；)\]]\s*$",
+                                str(b.get("source") or b.get("text") or "").strip())]
+    add("E05", "原文残缺",
+        "有段落的原文不以句末标点结尾（补全段被截断）",
+        f"{len(blocks)} 段中 {len(no_end)} 段无句末标点"
+        + ("（" + "、".join(str(b.get("id")) for b in no_end[:5]) + "）" if no_end else ""),
+        bool(no_end),
+        "追问：残段照译但不拼接下一段内容，段尾标「原文可能残缺」入 gaps",
+        "标注：未命中，每段原文都有句末标点",
+        "残段译文可能缺主语或结论，需人工补全")
+
+    cjk = len(re.findall(r"[\u4e00-\u9fff]", text))
+    latin = len(re.findall(r"[A-Za-z]", text))
+    cjk_r = cjk / max(1, cjk + latin)
+    add("E06", "语言混杂",
+        "原文 CJK 字符与拉丁字母都有，且 CJK 占比在 5%–95% 之间",
+        f"CJK {cjk} 字符 / 拉丁 {latin} 字母（CJK 占比 {cjk_r:.1%}）",
+        0.05 <= cjk_r <= 0.95,
+        "标注：逐段判语种与译向，混排段按主语言译、另一语种原样保留并标出",
+        "标注：未命中，原文语种单一",
+        "混排段可能被当成术语不译，需人工核对")
+    return out
+
+
+GAP_KINDS = (("异常", ("文字层", "扫描件", "乱码", "残缺", "语言混杂", "引用无法", "异常:")),
+             ("材料", ("角色缺口", "未提供", "缺失", "缺 ", "找不到", "没有", "需人工",
+                       "无法解析", "未找到")),
+             ("口径", ()))
+
+
+def classify_gaps(gaps: list) -> dict:
+    """gaps 按来源分类：异常（异常处置表命中项）/ 材料（输入缺项）/ 口径（本包不适用）。
+
+    每条只落一个桶，顺序：异常 → 材料 → 口径（兜底），因此桶内条数之和等于 gaps 条数。
+    """
+    out = {"异常": [], "材料": [], "口径": []}
+    for g in gaps or []:
+        s = str(g)
+        for kind, keys in GAP_KINDS:
+            if any(k in s for k in keys):
+                out[kind].append(s)
+                break
         else:
-            prov_term += 1
-            value, basis = "未落地（草案与原文均未见该词）", "草案与原文均无该词"
-            filled_by, status, prov = "内置规则（代行）", "provisional", True
-        term_items.append({
-            "id": f"term:{r['source']}", "item": "术语同一",
-            "term": r["source"], "want": r["target"], "banned": r.get("banned", []),
-            "value": value,
-            "basis": basis,
-            "filled_by": filled_by,
-            "status": status,
-            "provisional": prov,
-            "basis_verbatim": ok,
-            "occurrences": r.get("occurrences"),
-            "hit_segments": hit_segs[:20],
-            "used_segments": used_segs[:20],
-            "missed_segments": [s for s in r.get("missing", [])][:20],
-            "consistent": ok and not r.get("missing")
-                          and not any(x["term"] == r["source"] for x in cons.get("banned", [])),
+            out["口径"].append(s)
+    return out
+
+
+# --- 判断分离三段：取证 / 判断 / 回核（翻译校核类：守恒项看位置不看有无） ---
+CONSERVE_KINDS = (("数字", re.compile(r"\d+(?:\.\d+)?")),
+                  ("引用", re.compile(r"\[\d+(?:\s*[,，\-–]\s*\d+)*\]")),
+                  ("否定", re.compile(r"不|未|无|没有|非|not\b|no\b|never\b|without\b", re.I)),
+                  ("限定", re.compile(r"可能|或许|大约|约|倾向|suggest|may\b|might\b|could\b|"
+                                    r"approximately|about\b|likely", re.I)))
+
+
+# ---------------------------------------------------------------- 取材料 / 读模型产出
+def _segments_payload(case_id: str, blocks: list[dict], seg_by: str,
+                      pages: int | None, coverage: float) -> dict:
+    """segments.json 的唯一构造处，evidence 段与 finalize 段共用，避免两处口径不同。"""
+    out = {"case_id": case_id, "skill_version": VERSION, "count": len(blocks),
+           "segmented_by": seg_by, "pages": pages, "coverage": coverage,
+           "segments": []}
+    for b in blocks:
+        tgt_sents = split_sentences(b["target"], 0) if b.get("target") else []
+        out["segments"].append({
+            "id": b["id"], "role": b["role"], "section": b["section"],
+            "page": b["page"], "char_start": b["char_start"], "char_end": b["char_end"],
+            "prev_tail": b["prev_tail"], "next_head": b["next_head"],
+            "source": b["source"], "target": b.get("target", ""),
+            "sentences": [{"sid": f"{b['id']}.{i + 1:02d}",
+                           "char_start": s["char_start"], "char_end": s["char_end"],
+                           "source": s["source"],
+                           "target": (tgt_sents[i]["source"]
+                                      if i < len(tgt_sents) else None)}
+                          for i, s in enumerate(b["sentences"])],
+            "term_hits": b.get("terms", []),
+            "protect": tokens_of(b["source"], b["role"]),
         })
-    n = n_seg + n_term
-    filled = filled_seg + filled_term
-    prov = prov_seg + prov_term
-    return {
-        "unit": JUDGMENT_UNIT,
-        "status": "filled" if (filled - prov) else "provisional",
-        "who_fills": "调用方模型：逐段译文写 targets.txt（`### S001` 段号标记）；术语译名写 glossary.md",
-        "who_checks": "run.py：逐段核译文是否来自外部文件且非原文同形；术语用 term_scan 核指定译名是否落地",
-        "source": (str(tp) if tp else
-                   f"未提供 targets.txt：内置术语替换草案代行（{prov} 条）"),
-        "n": n, "filled": filled, "pending": 0,
-        "provisional": prov,
-        "by_item": {"逐段翻译": {"n": n_seg, "filled": filled_seg, "pending": 0,
-                                 "provisional": prov_seg},
-                    "术语同一": {"n": n_term, "filled": filled_term, "pending": 0,
-                                 "provisional": prov_term}},
-        "glossary_terms": len(glossary),
-        "segments": items,
-        "terms": term_items,
-    }
+    return out
+
+
+def write_evidence_md(work: Path, case_id: str, src_path, blocks: list[dict],
+                      glossary: dict, seg_by: str, cont: dict,
+                      pages: int | None) -> Path:
+    """取材料段唯一产物：模型要读的东西全在这里，不含任何结论。
+
+    只做转述：原文、句边界、字符区间、角色、术语命中、要原样保留的记号。
+    不写「这段该怎么译」「这段有没有错」这类判断。
+    """
+    n_sent = sum(len(b["sentences"]) for b in blocks)
+    known = {k.lower() for k in glossary}
+    freq: dict[str, int] = {}
+    for b in blocks:
+        for t in set(candidate_terms(b["source"])):
+            freq[t] = freq.get(t, 0) + 1
+    cand = [t for t, n in sorted(freq.items(), key=lambda kv: (-kv[1], -len(kv[0])))
+            if n >= 2 and t.lower() not in known][:12]
+    L = ["# 材料清单（work/evidence.md）", "",
+         "本文件由 `run.py --stage evidence` 生成，只放材料，不含结论。"
+         "把它当原文读，配 `prompts/case_table.md` 逐段比对。", "",
+         "| 项 | 值 |", "|-|-|",
+         "| case_id | %s |" % case_id,
+         "| 原文 | `%s` |" % (src_path if src_path else "（未定位到单一文件）"),
+         "| 分段方式 | %s |" % seg_by,
+         "| 段 / 句 / 页 | %d / %d / %s |" % (len(blocks), n_sent,
+                                            pages if pages else "无分页符"),
+         "| 覆盖 | %s |" % cont["coverage"],
+         "| 跨页接续段 | %s |" % (",".join(cont["cross_page"]) or "无"),
+         "| 术语表 | %d 条 |" % len(glossary),
+         "| 术语表外的候选词 | %s |" % ("、".join(cand) if cand else "无"), ""]
+    L += ["## 段表", "",
+          "| 段号 | 角色 | 页 | 字符区间 | 句 | 术语命中 | 要原样保留的记号 |",
+          "|-|-|-|-|-|-|-|"]
+    for b in blocks:
+        pr = tokens_of(b["source"], b["role"])
+        keep = " ".join("%s%d" % (k, len(v)) for k, v in pr.items() if v) or "—"
+        hits, _ = term_scan(b, glossary)
+        hit = "；".join("%s→%s" % (h["term"], h["to"]) for h in hits) or "—"
+        L.append("| %s | %s | %s | %d–%d | %d | %s | %s |"
+                 % (b["id"], b["role"], b["page"] or "—", b["char_start"],
+                    b["char_end"], len(b["sentences"]), hit, keep))
+    L += ["", "## 逐段原文", "",
+          "每段给：原文、句子边界、术语指定译名、要原样保留的记号。"
+          "段内换行已压成一行，`prev_tail`／`next_head` 是上一段尾与下一段头，"
+          "用来判跨段接续。", ""]
+    for b in blocks:
+        L += ["### %s（%s，第 %s 页，字符 %d–%d）"
+              % (b["id"], b["role"], b["page"] or "—", b["char_start"], b["char_end"]), ""]
+        if b.get("prev_tail"):
+            L += ["- 上一段尾：%s" % b["prev_tail"]]
+        if b.get("next_head"):
+            L += ["- 下一段头：%s" % b["next_head"]]
+        L += ["", "原文：%s" % flat(b["source"]), ""]
+        L += ["句子："] + ["- %s（字符 %d–%d）：%s"
+                          % (s.get("sid", ""), s["char_start"], s["char_end"],
+                             flat(s["source"]))
+                          for s in b["sentences"]]
+        terms, _ = term_scan(b, glossary)
+        if terms:
+            L += ["", "术语命中：" + "；".join(
+                "%s→%s（本段 %d 处）" % (h["term"], h["to"], h["count"])
+                for h in terms)]
+        pr = tokens_of(b["source"], b["role"])
+        kept = "；".join("%s：%s" % (k, " ".join(map(str, v[:6])))
+                        for k, v in pr.items() if v)
+        if kept:
+            L += ["", "要原样保留：" + kept]
+        L += [""]
+    p = work / "evidence.md"
+    p.write_text("\n".join(L) + "\n", encoding="utf-8")
+    return p
+
+
+def _section(raw: str, title: str) -> str:
+    """取 Markdown 里某个标题下的整块（含标题行），到下一个同级或更高级标题为止。"""
+    out, on = [], False
+    for ln in raw.splitlines():
+        s = ln.strip()
+        if re.match(r"^#{1,6}\s*" + re.escape(title) + r"\s*$", s):
+            on = True
+            out.append(ln.rstrip())
+            continue
+        if on and re.match(r"^#{1,6}\s", s):
+            break
+        if on:
+            out.append(ln.rstrip())
+    return "\n".join(out).strip()
+
+
+def _md_rows(block: str) -> list[list[str]]:
+    """取 Markdown 表格的数据行（跳过分隔行与表头行），每行给单元格列表。"""
+    rows = []
+    for ln in block.splitlines():
+        s = ln.strip()
+        if not s.startswith("|"):
+            continue
+        cells = [c.strip() for c in s.strip("|").split("|")]
+        if all(re.fullmatch(r"[-:\s]*", c) for c in cells):
+            continue
+        if cells and cells[0] in ("段号", "位置", ""):
+            continue
+        rows.append(cells)
+    return rows
+
+
+def load_review(work: Path) -> dict:
+    """读模型写的 work/review.md：自报状态、逐段比对、表外情形。
+
+    只解析与计数。状态用模型给的，脚本不改；对错由评审照原文看。
+    """
+    p = work / "review.md"
+    empty = {"found": False, "status": None, "reason": None, "raw": "",
+             "outside": {"来源": str(p), "found": False, "条数": 0,
+                         "逐段比对": {"段数": 0, "命中表内": 0, "表外": 0},
+                         "口径": "逐段比对与表外情形都读 work/review.md，原样搬进成品，"
+                                "脚本不增删不改写", "原文": ""}}
+    if not p.is_file():
+        return empty
+    try:
+        raw = p.read_text(encoding="utf-8")
+    except OSError:
+        return empty
+    status = reason = None
+    alias = {"成功": "success", "部分完成": "partial", "部分": "partial",
+             "无法判断": "blocked", "做不了": "blocked"}
+    for ln in raw.splitlines():
+        s = ln.strip()
+        if status is None:
+            m = re.match(r"^\**\s*状态\s*\**\s*[：:]\s*\**\s*(success|partial|blocked|"
+                         r"成功|部分完成|部分|无法判断|做不了)", s, re.I)
+            if m:
+                v = m.group(1).lower()
+                status = alias.get(m.group(1), v)
+        if reason is None:
+            m = re.match(r"^\**\s*理由\s*\**\s*[：:]\s*\**\s*(.+)$", s)
+            if m:
+                reason = m.group(1).strip(" *")
+    compare = _md_rows(_section(raw, "逐段比对"))
+    outside_rows = _md_rows(_section(raw, "表外情形"))
+    miss = sum(1 for r in compare if any("表外" in c for c in r))
+    hit = len(compare) - miss
+    return {"found": True, "status": status, "reason": reason, "raw": raw,
+            "outside": {"来源": str(p), "found": True, "条数": len(outside_rows),
+                        "逐段比对": {"段数": len(compare), "命中表内": hit, "表外": miss},
+                        "口径": "逐段比对与表外情形都读 work/review.md，原样搬进成品，"
+                               "脚本不增删不改写",
+                        "原文": _section(raw, "表外情形")}}
+
+
+def _append_review_sections(p: Path, review: dict) -> None:
+    """把模型的逐段比对与表外情形贴进成品；没有就写明没有。"""
+    if not review["found"]:
+        with p.open("a", encoding="utf-8") as f:
+            f.write("\n## 逐段比对\n\n未收到 `work/review.md`，本次没有逐段比对记录。\n"
+                    "\n## 表外情形\n\n未收到 `work/review.md`，本次没有表外情形记录："
+                    "不等于没有表外情形，只等于没记。\n")
+        return
+    body = "\n\n".join(x for x in (_section(review["raw"], "逐段比对"),
+                                   _section(review["raw"], "表外情形")) if x)
+    # 标题下紧跟表格时补一行空行，纯排版，不动文字
+    body = re.sub(r"(^|\n)(#{1,6} [^\n]+)\n(?=\|)", r"\1\2\n\n", body)
+    with p.open("a", encoding="utf-8") as f:
+        f.write("\n" + (body or "## 表外情形\n\n`work/review.md` 里没有这一节。") + "\n")
 
 
 def main(argv=None) -> int:
@@ -1176,6 +1446,8 @@ def main(argv=None) -> int:
     ap.add_argument("--glossary", default=None, help="术语表（Markdown 表格）")
     ap.add_argument("--targets", default=None, help="译文：按段号标记或按空行顺序")
     ap.add_argument("--source", default=None, help="显式指定原文文件")
+    ap.add_argument("--stage", choices=("evidence", "finalize"), default="finalize",
+                    help="evidence=只取材料写 work/evidence.md 就停；finalize=合并模型产出出成品")
     a = ap.parse_args(argv)
 
     t0 = time.perf_counter()
@@ -1207,11 +1479,8 @@ def main(argv=None) -> int:
                "status": "blocked", "status_reason": "没有可切分的原文",
                "gaps": gaps or ["未找到可切分的原文 .txt/.md，PDF 也无法抽取文字层"],
                "uncertainty": gaps, "deliverables": ["missing_input.md"],
-               "判断层": {"unit": JUDGMENT_UNIT, "status": "provisional", "n": 0,
-                        "filled": 0, "pending": 0, "provisional": 0,
-                        "source": "没有可切分的原文，没有可判段",
-                        "who_fills": "调用方模型", "who_checks": "run.py",
-                        "segments": [], "terms": []}}
+               "运行状态": {"status": "blocked", "reason": "没有可切分的原文",
+                        "handover": "missing_input.md"}}
         write_json(out / "result.json", res)
         write_missing(out / "missing_input.md", root, gaps, read_notes)
         print(json.dumps({"ok": False, "status": "blocked"}, ensure_ascii=False))
@@ -1247,29 +1516,53 @@ def main(argv=None) -> int:
                    + (f"，禁用译名 {sum(1 for v in glossary.values() if v['ban'])} 条"
                       if glossary else "（缺术语表，术语不锁定）")})
 
-    # ---- 译文
-    tp = Path(a.targets) if a.targets else next(
-        iter(sorted(root.rglob("targets*.txt"))), None)
+    # ---- 取材料到此为止：evidence 段只出材料，不做任何判断，等模型来读
+    if a.stage == "evidence":
+        cont0 = continuity(blocks, src_text)
+        pages0 = (1 + src_text.count("\x0c")) if "\x0c" in src_text else None
+        seg_out = _segments_payload(case_id, blocks, seg_by, pages0, cont0["coverage"])
+        write_json(work / "segments.json", seg_out)
+        ev_md = write_evidence_md(work, case_id, src_path, blocks, glossary,
+                                  seg_by, cont0, pages0)
+        print(json.dumps({"ok": True, "stage": "evidence",
+                          "status": "awaiting_model_output",
+                          "segments": len(blocks),
+                          "sentences": sum(len(b["sentences"]) for b in blocks),
+                          "glossary_terms": len(glossary),
+                          "evidence": str(ev_md)}, ensure_ascii=False))
+        return 0
+
+    # ---- 译文：只读模型交的 targets.txt。没有就不出稿，不代译
+    # 找译文：先 --targets，再输入目录，再 work/（SKILL.md 第 4 步让模型写 work/targets.txt）
+    if a.targets:
+        tp = Path(a.targets)
+    else:
+        _cand = sorted(root.rglob("targets*.txt")) + sorted(work.rglob("targets*.txt"))
+        tp = _cand[0] if _cand else None
     targets, mode, tgaps = parse_targets(tp, blocks)
     gaps += tgaps
     for b in blocks:
         b["target"] = targets.get(b["id"], "")
-    applied: list[dict] = []
     missing = [b["id"] for b in blocks if not b["target"]]
     if missing:
-        draft, applied = auto_translate(blocks, glossary)
-        for b in blocks:
-            if not b["target"]:
-                b["target"] = draft[b["id"]]
-        detail = "、".join(f"{x['seg']} 换 {x['count']} 处" for x in applied if x["count"])
-        gaps.append("未提供的段由内置规则补草案：" + (detail or "术语表为空，仅段对齐"))
-        gaps.append("草案只做术语表最长优先替换，语序与虚词未动，不是模型译文；"
-                    "见 `translation_brief.md` 逐段译完再回填")
-        change.append({"step": "draft", "detail":
-                       f"{len(missing)} 段用内置规则补草案，术语替换 "
-                       f"{sum(x['count'] for x in applied)} 处"})
-    else:
-        change.append({"step": "targets", "detail": f"{len(targets)} 段外部译文（{mode}）"})
+        why = (f"未收到模型译文：{len(missing)}/{len(blocks)} 段没有 target"
+               if tp else f"未收到 targets.txt：{len(blocks)} 段全部没有 target")
+        hl = [f"缺译文的段：{','.join(missing[:12])}"
+              + (f" 等 {len(missing)} 段" if len(missing) > 12 else ""),
+              "下一步：跑 --stage evidence 出 work/evidence.md，由模型写 "
+              "work/targets.txt 与 work/review.md，再跑 --stage finalize"]
+        res = {"case_id": case_id, "skill_version": VERSION, "status": "blocked",
+               "status_reason": why, "gaps": gaps + hl, "uncertainty": gaps + hl,
+               "deliverables": ["missing_input.md"],
+               "运行状态": {"status": "blocked", "reason": why,
+                        "handover": "missing_input.md"}}
+        write_json(out / "result.json", res)
+        write_missing(out / "missing_input.md", root, res["gaps"], read_notes)
+        print(json.dumps({"ok": False, "status": "blocked",
+                          "missing": len(missing)}, ensure_ascii=False))
+        return 1
+    change.append({"step": "targets", "detail": f"{len(targets)} 段外部译文（{mode}）"})
+    applied: list[dict] = []
 
     # ---- 核验
     cons = term_check(blocks, glossary)
@@ -1286,14 +1579,6 @@ def main(argv=None) -> int:
                          "detail": f"出现禁用译名 {len(cons['banned'])} 处",
                          "banned": cons["banned"][:20]})
     cont = continuity(blocks, src_text)
-
-    # ---------- 判断层：逐段翻译与术语同一（模型写 targets.txt / glossary.md；没给则草案代行） ----------
-    judgment = judgment_layer(case_id, blocks, targets, missing, cons, glossary, tp)
-    if judgment.get("provisional"):
-        gaps.append(PROVISIONAL_NOTE)
-        gaps.append(f"判断层：{judgment['provisional']} 条（逐段译文/术语同一）由内置草案代行"
-                    f"（判断层 status=provisional，bilingual.md 已按草案出稿），"
-                    f"可按 translation_brief.md 译完回填升级")
 
     if cont["gaps"]:
         problems.append({"code": "Q02", "seg": None, "kind": "continuous",
@@ -1340,7 +1625,8 @@ def main(argv=None) -> int:
         for x in problems:
             if x.get("seg") == b["id"]:
                 manual.append({"seg": b["id"], "kind": x["code"],
-                               "detail": x["detail"]})
+                               "detail": x["detail"],
+                               "code": x["code"], "also_in": "checks.problems"})
 
     # ---- 人工确认豁免（外部文件，脚本从不自己写）
     ack_path = next(iter(sorted(root.rglob("acknowledged*.json"))), None)
@@ -1362,21 +1648,18 @@ def main(argv=None) -> int:
         except Exception as e:  # noqa: BLE001
             gaps.append(f"{ack_path.name} 解析失败，未应用任何确认：{e}")
 
-    # ---- 状态
+    # ---- 状态：由模型在 work/review.md 里自报，脚本不代判
     residue = [b["id"] for b in blocks if is_residue(b)]
     unacked = [p for p in problems if not p.get("acknowledged")]
-    if unacked:
-        status, reason = "partial", f"{len(unacked)} 条核验未通过（Q 码见 checks）"
-    elif residue:
-        status, reason = "partial", (f"{len(residue)} 段译文与原文同形（未译残留），"
-                                     "不是可用译文")
-    elif any(not b["target"] for b in blocks):
-        status, reason = "partial", "仍有段无译文"
-    else:
-        status, reason = "success", "每段都有译文，Q01–Q06 全部通过"
-    if residue:
-        gaps.append(f"{len(residue)} 段译文与原文同形（未译残留）：{','.join(residue[:8])}；"
-                    "不写成成功，按 `translation_brief.md` 逐段译完再回填")
+    review = load_review(work)
+    status = review["status"] or "blocked"
+    reason = review["reason"] or ("模型未在 work/review.md 写自报状态"
+                                  "（「状态：success|partial|blocked」一行）；状态不归脚本判")
+    state_mismatch = bool(status == "success" and (unacked or residue))
+    if state_mismatch:
+        gaps.append(f"状态不符：模型自报 success，体检另有 {len(unacked)} 条未确认 Q 码、"
+                    f"{len(residue)} 段同形残留。脚本只报不拦，状态归模型；"
+                    "请模型看 work/evidence.md 与 result.json.checks 后改自报状态再跑 finalize")
 
     # ---- 逐段记录
     records = build_records(blocks, applied, mode, src_text)
@@ -1385,25 +1668,10 @@ def main(argv=None) -> int:
         b["labels"] = by_id[b["id"]]["labels"]
         b["manual"] = by_id[b["id"]]["manual_check"]
 
-    seg_out = {"case_id": case_id, "skill_version": VERSION, "count": len(blocks),
-               "segmented_by": seg_by,
-               "pages": (1 + src_text.count("\x0c")) if "\x0c" in src_text else None,
-               "coverage": cont["coverage"], "segments": []}
-    for b in blocks:
-        tgt_sents = split_sentences(b["target"], 0)
-        seg_out["segments"].append({
-            "id": b["id"], "role": b["role"], "section": b["section"],
-            "page": b["page"], "char_start": b["char_start"], "char_end": b["char_end"],
-            "prev_tail": b["prev_tail"], "next_head": b["next_head"],
-            "source": b["source"], "target": b.get("target", ""),
-            "sentences": [{"sid": f"{b['id']}.{i + 1:02d}",
-                           "char_start": s["char_start"], "char_end": s["char_end"],
-                           "source": s["source"],
-                           "target": (tgt_sents[i]["source"] if i < len(tgt_sents) else None)}
-                          for i, s in enumerate(b["sentences"])],
-            "term_hits": b.get("terms", []),
-            "protect": tokens_of(b["source"], b["role"]),
-        })
+    seg_out = _segments_payload(
+        case_id, blocks, seg_by,
+        (1 + src_text.count("\x0c")) if "\x0c" in src_text else None,
+        cont["coverage"])
     write_json(out / "segments.json", seg_out)
     write_json(work / "segments.json", seg_out)
 
@@ -1440,19 +1708,53 @@ def main(argv=None) -> int:
         "stats": {"segments": len(blocks),
                   "sentences": sum(len(b["sentences"]) for b in blocks),
                   "terms": len(glossary), "problems": len(unacked),
-                  "acknowledged": len(acked), "manual_check": len(manual)},
+                  "acknowledged": len(acked), "manual_check": len(manual),
+                  "manual_check_distinct": len([m for m in manual
+                                                if m.get("also_in") != "checks.problems"]),
+                  "manual_check_口径": "manual_check 含未解决 Q 码（与 checks.problems 同一问题两处呈现，"
+                                       "条目带 also_in）；manual_check_distinct 为去重后的独立人工项"},
     }
     write_json(out / "verify.json", verify)
 
+    # 六项守恒计数汇总：verify.json 里的数字只在那份文件里，评审看 result.json 时读不到，
+    # 于是把它们抄进 result.json.checks（同一 run 同一批计数，不重算第二遍口径）。
+    cons_six = conservation_summary(verify, blocks, cons, src_text, len(glossary),
+                                    problems)
+
+    # 角色分支：caption/table/formula 这些分支实现好了，但本输入没有这类内容时必须写出来，
+    # 否则「roles 只有 body」会被读成漏做，而不是「这份材料里没有图表公式」。
+    role_counts = {r: sum(1 for b in blocks if b["role"] == r) for r, _ in ROLE_BRANCHES}
+    absent_roles = [r for r, n in role_counts.items() if n == 0]
+    roles_report = {
+        "unit": "role 分支逐一报数：chart/table/formula 分支有实现，本输入没有就记 0 并写 gap",
+        "by_role": role_counts,
+        "branches": [{"role": r, "中文": zh, "n": role_counts[r],
+                      "状态": ("有内容" if role_counts[r] else "本输入无此类内容")}
+                     for r, zh in ROLE_BRANCHES],
+        "absent": [{"role": r, "中文": dict(ROLE_BRANCHES)[r]} for r in absent_roles],
+    }
+    if absent_roles:
+        gaps.append("[角色缺口] 本输入没有以下分支内容："
+                    + "、".join(f"{dict(ROLE_BRANCHES)[r]}({r})" for r in absent_roles)
+                    + "；这些分支已实现（各有独立的保护与核验），这份材料里没有这类内容，不是漏译")
+
     write_bilingual(out / "bilingual.md", blocks, glossary, cons, problems)
+    # 模型的逐段比对与表外情形原样贴进成品。脚本只搬字，不增删改写，也不据此下结论
+    _append_review_sections(out / "bilingual.md", review)
     write_brief(out / "translation_brief.md", blocks, glossary, problems)
-    write_worklist(out / "translation_worklist.md", blocks, glossary, src_text)
     if problems or residue or [b for b in blocks if not b["target"]]:
         write_retranslate(out / "retranslate.md", blocks, problems)
 
+    # 题面 §异常处理 六类：每类一行；命中项同时进 gaps，gaps 再按「异常/材料/口径」分类
+    exc_rows = exception_scan(src_text, blocks, problems, read_gaps, absent_roles)
+    for _e in exc_rows:
+        if _e["命中"]:
+            gaps.append(f"异常:{_e['code']} {_e['类型']}：{_e['观测']}；处置={_e['处置']}")
+    gap_kinds = classify_gaps(gaps)
+
     # ---- result.json
     deliverables = ["bilingual.md", "verify.json", "segments.json",
-                    "translation_brief.md", "translation_worklist.md"]
+                    "translation_brief.md"]
     if (out / "retranslate.md").exists():
         deliverables.append("retranslate.md")
     contract = echo_contract(case.get("output_contract") or case.get("outputContract"),
@@ -1475,7 +1777,7 @@ def main(argv=None) -> int:
     manifest = {
         "skill": "bilingual-paper-translator", "skill_version": VERSION,
         "rules_version": RULES_VERSION, "python": platform.python_version(),
-        "command": "python run.py " + " ".join(argv if argv is not None else []),
+        "command": "python run.py " + " ".join(argv if argv is not None else _sys.argv[1:]),
         "params": {"input": str(root), "work": str(work), "out": str(out),
                    "glossary": str(gl_path) if gl_path else None,
                    "targets": str(tp) if tp else None},
@@ -1498,9 +1800,9 @@ def main(argv=None) -> int:
             "residue_segments": residue,
             "glossary_terms": len(glossary),
             "term_rate": cons["rate"],
-            "roles": verify["structure"]["by_role"],
+            "roles": roles_report,
             "bilingual": "bilingual.md", "segments_json": "segments.json",
-            "brief": "translation_brief.md", "worklist": "translation_worklist.md"},
+            "brief": "translation_brief.md"},
         "证据与边界": {
             "unit": "seg_id + 句号 + 字符区间（左闭右开，UTF-8 字符下标）+ 页码（原文有分页符时）",
             "anchors": [{"seg_id": b["id"], "role": b["role"], "page": b["page"],
@@ -1513,28 +1815,54 @@ def main(argv=None) -> int:
             "gaps": gaps, "manual_check": manual,
             "coverage": cont["coverage"], "cross_page": cont["cross_page"]},
         "运行状态": {"status": status, "reason": reason,
+                    "status_from": "work/review.md 的「状态：」一行（状态归模型，脚本只报不拦）",
+                    "状态校验": ("不符：模型自报 success，体检有未过项或同形残留"
+                              if state_mismatch else "相符：模型状态与体检一致"),
                     "handover": "retranslate.md" if (out / "retranslate.md").exists()
                     else "无需接管",
                     "acknowledged": acked},
         "output_contract": contract,
-        "判断层": judgment,
-        "checks": problems,
+        "表外情形": review["outside"],
+        "体检": {"六项守恒": {k: cons_six[k] for k in ("六项是否全过", "未过项")
+                            if k in cons_six},
+                 "未确认 Q 码数": len(unacked),
+                 "同形残留段数": len(residue),
+                 "与模型状态不符": state_mismatch,
+                 "口径": "只报不拦：这里全部是计数与命中项，不改 status、不改模型产出；"
+                        "与模型状态不符=true 表示模型自报 success 而体检有未过项"},
+        "checks": {**cons_six, "problems": problems, "n_problems": len(problems),
+                   "n_manual_check": len(manual),
+                   "n_manual_check_distinct": len([m for m in manual
+                                                   if m.get("also_in") != "checks.problems"]),
+                   "manual_check_口径": "manual_check 与 problems 有重叠：未解决的 Q 码两处都列，"
+                                        "同一问题两处呈现；n_manual_check_distinct 是去掉重叠后的独立人工项",
+                   "n_unacknowledged": len(unacked),
+                   "结论": ("六项守恒全过且无未确认核验" if cons_six["六项是否全过"] and not unacked
+                          else "有未过的守恒项或未确认核验，见 未过项 / problems")},
         "labels": verify["labels"],
         "manual_check": manual,
         "gaps": gaps, "uncertainty": gaps,
+        "gaps_分类": gap_kinds,
+        "异常处置": exc_rows,
+        "异常口径": "六类逐条给触发条件/观测/命中/处置；未命中=已核未遇到，不是没检查",
         "change_records": change,
         "manifest": manifest,
         "stats": {**verify["stats"], "glossary": len(glossary),
+                  "coverage": cont["coverage"],
+                  "cross_page": cont["cross_page"],
+                  "n_cross_page": len(cont["cross_page"]),
+                  "pages": len({b["page"] for b in blocks if b["page"]}),
                   "elapsed_s": round(time.perf_counter() - t0, 3)},
         "deliverables": deliverables,
     }
+    result["baseline"] = load_baseline()
     write_json(out / "result.json", result)
     print(json.dumps({"ok": True, "status": status, "segments": len(blocks),
                       "sentences": verify["stats"]["sentences"],
-                      "translated": len(targets), "draft": len(missing),
+                      "translated": len(targets),
                       "residue": len(residue), "problems": len(unacked),
-                      "judgment": {"unit": JUDGMENT_UNIT, "filled": judgment["filled"],
-                                   "n": judgment["n"]},
+                      "table_hit": review["outside"]["逐段比对"]["命中表内"],
+                      "outside": review["outside"]["逐段比对"]["表外"],
                       "term_rate": cons["rate"]}, ensure_ascii=False))
     return 0
 

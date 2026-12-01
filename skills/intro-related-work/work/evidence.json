@@ -1,0 +1,297 @@
+{
+ "stage": "取证",
+ "case_id": "fmt-001",
+ "input": {
+  "draft": "F:\\finalber\\_six\\run\\contract\\w08\\in\\draft.md",
+  "bib": null,
+  "n_bib": 0,
+  "coverage": {
+   "routes": [
+    {
+     "label": "方法提出",
+     "entries": [],
+     "cited": [],
+     "uncited": [],
+     "basis_by_entry": {},
+     "verdict": "该维度在本稿只出现维度词，bib 内没有对应条目"
+    }
+   ],
+   "uncovered_routes": [],
+   "unrouted_entries": [],
+   "section_cites": {
+    "研究背景": [
+     "chen2019",
+     "li2020",
+     "wang2021"
+    ],
+    "相关工作": [
+     "chen2019",
+     "li2020",
+     "wang2021"
+    ],
+    "研究空白": [
+     "chen2019",
+     "li2020",
+     "wang2021"
+    ],
+    "贡献": []
+   },
+   "sections_without_cites": [],
+   "key_works": [
+    {
+     "key": "chen2019",
+     "n_sites": 3,
+     "n_sections": 3,
+     "sections": [
+      "研究背景",
+      "相关工作",
+      "研究空白"
+     ],
+     "in_gap": true,
+     "draft_lines": [
+      4,
+      7,
+      10
+     ]
+    },
+    {
+     "key": "li2020",
+     "n_sites": 3,
+     "n_sections": 3,
+     "sections": [
+      "研究背景",
+      "相关工作",
+      "研究空白"
+     ],
+     "in_gap": true,
+     "draft_lines": [
+      4,
+      7,
+      10
+     ]
+    },
+    {
+     "key": "wang2021",
+     "n_sites": 3,
+     "n_sections": 3,
+     "sections": [
+      "研究背景",
+      "相关工作",
+      "研究空白"
+     ],
+     "in_gap": true,
+     "draft_lines": [
+      4,
+      7,
+      10
+     ]
+    }
+   ],
+   "off_bib": [
+    "chen2019",
+    "li2020",
+    "wang2021"
+   ],
+   "bib_not_cited": []
+  }
+ },
+ "unit": "一个引用点 / 一条补引 / 一条未被引用的 bib 条目 = 一条 fact",
+ "n": 13,
+ "facts": [
+  {
+   "id": "E001",
+   "kind": "引用点",
+   "对象": "li2020",
+   "事实": {
+    "key": "li2020",
+    "section": "研究背景",
+    "line": 4,
+    "在bib": false,
+    "缺字段": [
+     "条目不在 bib"
+    ]
+   },
+   "source": "draft.md:L4",
+   "原文": "相关研究 [@li2020; @wang2021]。"
+  },
+  {
+   "id": "E002",
+   "kind": "引用点",
+   "对象": "wang2021",
+   "事实": {
+    "key": "wang2021",
+    "section": "研究背景",
+    "line": 4,
+    "在bib": false,
+    "缺字段": [
+     "条目不在 bib"
+    ]
+   },
+   "source": "draft.md:L4",
+   "原文": "相关研究 [@li2020; @wang2021]。"
+  },
+  {
+   "id": "E003",
+   "kind": "引用点",
+   "对象": "chen2019",
+   "事实": {
+    "key": "chen2019",
+    "section": "研究背景",
+    "line": 4,
+    "在bib": false,
+    "缺字段": [
+     "条目不在 bib"
+    ]
+   },
+   "source": "draft.md:L4",
+   "原文": "具体未解决的是跨域迁移下的稳定性 [@chen2019]。"
+  },
+  {
+   "id": "E004",
+   "kind": "引用点",
+   "对象": "li2020",
+   "事实": {
+    "key": "li2020",
+    "section": "相关工作",
+    "line": 7,
+    "在bib": false,
+    "缺字段": [
+     "条目不在 bib"
+    ]
+   },
+   "source": "draft.md:L7",
+   "原文": "[@li2020] 提出方法 A。"
+  },
+  {
+   "id": "E005",
+   "kind": "引用点",
+   "对象": "wang2021",
+   "事实": {
+    "key": "wang2021",
+    "section": "相关工作",
+    "line": 7,
+    "在bib": false,
+    "缺字段": [
+     "条目不在 bib"
+    ]
+   },
+   "source": "draft.md:L7",
+   "原文": "[@wang2021] 提出方法 B。"
+  },
+  {
+   "id": "E006",
+   "kind": "引用点",
+   "对象": "chen2019",
+   "事实": {
+    "key": "chen2019",
+    "section": "相关工作",
+    "line": 7,
+    "在bib": false,
+    "缺字段": [
+     "条目不在 bib"
+    ]
+   },
+   "source": "draft.md:L7",
+   "原文": "[@chen2019] 提出方法 C。"
+  },
+  {
+   "id": "E007",
+   "kind": "引用点",
+   "对象": "li2020",
+   "事实": {
+    "key": "li2020",
+    "section": "研究空白",
+    "line": 10,
+    "在bib": false,
+    "缺字段": [
+     "条目不在 bib"
+    ]
+   },
+   "source": "draft.md:L10",
+   "原文": "现有工作都缺少统一评测 [@li2020; @wang2021; @chen2019]。"
+  },
+  {
+   "id": "E008",
+   "kind": "引用点",
+   "对象": "wang2021",
+   "事实": {
+    "key": "wang2021",
+    "section": "研究空白",
+    "line": 10,
+    "在bib": false,
+    "缺字段": [
+     "条目不在 bib"
+    ]
+   },
+   "source": "draft.md:L10",
+   "原文": "现有工作都缺少统一评测 [@li2020; @wang2021; @chen2019]。"
+  },
+  {
+   "id": "E009",
+   "kind": "引用点",
+   "对象": "chen2019",
+   "事实": {
+    "key": "chen2019",
+    "section": "研究空白",
+    "line": 10,
+    "在bib": false,
+    "缺字段": [
+     "条目不在 bib"
+    ]
+   },
+   "source": "draft.md:L10",
+   "原文": "现有工作都缺少统一评测 [@li2020; @wang2021; @chen2019]。"
+  },
+  {
+   "id": "E010",
+   "kind": "补引",
+   "对象": "li2020、wang2021、chen2019",
+   "事实": {
+    "key": [
+     "li2020",
+     "wang2021",
+     "chen2019"
+    ],
+    "section": "研究空白",
+    "line": 10,
+    "rule": "②本稿已引文献（空白论断由已引工作推出）",
+    "在bib": false
+   },
+   "source": "draft.md:L10",
+   "原文": "现有工作都缺少统一评测。"
+  },
+  {
+   "id": "E011",
+   "kind": "缺条目引用",
+   "对象": "chen2019",
+   "事实": {
+    "key": "chen2019",
+    "在bib": false
+   },
+   "source": "draft.md",
+   "原文": "正文出现 @chen2019 但 bib 无此条目"
+  },
+  {
+   "id": "E012",
+   "kind": "缺条目引用",
+   "对象": "li2020",
+   "事实": {
+    "key": "li2020",
+    "在bib": false
+   },
+   "source": "draft.md",
+   "原文": "正文出现 @li2020 但 bib 无此条目"
+  },
+  {
+   "id": "E013",
+   "kind": "缺条目引用",
+   "对象": "wang2021",
+   "事实": {
+    "key": "wang2021",
+    "在bib": false
+   },
+   "source": "draft.md",
+   "原文": "正文出现 @wang2021 但 bib 无此条目"
+  }
+ ]
+}

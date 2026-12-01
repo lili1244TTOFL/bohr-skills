@@ -1,0 +1,41 @@
+{
+  "paper_id": "demo-10",
+  "source": {"file": "paper.md", "sha256": "3A50EFCF60E68E3BE20514434B92F381C2753814352615B9DD5317DA6504A34A", "pages": 1},
+  "fields": {
+    "研究问题": {
+      "value": "睡眠限制与工作记忆的关系（原文为研究主题句，未写成可检验的问句或假设）",
+      "status": "inferred",
+      "anchors": ["P1-L2-S1"]
+    },
+    "数据": {
+      "value": "60 名成人（N = 60 adults）；年龄仅知为 young adults",
+      "status": "explicit",
+      "anchors": ["P1-L2-S2", "P1-L11-S1"]
+    },
+    "方法条件": {
+      "value": "n-back 任务测量工作记忆，连续 7 天；睡眠限制方案未报告",
+      "status": "explicit",
+      "anchors": ["P1-L5-S1"]
+    },
+    "主要发现": {
+      "value": "15% 下降（p<0.01）；下降对象原文未点名",
+      "status": "explicit",
+      "anchors": ["P1-L8-S1"]
+    },
+    "结论": {
+      "value": "not_reported",
+      "status": "not_reported",
+      "anchors": []
+    },
+    "局限": {
+      "value": "仅测试年轻成人（作者自述）；睡眠限制操纵缺失、N=60、无对照为读者侧补记",
+      "status": "explicit",
+      "anchors": ["P1-L11-S1", "P1-L2-S2"]
+    }
+  },
+  "field_order": ["研究问题", "数据", "方法条件", "主要发现", "结论", "局限"],
+  "comparable": true,
+  "compare_keys": ["研究问题", "数据", "方法条件", "主要发现", "局限"],
+  "not_comparable": ["结论"],
+  "note": "结论字段在本篇为 not_reported；跨篇并排比较时该列留空，不填推断值。"
+}

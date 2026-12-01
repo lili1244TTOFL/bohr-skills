@@ -120,24 +120,26 @@ def c02(d: Path) -> tuple:
     return rc == 0 and r["status"] == "partial" and "K02" in codes(r), f'status={r["status"]} problems={codes(r)}'
 
 
-@case("中文稿未改写", "needs_polish，polished.md 回填原文")
+@case("没交改后稿就不出成品", "awaiting_model_output，out 里没有 polished.md")
 def c03(d: Path) -> tuple:
     write(d, "draft_cn.md", CN_DRAFT)
     rc, _ = run(["--source", str(d / "draft_cn.md"), "--out", str(d / "out")])
     r = result(d)
-    same = (d / "out" / "polished.md").read_text(encoding="utf-8") == CN_DRAFT
-    return (rc == 0 and r["status"] == "needs_polish" and same
-            and "未改写" in r["目标产物"]["内容"], f'status={r["status"]} 回填={same}')
+    has_pol = (d / "out" / "polished.md").exists()
+    return (rc == 2 and r.get("status") == "awaiting_model_output" and not has_pol
+            and bool(r.get("gaps")),
+            f'rc={rc} status={r.get("status")} polished.md={has_pol}')
 
 
-@case("英文稿无改后稿", "success，内置词面规则有命中记录")
+@case("改后稿路径不存在", "awaiting_model_output，不退回词面规则")
 def c04(d: Path) -> tuple:
     write(d, "paper.md", EN_SRC)
-    rc, _ = run(["--source", str(d / "paper.md"), "--out", str(d / "out")])
+    rc, _ = run(["--source", str(d / "paper.md"), "--polished", str(d / "nope.md"),
+                 "--out", str(d / "out")])
     r = result(d)
-    applied = r["事实与来源映射"]["规则命中"]
-    return (rc == 0 and r["status"] == "success" and len(applied) >= 3,
-            f'status={r["status"]} 规则命中={len(applied)}')
+    has_pol = (d / "out" / "polished.md").exists()
+    return (rc == 2 and r.get("status") == "awaiting_model_output" and not has_pol,
+            f'rc={rc} status={r.get("status")} polished.md={has_pol}')
 
 
 @case("原稿缺失", "blocked，退出码 1")
@@ -164,12 +166,16 @@ def c06(d: Path) -> tuple:
             f'compare.md={cmpf.exists()} 结论={verdict.get("结论")}')
 
 
-@case("公式保护", "公式内文本不被改写")
+@case("公式保护", "模型改稿里的公式段原样进产物")
 def c07(d: Path) -> tuple:
     src = ("The gain was big in the trial, and the mean was $a lot of\\ big$ units. "
            "In order to check it, a lot of runs were done.\n")
     write(d, "paper.md", src)
-    run(["--source", str(d / "paper.md"), "--out", str(d / "out")])
+    write(d, "polished.md",
+          "The gain was large in the trial, and the mean was $a lot of\\ big$ units. "
+          "To check it, many runs were done.\n")
+    run(["--source", str(d / "paper.md"), "--polished", str(d / "polished.md"),
+         "--out", str(d / "out")])
     pol = (d / "out" / "polished.md").read_text(encoding="utf-8")
     return ("$a lot of\\ big$" in pol and "large" in pol and "many runs" in pol,
             f"公式段保留={'$a lot of\\\\ big$' in pol} 外部已改={'large' in pol}")
@@ -178,10 +184,12 @@ def c07(d: Path) -> tuple:
 @case("GBK 编码输入", "按 gb18030 解码并记录编码")
 def c08(d: Path) -> tuple:
     write(d, "cn.md", CN_DRAFT, enc="gb18030")
-    rc, _ = run(["--source", str(d / "cn.md"), "--out", str(d / "out")])
+    write(d, "polished.md", CN_DRAFT)
+    rc, _ = run(["--source", str(d / "cn.md"), "--polished", str(d / "polished.md"),
+                 "--out", str(d / "out")])
     r = result(d)
     enc = r.get("输入标识", {}).get("原文", {}).get("编码")
-    return rc == 0 and enc == "gb18030", f"编码={enc}"
+    return rc == 0 and enc == "gb18030", f"编码={enc} rc={rc}"
 
 
 @case("术语表内部冲突", "报 T02")
@@ -275,8 +283,11 @@ def c16(d: Path) -> tuple:
                "并在控制年龄、教育年限与词汇量之后重复了全部主要分析，结果方向一致但效应量有所下降 [3]。\n")
     write(d, "en.md", en_long)
     write(d, "cn.md", cn_long)
-    run(["--source", str(d / "en.md"), "--out", str(d / "out_en")])
-    run(["--source", str(d / "cn.md"), "--out", str(d / "out_cn")])
+    # 模型主管：把原稿当「模型改后稿」交回，只为验长句检出，不代表真的改过
+    run(["--source", str(d / "en.md"), "--polished", str(d / "en.md"),
+         "--out", str(d / "out_en")])
+    run(["--source", str(d / "cn.md"), "--polished", str(d / "cn.md"),
+         "--out", str(d / "out_cn")])
     ren, rcn = result(d, "out_en"), result(d, "out_cn")
     return ("D07" in [i["码"] for i in ren["事实与来源映射"]["逐条"]]
             and "D07" in [i["码"] for i in rcn["事实与来源映射"]["逐条"]],

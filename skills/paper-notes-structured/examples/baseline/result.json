@@ -1,0 +1,60 @@
+{
+  "case_id": "demo-10",
+  "output_contract": ["阅读/解析结果", "证据与边界", "运行状态"],
+  "阅读/解析结果": {
+    "骨架": "4 节照抄原文标题（# Abstract / ## 1 Methods / ## 2 Results / ## 3 Limitations），未套通用摘要模板，未补原文没有的章节",
+    "论文卡片": {
+      "研究问题": "睡眠限制与工作记忆的关系（原文为研究主题句，非可检验问句；inferred）",
+      "数据": "60 名成人（N = 60 adults）；年龄仅知为 young adults",
+      "方法条件": "n-back 任务测工作记忆，连续 7 天；睡眠限制方案未报告",
+      "主要发现": "15% 下降（p<0.01）；下降对象原文未点名，推断为工作记忆",
+      "结论": "not_reported",
+      "局限": "仅测试年轻成人（作者自述）；操纵缺失、N=60、无对照为读者侧补记"
+    },
+    "知识点": 8,
+    "章节笔记": 4
+  },
+  "证据与边界": {
+    "锚点格式": "P<页>-L<行>-S<句>，行号按源文件物理行，句号按段内 . 切分",
+    "引文条数": 14,
+    "独立引文句": 5,
+    "未报告项": 7,
+    "不确定项": 2,
+    "conflicts": ["Abstract 的研究主题 sleep restriction 在 Methods 无操作化描述，记为缺口而非矛盾（X-01）"],
+    "无法判断": ["15% decline 的下降对象", "p<0.01 的检验类型", "睡眠限制剂量"],
+    "拒答": []
+  },
+  "运行状态": {
+    "status": "partial",
+    "reason": "输入可解析、笔记已产出；但原文缺结论段、作者信息、睡眠限制操纵描述，六字段卡片中结论为 not_reported，故记部分完成而非成功",
+    "handover": "人工只需确认 2 处 inferred（研究问题写法、15% 下降的对象）",
+    "elapsed_s": 0.12,
+    "steps": ["读源文件", "按标题切块", "按句切分", "五类字段挑候选句", "写卡片刻", "写章节笔记", "建知识点与索引", "运行 verify_base.py 九项自检"],
+    "reproduce": "python verify_base.py --src input/paper.md --notes base/notes.json --card base/card.json --out base/verify.json"
+  },
+  "stats": {
+    "bytes": 225,
+    "pages": 1,
+    "headings": 4,
+    "sentences": 5,
+    "items": 25,
+    "quoted_items": 14,
+    "not_reported_items": 6,
+    "inferred_items": 2,
+    "knowledge": 8,
+    "card_fields": 6,
+    "anchors_used": 5
+  },
+  "checks": {
+    "N01_章节骨架与原文一致": true,
+    "N02_引文等于锚点句": "6/6",
+    "N03_知识点引文落在锚点句内": "8/8",
+    "N04_条目数字在引文内": "11/11",
+    "N05_未报告项有原文反证": "20/20",
+    "N06_知识点不重复且可检索": "8 key / 8 id / 8 indexed",
+    "N07_卡片六字段齐备": true,
+    "N08_全部锚点可解析": "5/5",
+    "N09_各节句数与实测一致": true,
+    "自检总判定": "ok=true"
+  }
+}

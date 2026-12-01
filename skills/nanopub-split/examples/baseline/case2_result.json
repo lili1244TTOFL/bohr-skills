@@ -1,0 +1,946 @@
+{
+  "case_id": "np-real-abs",
+  "阅读/解析结果": {
+    "schema_version": "np-assertion/1.0",
+    "sections": [
+      {
+        "title": "Effects of sleep quality on the offline storage state of visual working memory",
+        "char_start": 81,
+        "char_end": 82
+      },
+      {
+        "title": "Objective",
+        "char_start": 95,
+        "char_end": 946
+      },
+      {
+        "title": "Methods",
+        "char_start": 957,
+        "char_end": 1528
+      },
+      {
+        "title": "Results",
+        "char_start": 1539,
+        "char_end": 2205
+      },
+      {
+        "title": "Conclusions",
+        "char_start": 2220,
+        "char_end": 2693
+      }
+    ],
+    "items": [
+      {
+        "id": "NP-0001",
+        "identifier": "np-real-abs/NP-0001",
+        "assertion": "the offline state shows greater advantages in resisting interference and stabilizing stored information",
+        "subject": "the offline state",
+        "relation": "shows",
+        "relation_surface": "demonstrates",
+        "object": "greater advantages in resisting interference and stabilizing stored information",
+        "dimension": null,
+        "polarity": "positive",
+        "hedged": false,
+        "confidence": "high",
+        "confidence_basis": "关系词命中「demonstrates」→ 受控关系 shows；证据片段为该关系的分句（111 字符），主体与客体都在片段内",
+        "attribution": "",
+        "source": {
+          "paper": "Effects of sleep quality on the offline storage state of visual working memory",
+          "authors": "Gong L, Chen J, Li X, Liu Q",
+          "year": 2026,
+          "doi": "10.1186/s40359-026-05342-3",
+          "version": ""
+        }
+      },
+      {
+        "id": "NP-0002",
+        "identifier": "np-real-abs/NP-0002",
+        "assertion": "an individual's sleep quality predicts performance in VWM tasks",
+        "subject": "an individual's sleep quality",
+        "relation": "predicts",
+        "relation_surface": "predict",
+        "object": "performance in VWM tasks",
+        "dimension": null,
+        "polarity": "positive",
+        "hedged": false,
+        "confidence": "high",
+        "confidence_basis": "关系词命中「predict」→ 受控关系 predicts；证据片段为该关系的分句（67 字符），主体与客体都在片段内；转述框架「Previous research demonstrated」降为出处，不当作断言主体",
+        "attribution": "Previous research demonstrated",
+        "source": {
+          "paper": "Effects of sleep quality on the offline storage state of visual working memory",
+          "authors": "Gong L, Chen J, Li X, Liu Q",
+          "year": 2026,
+          "doi": "10.1186/s40359-026-05342-3",
+          "version": ""
+        }
+      },
+      {
+        "id": "NP-0003",
+        "identifier": "np-real-abs/NP-0003",
+        "assertion": "The present study uses mixed experimental design",
+        "subject": "The present study",
+        "relation": "uses",
+        "relation_surface": "employed",
+        "object": "mixed experimental design",
+        "dimension": null,
+        "polarity": "positive",
+        "hedged": false,
+        "confidence": "medium",
+        "confidence_basis": "关系词命中「employed」→ 受控关系 uses；证据片段为该关系的分句（226 字符），主体与客体都在片段内；片段 226 字符 > 上限 200，可能仍是整句；同分句多关系词，主体取前关系词之后最近的名词短语，有归属歧义",
+        "attribution": "",
+        "source": {
+          "paper": "Effects of sleep quality on the offline storage state of visual working memory",
+          "authors": "Gong L, Chen J, Li X, Liu Q",
+          "year": 2026,
+          "doi": "10.1186/s40359-026-05342-3",
+          "version": ""
+        }
+      },
+      {
+        "id": "NP-0004",
+        "identifier": "np-real-abs/NP-0004",
+        "assertion": "a mixed experimental design uses Pittsburgh Sleep Quality Index with a sequential presentation retrieval paradigm",
+        "subject": "a mixed experimental design",
+        "relation": "uses",
+        "relation_surface": "combining",
+        "object": "Pittsburgh Sleep Quality Index with a sequential presentation retrieval paradigm",
+        "dimension": null,
+        "polarity": "positive",
+        "hedged": false,
+        "confidence": "medium",
+        "confidence_basis": "关系词命中「combining」→ 受控关系 uses；证据片段为该关系的分句（226 字符），主体与客体都在片段内；片段 226 字符 > 上限 200，可能仍是整句；同分句多关系词，主体取前关系词之后最近的名词短语，有归属歧义",
+        "attribution": "",
+        "source": {
+          "paper": "Effects of sleep quality on the offline storage state of visual working memory",
+          "authors": "Gong L, Chen J, Li X, Liu Q",
+          "year": 2026,
+          "doi": "10.1186/s40359-026-05342-3",
+          "version": ""
+        }
+      },
+      {
+        "id": "NP-0005",
+        "identifier": "np-real-abs/NP-0005",
+        "assertion": "mean age has_value 19.95 ± 1.72 years",
+        "subject": "mean age",
+        "relation": "has_value",
+        "relation_surface": "=",
+        "object": "19.95 ± 1.72 years",
+        "dimension": null,
+        "polarity": "positive",
+        "hedged": false,
+        "confidence": "medium",
+        "confidence_basis": "键值对绑定（= v）；值为原文数值",
+        "attribution": "",
+        "source": {
+          "paper": "Effects of sleep quality on the offline storage state of visual working memory",
+          "authors": "Gong L, Chen J, Li X, Liu Q",
+          "year": 2026,
+          "doi": "10.1186/s40359-026-05342-3",
+          "version": ""
+        }
+      },
+      {
+        "id": "NP-0006",
+        "identifier": "np-real-abs/NP-0006",
+        "assertion": "male proportion has_value 27.63%",
+        "subject": "male proportion",
+        "relation": "has_value",
+        "relation_surface": "=",
+        "object": "27.63%",
+        "dimension": null,
+        "polarity": "positive",
+        "hedged": false,
+        "confidence": "medium",
+        "confidence_basis": "键值对绑定（= v）；值为原文数值",
+        "attribution": "",
+        "source": {
+          "paper": "Effects of sleep quality on the offline storage state of visual working memory",
+          "authors": "Gong L, Chen J, Li X, Liu Q",
+          "year": 2026,
+          "doi": "10.1186/s40359-026-05342-3",
+          "version": ""
+        }
+      },
+      {
+        "id": "NP-0007",
+        "identifier": "np-real-abs/NP-0007",
+        "assertion": "Valid data measures 76 volunteers (mean age = 19.95 ± 1.72 years, male proportion = 27.63%)",
+        "subject": "Valid data",
+        "relation": "measures",
+        "relation_surface": "obtained",
+        "object": "76 volunteers (mean age = 19.95 ± 1.72 years, male proportion = 27.63%)",
+        "dimension": null,
+        "polarity": "positive",
+        "hedged": false,
+        "confidence": "high",
+        "confidence_basis": "关系词命中「obtained」→ 受控关系 measures；证据片段为该关系的分句（102 字符），主体与客体都在片段内",
+        "attribution": "",
+        "source": {
+          "paper": "Effects of sleep quality on the offline storage state of visual working memory",
+          "authors": "Gong L, Chen J, Li X, Liu Q",
+          "year": 2026,
+          "doi": "10.1186/s40359-026-05342-3",
+          "version": ""
+        }
+      },
+      {
+        "id": "NP-0008",
+        "identifier": "np-real-abs/NP-0008",
+        "assertion": "All participants uses standard Pittsburgh Sleep Quality Index assessment",
+        "subject": "All participants",
+        "relation": "uses",
+        "relation_surface": "completed",
+        "object": "standard Pittsburgh Sleep Quality Index assessment",
+        "dimension": null,
+        "polarity": "positive",
+        "hedged": false,
+        "confidence": "medium",
+        "confidence_basis": "关系词命中「completed」→ 受控关系 uses；证据片段为该关系的分句（137 字符），主体与客体都在片段内；同分句多关系词，主体取前关系词之后最近的名词短语，有归属歧义",
+        "attribution": "",
+        "source": {
+          "paper": "Effects of sleep quality on the offline storage state of visual working memory",
+          "authors": "Gong L, Chen J, Li X, Liu Q",
+          "year": 2026,
+          "doi": "10.1186/s40359-026-05342-3",
+          "version": ""
+        }
+      },
+      {
+        "id": "NP-0009",
+        "identifier": "np-real-abs/NP-0009",
+        "assertion": "All participants measures comprehensive subjective sleep quality scores",
+        "subject": "All participants",
+        "relation": "measures",
+        "relation_surface": "obtain",
+        "object": "comprehensive subjective sleep quality scores",
+        "dimension": null,
+        "polarity": "positive",
+        "hedged": false,
+        "confidence": "medium",
+        "confidence_basis": "关系词命中「obtain」→ 受控关系 measures；证据片段为该关系的分句（137 字符），主体与客体都在片段内；同分句多关系词，主体取前关系词之后最近的名词短语，有归属歧义",
+        "attribution": "",
+        "source": {
+          "paper": "Effects of sleep quality on the offline storage state of visual working memory",
+          "authors": "Gong L, Chen J, Li X, Liu Q",
+          "year": 2026,
+          "doi": "10.1186/s40359-026-05342-3",
+          "version": ""
+        }
+      },
+      {
+        "id": "NP-0010",
+        "identifier": "np-real-abs/NP-0010",
+        "assertion": "the total score of participants' sleep quality correlates_with VWM accuracy in both online and offline states",
+        "subject": "the total score of participants' sleep quality",
+        "relation": "correlates_with",
+        "relation_surface": "correlated with",
+        "object": "VWM accuracy in both online and offline states",
+        "dimension": null,
+        "polarity": "positive",
+        "hedged": false,
+        "confidence": "high",
+        "confidence_basis": "关系词命中「correlated with」→ 受控关系 correlates_with；证据片段为该关系的分句（139 字符），主体与客体都在片段内；转述框架「The experimental results showed」降为出处，不当作断言主体",
+        "attribution": "The experimental results showed",
+        "source": {
+          "paper": "Effects of sleep quality on the offline storage state of visual working memory",
+          "authors": "Gong L, Chen J, Li X, Liu Q",
+          "year": 2026,
+          "doi": "10.1186/s40359-026-05342-3",
+          "version": ""
+        }
+      },
+      {
+        "id": "NP-0011",
+        "identifier": "np-real-abs/NP-0011",
+        "assertion": "main effects of sleep quality and VWM storage state has_effect significant",
+        "subject": "main effects of sleep quality and VWM storage state",
+        "relation": "has_effect",
+        "relation_surface": "significant",
+        "object": "significant",
+        "dimension": null,
+        "polarity": "positive",
+        "hedged": false,
+        "confidence": "high",
+        "confidence_basis": "统计效应语句：原文谓词「significant」→ 归为 has_effect=significant；主体为效应名而非被试",
+        "attribution": "",
+        "source": {
+          "paper": "Effects of sleep quality on the offline storage state of visual working memory",
+          "authors": "Gong L, Chen J, Li X, Liu Q",
+          "year": 2026,
+          "doi": "10.1186/s40359-026-05342-3",
+          "version": ""
+        }
+      },
+      {
+        "id": "NP-0012",
+        "identifier": "np-real-abs/NP-0012",
+        "assertion": "interaction effect between sleep quality and storage state has_effect significant",
+        "subject": "interaction effect between sleep quality and storage state",
+        "relation": "has_effect",
+        "relation_surface": "observed",
+        "object": "significant",
+        "dimension": null,
+        "polarity": "positive",
+        "hedged": false,
+        "confidence": "high",
+        "confidence_basis": "统计效应语句：原文谓词「observed」→ 归为 has_effect=significant；主体为效应名而非被试",
+        "attribution": "",
+        "source": {
+          "paper": "Effects of sleep quality on the offline storage state of visual working memory",
+          "authors": "Gong L, Chen J, Li X, Liu Q",
+          "year": 2026,
+          "doi": "10.1186/s40359-026-05342-3",
+          "version": ""
+        }
+      },
+      {
+        "id": "NP-0013",
+        "identifier": "np-real-abs/NP-0013",
+        "assertion": "participants with higher sleep quality outperforms those with lower sleep quality",
+        "subject": "participants with higher sleep quality",
+        "relation": "outperforms",
+        "relation_surface": "higher",
+        "object": "those with lower sleep quality",
+        "dimension": "VWM",
+        "polarity": "positive",
+        "hedged": false,
+        "confidence": "high",
+        "confidence_basis": "比较结构：higher VWM … compared with those with lower sleep quality；维度 dimension=VWM",
+        "attribution": "Simple effect analyses further revealed",
+        "source": {
+          "paper": "Effects of sleep quality on the offline storage state of visual working memory",
+          "authors": "Gong L, Chen J, Li X, Liu Q",
+          "year": 2026,
+          "doi": "10.1186/s40359-026-05342-3",
+          "version": ""
+        }
+      },
+      {
+        "id": "NP-0014",
+        "identifier": "np-real-abs/NP-0014",
+        "assertion": "main effect of VWM storage state has_effect significant",
+        "subject": "main effect of VWM storage state",
+        "relation": "has_effect",
+        "relation_surface": "identified",
+        "object": "significant",
+        "dimension": null,
+        "polarity": "positive",
+        "hedged": false,
+        "confidence": "high",
+        "confidence_basis": "统计效应语句：原文谓词「identified」→ 归为 has_effect=significant；主体为效应名而非被试",
+        "attribution": "",
+        "source": {
+          "paper": "Effects of sleep quality on the offline storage state of visual working memory",
+          "authors": "Gong L, Chen J, Li X, Liu Q",
+          "year": 2026,
+          "doi": "10.1186/s40359-026-05342-3",
+          "version": ""
+        }
+      },
+      {
+        "id": "NP-0015",
+        "identifier": "np-real-abs/NP-0015",
+        "assertion": "sleep quality affects distinct VWM storage states",
+        "subject": "sleep quality",
+        "relation": "affects",
+        "relation_surface": "exerts",
+        "object": "distinct VWM storage states",
+        "dimension": null,
+        "polarity": "positive",
+        "hedged": false,
+        "confidence": "high",
+        "confidence_basis": "结构：X exerts … influences on Y → affects(X,Y)；修饰语（differential）不当作主体或客体",
+        "attribution": "",
+        "source": {
+          "paper": "Effects of sleep quality on the offline storage state of visual working memory",
+          "authors": "Gong L, Chen J, Li X, Liu Q",
+          "year": 2026,
+          "doi": "10.1186/s40359-026-05342-3",
+          "version": ""
+        }
+      },
+      {
+        "id": "NP-0016",
+        "identifier": "np-real-abs/NP-0016",
+        "assertion": "poor sleep quality causes more pronounced detrimental effect on VWM offline accuracy relative to the online state",
+        "subject": "poor sleep quality",
+        "relation": "causes",
+        "relation_surface": "imposes",
+        "object": "more pronounced detrimental effect on VWM offline accuracy relative to the online state",
+        "dimension": null,
+        "polarity": "positive",
+        "hedged": false,
+        "confidence": "high",
+        "confidence_basis": "关系词命中「imposes」→ 受控关系 causes；证据片段为该关系的分句（117 字符），主体与客体都在片段内",
+        "attribution": "",
+        "source": {
+          "paper": "Effects of sleep quality on the offline storage state of visual working memory",
+          "authors": "Gong L, Chen J, Li X, Liu Q",
+          "year": 2026,
+          "doi": "10.1186/s40359-026-05342-3",
+          "version": ""
+        }
+      }
+    ],
+    "stats": {
+      "sentences": 16,
+      "assertions": 16,
+      "sentences_with_assertion": 11,
+      "sentence_coverage": 0.688,
+      "assertions_per_sentence": 1.0,
+      "relations_used": [
+        "affects",
+        "causes",
+        "correlates_with",
+        "has_effect",
+        "has_value",
+        "measures",
+        "outperforms",
+        "predicts",
+        "shows",
+        "uses"
+      ],
+      "duplicates_merged": 0,
+      "multi_assertion_sentences": 4,
+      "attributed_assertions": 3
+    }
+  },
+  "证据与边界": {
+    "evidence": [
+      {
+        "assertion_id": "NP-0001",
+        "identifier": "np-real-abs/NP-0001",
+        "quote": "the offline state demonstrates greater advantages in resisting interference and stabilizing stored information.",
+        "section": "Objective",
+        "sentence_index_in_section": 2,
+        "clause_index_in_sentence": 1,
+        "char_start": 355,
+        "char_end": 466,
+        "line_start": 6,
+        "line_end": 6,
+        "slice_check": "the offline state demonstrates greater advantages in resisting interference and stabilizing stored information."
+      },
+      {
+        "assertion_id": "NP-0002",
+        "identifier": "np-real-abs/NP-0002",
+        "quote": "an individual's sleep quality can predict performance in VWM tasks.",
+        "section": "Objective",
+        "sentence_index_in_section": 3,
+        "clause_index_in_sentence": 1,
+        "char_start": 507,
+        "char_end": 574,
+        "line_start": 7,
+        "line_end": 7,
+        "slice_check": "an individual's sleep quality can predict performance in VWM tasks."
+      },
+      {
+        "assertion_id": "NP-0003",
+        "identifier": "np-real-abs/NP-0003",
+        "quote": "The present study employed a mixed experimental design, combining the Pittsburgh Sleep Quality Index with a sequential presentation retrieval paradigm to examine the effects of sleep quality on different storage states of VWM.",
+        "section": "Methods",
+        "sentence_index_in_section": 1,
+        "clause_index_in_sentence": 1,
+        "char_start": 958,
+        "char_end": 1184,
+        "line_start": 14,
+        "line_end": 14,
+        "slice_check": "The present study employed a mixed experimental design, combining the Pittsburgh Sleep Quality Index with a sequential presentation retrieval paradigm to examine the effects of sleep quality on different storage states of VWM."
+      },
+      {
+        "assertion_id": "NP-0004",
+        "identifier": "np-real-abs/NP-0004",
+        "quote": "The present study employed a mixed experimental design, combining the Pittsburgh Sleep Quality Index with a sequential presentation retrieval paradigm to examine the effects of sleep quality on different storage states of VWM.",
+        "section": "Methods",
+        "sentence_index_in_section": 1,
+        "clause_index_in_sentence": 1,
+        "char_start": 958,
+        "char_end": 1184,
+        "line_start": 14,
+        "line_end": 14,
+        "slice_check": "The present study employed a mixed experimental design, combining the Pittsburgh Sleep Quality Index with a sequential presentation retrieval paradigm to examine the effects of sleep quality on different storage states of VWM."
+      },
+      {
+        "assertion_id": "NP-0005",
+        "identifier": "np-real-abs/NP-0005",
+        "quote": "mean age = 19.95 ± 1.72 years",
+        "section": "Methods",
+        "sentence_index_in_section": 2,
+        "clause_index_in_sentence": 1,
+        "char_start": 1230,
+        "char_end": 1259,
+        "line_start": 15,
+        "line_end": 15,
+        "slice_check": "mean age = 19.95 ± 1.72 years"
+      },
+      {
+        "assertion_id": "NP-0006",
+        "identifier": "np-real-abs/NP-0006",
+        "quote": "male proportion = 27.63%",
+        "section": "Methods",
+        "sentence_index_in_section": 2,
+        "clause_index_in_sentence": 1,
+        "char_start": 1261,
+        "char_end": 1285,
+        "line_start": 15,
+        "line_end": 15,
+        "slice_check": "male proportion = 27.63%"
+      },
+      {
+        "assertion_id": "NP-0007",
+        "identifier": "np-real-abs/NP-0007",
+        "quote": "Valid data were obtained from 76 volunteers (mean age = 19.95 ± 1.72 years, male proportion = 27.63%).",
+        "section": "Methods",
+        "sentence_index_in_section": 2,
+        "clause_index_in_sentence": 1,
+        "char_start": 1185,
+        "char_end": 1287,
+        "line_start": 15,
+        "line_end": 15,
+        "slice_check": "Valid data were obtained from 76 volunteers (mean age = 19.95 ± 1.72 years, male proportion = 27.63%)."
+      },
+      {
+        "assertion_id": "NP-0008",
+        "identifier": "np-real-abs/NP-0008",
+        "quote": "All participants completed the standard Pittsburgh Sleep Quality Index assessment to obtain comprehensive subjective sleep quality scores",
+        "section": "Methods",
+        "sentence_index_in_section": 3,
+        "clause_index_in_sentence": 1,
+        "char_start": 1288,
+        "char_end": 1425,
+        "line_start": 16,
+        "line_end": 16,
+        "slice_check": "All participants completed the standard Pittsburgh Sleep Quality Index assessment to obtain comprehensive subjective sleep quality scores"
+      },
+      {
+        "assertion_id": "NP-0009",
+        "identifier": "np-real-abs/NP-0009",
+        "quote": "All participants completed the standard Pittsburgh Sleep Quality Index assessment to obtain comprehensive subjective sleep quality scores",
+        "section": "Methods",
+        "sentence_index_in_section": 3,
+        "clause_index_in_sentence": 1,
+        "char_start": 1288,
+        "char_end": 1425,
+        "line_start": 16,
+        "line_end": 16,
+        "slice_check": "All participants completed the standard Pittsburgh Sleep Quality Index assessment to obtain comprehensive subjective sleep quality scores"
+      },
+      {
+        "assertion_id": "NP-0010",
+        "identifier": "np-real-abs/NP-0010",
+        "quote": "the total score of participants' sleep quality was significantly negatively correlated with VWM accuracy in both online and offline states.",
+        "section": "Results",
+        "sentence_index_in_section": 1,
+        "clause_index_in_sentence": 1,
+        "char_start": 1577,
+        "char_end": 1716,
+        "line_start": 20,
+        "line_end": 20,
+        "slice_check": "the total score of participants' sleep quality was significantly negatively correlated with VWM accuracy in both online and offline states."
+      },
+      {
+        "assertion_id": "NP-0011",
+        "identifier": "np-real-abs/NP-0011",
+        "quote": "main effects of sleep quality and VWM storage state were significant",
+        "section": "Results",
+        "sentence_index_in_section": 2,
+        "clause_index_in_sentence": 1,
+        "char_start": 1752,
+        "char_end": 1820,
+        "line_start": 21,
+        "line_end": 21,
+        "slice_check": "main effects of sleep quality and VWM storage state were significant"
+      },
+      {
+        "assertion_id": "NP-0012",
+        "identifier": "np-real-abs/NP-0012",
+        "quote": "a significant interaction effect between sleep quality and storage state was also observed",
+        "section": "Results",
+        "sentence_index_in_section": 2,
+        "clause_index_in_sentence": 2,
+        "char_start": 1826,
+        "char_end": 1916,
+        "line_start": 21,
+        "line_end": 21,
+        "slice_check": "a significant interaction effect between sleep quality and storage state was also observed"
+      },
+      {
+        "assertion_id": "NP-0013",
+        "identifier": "np-real-abs/NP-0013",
+        "quote": "participants with higher sleep quality exhibited significantly higher VWM accuracy in the offline state compared with those with lower sleep quality.",
+        "section": "Results",
+        "sentence_index_in_section": 3,
+        "clause_index_in_sentence": 1,
+        "char_start": 1963,
+        "char_end": 2112,
+        "line_start": 22,
+        "line_end": 22,
+        "slice_check": "participants with higher sleep quality exhibited significantly higher VWM accuracy in the offline state compared with those with lower sleep quality."
+      },
+      {
+        "assertion_id": "NP-0014",
+        "identifier": "np-real-abs/NP-0014",
+        "quote": "a significant main effect of VWM storage state was identified",
+        "section": "Results",
+        "sentence_index_in_section": 4,
+        "clause_index_in_sentence": 1,
+        "char_start": 2141,
+        "char_end": 2202,
+        "line_start": 23,
+        "line_end": 23,
+        "slice_check": "a significant main effect of VWM storage state was identified"
+      },
+      {
+        "assertion_id": "NP-0015",
+        "identifier": "np-real-abs/NP-0015",
+        "quote": "These behavioral findings indicate that sleep quality exerts differential influences on distinct VWM storage states.",
+        "section": "Conclusions",
+        "sentence_index_in_section": 1,
+        "clause_index_in_sentence": 1,
+        "char_start": 2221,
+        "char_end": 2337,
+        "line_start": 27,
+        "line_end": 27,
+        "slice_check": "These behavioral findings indicate that sleep quality exerts differential influences on distinct VWM storage states."
+      },
+      {
+        "assertion_id": "NP-0016",
+        "identifier": "np-real-abs/NP-0016",
+        "quote": "poor sleep quality imposes a more pronounced detrimental effect on VWM offline accuracy relative to the online state.",
+        "section": "Conclusions",
+        "sentence_index_in_section": 2,
+        "clause_index_in_sentence": 1,
+        "char_start": 2352,
+        "char_end": 2469,
+        "line_start": 28,
+        "line_end": 28,
+        "slice_check": "poor sleep quality imposes a more pronounced detrimental effect on VWM offline accuracy relative to the online state."
+      }
+    ],
+    "unresolved": [
+      {
+        "section": "Objective",
+        "sentence_index_in_section": 1,
+        "char_start": 96,
+        "char_end": 330,
+        "text": "Visual working memory (VWM) is a core cognitive function in humans, which enables flexible and efficient storage of visual information from complex contexts into either online or offline states in accordance with current task demands.",
+        "reason": "未命中受控关系词表（13 类关系 + has_value）"
+      },
+      {
+        "section": "Objective",
+        "sentence_index_in_section": 4,
+        "char_start": 575,
+        "char_end": 656,
+        "text": "However, these studies have primarily focused on the online storage state of VWM.",
+        "reason": "未命中受控关系词表（13 类关系 + has_value）"
+      },
+      {
+        "section": "Objective",
+        "sentence_index_in_section": 5,
+        "char_start": 666,
+        "char_end": 743,
+        "text": "there remains unclear whether sleep quality affects the offline storage state",
+        "reason": "原文明确写'不清楚/未确定'，属未解问题而非可判断真假的断言"
+      },
+      {
+        "section": "Objective",
+        "sentence_index_in_section": 5,
+        "char_start": 749,
+        "char_end": 819,
+        "text": "whether its influence differs between the two distinct storage states.",
+        "reason": "嵌入疑问分句（whether/if），本身不承载真假"
+      },
+      {
+        "section": "Objective",
+        "sentence_index_in_section": 6,
+        "char_start": 820,
+        "char_end": 944,
+        "text": "This study aimed to clarify the behavioral association between sleep quality and VWM online and offline storage performance.",
+        "reason": "研究目的/设计句，描述研究意图而非可判断真假的科研断言"
+      },
+      {
+        "section": "Conclusions",
+        "sentence_index_in_section": 3,
+        "char_start": 2470,
+        "char_end": 2692,
+        "text": "This study provides empirical behavioral evidence supporting the differentiation between online and offline VWM storage states and supplements existing research on the association between sleep quality and VWM performance.",
+        "reason": "未命中受控关系词表（13 类关系 + has_value）"
+      }
+    ],
+    "uncertainty": [
+      {
+        "kind": "指代未消解",
+        "count": 0
+      },
+      {
+        "kind": "否定/负相关作用域未判定",
+        "count": 0
+      },
+      {
+        "kind": "中低置信断言",
+        "count": 6
+      },
+      {
+        "kind": "未成断言句",
+        "count": 6
+      },
+      {
+        "kind": "数值未进入量值字段",
+        "note": "除 has_value 与 = 键值对外，其余数字只留在证据片段里"
+      },
+      {
+        "kind": "未做跨句共指合并",
+        "note": "去重仅按 (subject,relation,object) 归一化字符串"
+      }
+    ],
+    "gaps": [
+      "版本号未提供，version 留空而非编造"
+    ],
+    "quality_checks": [
+      {
+        "code": "Q1",
+        "severity": "warn",
+        "where": "NP-0003",
+        "detail": "证据片段含 2 个关系词且 226 字符，疑似未拆净",
+        "fix": "继续按分句切"
+      },
+      {
+        "code": "Q6",
+        "severity": "warn",
+        "where": "NP-0003",
+        "detail": "关系词命中「employed」→ 受控关系 uses；证据片段为该关系的分句（226 字符），主体与客体都在片段内；片段 226 字符 > 上限 200，可能仍是整句；同分句多关系词，主体取前关系词之后最近的名词短语，有归属歧义",
+        "fix": "人工复核"
+      },
+      {
+        "code": "Q1",
+        "severity": "warn",
+        "where": "NP-0004",
+        "detail": "证据片段含 2 个关系词且 226 字符，疑似未拆净",
+        "fix": "继续按分句切"
+      },
+      {
+        "code": "Q6",
+        "severity": "warn",
+        "where": "NP-0004",
+        "detail": "关系词命中「combining」→ 受控关系 uses；证据片段为该关系的分句（226 字符），主体与客体都在片段内；片段 226 字符 > 上限 200，可能仍是整句；同分句多关系词，主体取前关系词之后最近的名词短语，有归属歧义",
+        "fix": "人工复核"
+      },
+      {
+        "code": "Q6",
+        "severity": "warn",
+        "where": "NP-0005",
+        "detail": "键值对绑定（= v）；值为原文数值",
+        "fix": "人工复核"
+      },
+      {
+        "code": "Q6",
+        "severity": "warn",
+        "where": "NP-0006",
+        "detail": "键值对绑定（= v）；值为原文数值",
+        "fix": "人工复核"
+      },
+      {
+        "code": "Q1",
+        "severity": "warn",
+        "where": "NP-0008",
+        "detail": "证据片段含 2 个关系词且 137 字符，疑似未拆净",
+        "fix": "继续按分句切"
+      },
+      {
+        "code": "Q6",
+        "severity": "warn",
+        "where": "NP-0008",
+        "detail": "关系词命中「completed」→ 受控关系 uses；证据片段为该关系的分句（137 字符），主体与客体都在片段内；同分句多关系词，主体取前关系词之后最近的名词短语，有归属歧义",
+        "fix": "人工复核"
+      },
+      {
+        "code": "Q1",
+        "severity": "warn",
+        "where": "NP-0009",
+        "detail": "证据片段含 2 个关系词且 137 字符，疑似未拆净",
+        "fix": "继续按分句切"
+      },
+      {
+        "code": "Q6",
+        "severity": "warn",
+        "where": "NP-0009",
+        "detail": "关系词命中「obtain」→ 受控关系 measures；证据片段为该关系的分句（137 字符），主体与客体都在片段内；同分句多关系词，主体取前关系词之后最近的名词短语，有归属歧义",
+        "fix": "人工复核"
+      },
+      {
+        "code": "Q1",
+        "severity": "warn",
+        "where": "NP-0013",
+        "detail": "证据片段含 2 个关系词且 149 字符，疑似未拆净",
+        "fix": "继续按分句切"
+      },
+      {
+        "code": "Q7",
+        "severity": "info",
+        "where": "source",
+        "detail": "输入未给版本号，version 留空而非编造",
+        "fix": "有 arXiv/期刊版本号时补"
+      },
+      {
+        "code": "Q9",
+        "severity": "info",
+        "where": "Objective/s1",
+        "detail": "未命中受控关系词表（13 类关系 + has_value）",
+        "fix": "人工接管"
+      },
+      {
+        "code": "Q9",
+        "severity": "info",
+        "where": "Objective/s4",
+        "detail": "未命中受控关系词表（13 类关系 + has_value）",
+        "fix": "人工接管"
+      },
+      {
+        "code": "Q9",
+        "severity": "info",
+        "where": "Objective/s5",
+        "detail": "原文明确写'不清楚/未确定'，属未解问题而非可判断真假的断言",
+        "fix": "人工接管"
+      },
+      {
+        "code": "Q9",
+        "severity": "info",
+        "where": "Objective/s5",
+        "detail": "嵌入疑问分句（whether/if），本身不承载真假",
+        "fix": "人工接管"
+      },
+      {
+        "code": "Q9",
+        "severity": "info",
+        "where": "Objective/s6",
+        "detail": "研究目的/设计句，描述研究意图而非可判断真假的科研断言",
+        "fix": "人工接管"
+      },
+      {
+        "code": "Q9",
+        "severity": "info",
+        "where": "Conclusions/s3",
+        "detail": "未命中受控关系词表（13 类关系 + has_value）",
+        "fix": "人工接管"
+      },
+      {
+        "code": "Q10",
+        "severity": "info",
+        "where": "Objective/s5/c1",
+        "detail": "未确定句已排除出断言",
+        "fix": "无"
+      },
+      {
+        "code": "Q10",
+        "severity": "info",
+        "where": "Objective/s5/c2",
+        "detail": "whether 分句已排除出断言",
+        "fix": "无"
+      },
+      {
+        "code": "Q10",
+        "severity": "info",
+        "where": "Objective/s6/c1",
+        "detail": "研究目的句已排除出断言",
+        "fix": "无"
+      },
+      {
+        "code": "Q2",
+        "severity": "error",
+        "where": "Methods/s3/c2",
+        "detail": "主体或客体不足 2 字：subj='' obj='as the core predictive indicator for subsequent behavioral correlation analysis'",
+        "fix": "该关系词命中不产断言，人工补边界"
+      },
+      {
+        "code": "Q2",
+        "severity": "error",
+        "where": "Conclusions/s1/c1",
+        "detail": "主体或客体不足 2 字：subj='These behavioral findings' obj=''",
+        "fix": "该关系词命中不产断言，人工补边界"
+      }
+    ],
+    "quality_check_counts": {
+      "Q1": 5,
+      "Q2": 2,
+      "Q3": 0,
+      "Q4": 0,
+      "Q5": 0,
+      "Q6": 6,
+      "Q7": 1,
+      "Q8": 0,
+      "Q9": 6
+    },
+    "quality_criteria": {
+      "Q1": "证据片段 >1 关系词且 >120 字符 → 断言过宽",
+      "Q2": "主体或客体 <2 字 → 边界失败，不产断言",
+      "Q3": "主体/客体不是证据片段子串 → 证据与断言可能不匹配",
+      "Q4": "主体为指代词 → 主体混淆，不硬造",
+      "Q5": "含否定词 → 否定作用域未判定",
+      "Q6": "confidence != high → 需人工复核",
+      "Q7": "来源元数据缺项（DOI/作者/年份/篇名/版本）",
+      "Q8": "转述动词与实质关系词同句，只保留实质关系",
+      "Q9": "句子/分句未成断言，理由逐条记录"
+    },
+    "duplicates": [],
+    "criteria_note": "每条断言的 rules_fired 记在 nanopubs.json；证据区间可直接按 char_start/char_end 切片复核"
+  },
+  "运行状态": {
+    "status": "partial",
+    "reason": "16 句切出 16 条断言，覆盖 11/16 句（0.688）；6 处未成断言，原因逐条见 证据与边界.unresolved",
+    "blocked_items": [],
+    "manual_takeover": [
+      "Objective/s1",
+      "Objective/s4",
+      "Objective/s5",
+      "Objective/s5",
+      "Objective/s6",
+      "Conclusions/s3"
+    ],
+    "model_requests": 0,
+    "elapsed_s": 0.0329,
+    "started_at": "2026-11-29T09:42:22+00:00"
+  },
+  "output_contract": [
+    "阅读/解析结果",
+    "证据与边界",
+    "运行状态"
+  ],
+  "sources": [
+    {
+      "paper": "Effects of sleep quality on the offline storage state of visual working memory",
+      "authors": "Gong L, Chen J, Li X, Liu Q",
+      "year": 2026,
+      "doi": "10.1186/s40359-026-05342-3",
+      "version": "",
+      "license": "CC BY 4.0",
+      "journal": "BMC Psychology 14:1354",
+      "input_file": "manuscript.md",
+      "input_sha256": "5c73773159fe39071eda44cb6231bf2fd189e7a54ec40863033fa343b1ddc268",
+      "case_sha256": "eda532c518746d94f5c9e424c24d9dcfc7f8a62b528b392ff558c67c3e73b7d6",
+      "bom_stripped": false,
+      "chars": 2693
+    }
+  ],
+  "deliverables": [
+    {
+      "path": "nanopubs.json",
+      "bytes": 209809
+    },
+    {
+      "path": "assertions.tsv",
+      "bytes": 3533
+    },
+    {
+      "path": "unresolved.md",
+      "bytes": 1538
+    },
+    {
+      "path": "qc.json",
+      "bytes": 5733
+    },
+    {
+      "path": "result.json",
+      "bytes": 38198
+    }
+  ]
+}

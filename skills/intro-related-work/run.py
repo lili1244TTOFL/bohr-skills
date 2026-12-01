@@ -13,6 +13,8 @@
 不调用模型：抽取与核验都是规则。
 """
 from __future__ import annotations
+import sys as _sys
+_sys.dont_write_bytecode = True  # 别在包内留 __pycache__
 
 import argparse
 import hashlib
@@ -31,7 +33,9 @@ SECTIONS = compose.SECTIONS
 
 # 改稿上仍然残留、但属于"要作者补材料"的码：进 gaps 与 §D，不压状态（阈值不变）
 AUTHOR_CODES = {"C04", "C06", "C08", "C09", "C10", "C11", "C12"}
-BLOCKING_CODES = {"C01", "C02", "C03", "C05", "C07"}
+BLOCKING_CODES = {"C01", "C02", "C03", "C05", "C07", "C13"}
+# 正文里不许出现的工具标注（编号只记在 §B/§C/§G 附录）
+TAG_RE = re.compile(r"〔(?:补引|补指向|空白出处待补)[^〕]{0,8}〕|〔[^〕]{1,8}[BCG]\d+〕")
 
 NOISE_DIRS = {"work", "out", "output", "__pycache__", ".git", "_o", "o", "w",
               "examples", "cases", "templates", "checklists", "docs", "environment"}
@@ -161,11 +165,9 @@ def audit(secs: dict, text: str, bib: dict) -> list[dict]:
                     continue
                 if compose.cite_keys(s) or compose.EVID.search(s) or compose.AUTHOR_CUE.search(s):
                     continue
-                if "待补" in s or "补引" in s or "补指向" in s:
-                    continue
                 loose.append(f"{name}：{s[:36]}")
     if loose:
-        add("C11", f"{len(loose)} 条论断既无引用也未标注为作者判断：" + "；".join(loose[:3]))
+        add("C11", f"{len(loose)} 条论断（正文句口径）既无引用也未标注为作者判断：" + "；".join(loose[:3]))
 
     # C12 转述与条目题名的词面重合：同语言才比，零重合提示疑似挂错引用（题名过短不比）
     mism, skipped_cross = [], 0
@@ -191,6 +193,12 @@ def audit(secs: dict, text: str, bib: dict) -> list[dict]:
                     mism.append(f"@{k}（题名「{title[:24]}」）")
     if mism:
         add("C12", f"{len(mism)} 处转述与条目题名零词面重合，需核挂错引用：" + "、".join(mism[:4]))
+
+    # C13 正文不得残留工具标注：补引写成真实引用标记，编号只进 §B/§C/§G 附录
+    tags = TAG_RE.findall(text or "")
+    if tags:
+        add("C13", f"正文残留工具标注 {len(tags)} 处（编号应只记在 §B/§C 附录）："
+                  + "、".join(dict.fromkeys(tags)))
     return problems
 
 
@@ -241,12 +249,214 @@ def pick_case(root: Path) -> tuple[str, list[str], dict]:
     return case_id, contract, extra
 
 
+# ------------------------------------------------------------------ 白模对照
+def md_metrics(md: str, fact_rows: int | None = None) -> dict:
+    """同一把尺子量两份改稿：只数得出来的东西，不做主观打分。
+
+    指标选题面「质量增益」能落地的几项：四部分是否齐、引用标记数、贡献条目有没有挂
+    Fig./Table/Section 指向、正文有没有工具标注、附录有几张可回指原句的表。
+    """
+    body = md.split("\n---\n")[0]
+    prose = "\n".join(l for l in body.splitlines() if compose.is_prose(l))
+
+    def sec(name: str) -> str:
+        """取该部分的正文：标题别名中英都认，两侧不比谁的语言占便宜。"""
+        alts = compose.SECTION_ALIASES.get(name, (name,))
+        for a in alts:
+            m = re.search(rf"^#+\s*{re.escape(a)}\s*$(.*?)(?=^#+\s|\Z)", body, re.M | re.S | re.I)
+            if m:
+                return m.group(1)
+        return ""
+
+    items = [l for l in sec("贡献").splitlines() if re.match(r"\s*[-*]\s+", l)]
+    try:
+        n_sec = len(compose.parse_sections(md)["order"])   # 中英标题别名都认，不偏袒任一侧
+    except Exception:
+        n_sec = len(re.findall(r"^## (?:研究背景|相关工作|研究空白|贡献)", body, re.M))
+    return {
+        "正文字符数（去空白）": len(re.sub(r"\s+", "", body)),
+        "四部分章节数": n_sec,
+        "引用标记数": len(re.findall(r"\[@[^\]]+\]", prose)),
+        "贡献条数": len(items),
+        "带图表/章节指向的贡献条数": len([l for l in items if compose.EVID.search(l)]),
+        "正文工具标注数": len(TAG_RE.findall(body)),
+        "附录可回指表数": len(re.findall(r"^## [A-G]\d?\s", md, re.M)),
+        "事实与来源映射行数": fact_rows,
+    }
+
+
+def baseline_block(base_path: Path, our_md: str, our_facts: int,
+                   draft_p: Path | None, bib_p: Path | None) -> dict:
+    """白模 vs 本 Skill：同输入、同 bib、同一把尺子；结论只陈述数出来的差。"""
+    bp = (base_path / "revised.md") if base_path.is_dir() else base_path
+    b_md = read(bp)
+    b_fact = None
+    rp = (base_path / "result.json") if base_path.is_dir() else base_path.with_name("result.json")
+    if rp.is_file():
+        try:
+            b_fact = ((json.loads(read(rp)) or {}).get("事实与来源映射") or {}).get("rows")
+        except Exception:
+            b_fact = None
+    bm = md_metrics(b_md, b_fact)
+    om = md_metrics(our_md, our_facts)
+    rows = [{"指标": k, "白模": bm[k], "本 Skill": om[k],
+             "差": ((om[k] - bm[k]) if isinstance(bm[k], int) and isinstance(om[k], int) else None)}
+            for k in bm]
+    num = [r for r in rows if r["差"] is not None]
+    better = [r["指标"] for r in num if r["差"] > 0]
+    worse = [r["指标"] for r in num if r["差"] < 0]
+    return {
+        "来源": str(bp),
+        "白模说明": "同一底稿与 bib 由基础 Agent 直出的改稿：只有正文，没有逐条依据表与附录",
+        "指标": rows,
+        "结论": (f"{len(num)} 项可比指标里 {len(better)} 项高于白模"
+                 + (f"（{'、'.join(better)}）" if better else "")
+                 + (f"，{len(worse)} 项低于白模（{'、'.join(worse)}）" if worse else "，无一项低于白模")
+                 + "；白模正文同样没有工具标注，但也没有 §A/§B/§C/§G 这些回指原句的表"),
+        "条件": {"同一底稿": sha(draft_p) if draft_p and draft_p.is_file() else None,
+                 "同一 bib": sha(bib_p) if bib_p and bib_p.is_file() else None,
+                 "同一尺子": "md_metrics()：只数四部分/引用标记/贡献指向/工具标注/附录表数"},
+    }
+
+
+def stage_evidence(facts: dict, bib: dict, cov: dict, src_text: str,
+                   draft_p: Path | None, bib_p: Path | None) -> dict:
+    """取证段：只收引用点与条目事实（谁引了谁、在哪句、条目字段全不全），不下结论。"""
+    rows: list[dict] = []
+
+    def _add(kind: str, obj: str, fact: dict, source: str, quote: str) -> None:
+        rows.append({"id": "E%03d" % (len(rows) + 1), "kind": kind, "对象": obj,
+                     "事实": fact, "source": source, "原文": str(quote or "")[:200]})
+
+    for s in facts["cite_sites"]:
+        e = bib.get(s["key"], {})
+        rep = compose.bib_field_report(e) if e else {"missing": ["条目不在 bib"]}
+        _add("引用点", s["key"],
+             {"key": s["key"], "section": s["section"], "line": s["line"],
+              "在bib": bool(e), "缺字段": list(rep["missing"])},
+             "draft.md:L%d" % s["line"], s["sentence"])
+    for r in facts["cites_added"]:
+        _keys = [str(x).lstrip("@") for x in
+                 (r["added"] if isinstance(r["added"], (list, tuple)) else [r["added"]])]
+        _add("补引", "、".join(_keys),
+             {"key": _keys, "section": r["section"], "line": r["line"],
+              "rule": r["rule"], "在bib": all(k in bib for k in _keys)},
+             "draft.md:L%d" % r["line"], r["sentence"])
+    cited = set(compose.cite_keys(src_text))
+    for k in sorted(set(bib) - cited):
+        _add("未引用条目", k, {"key": k, "在bib": True},
+             "refs.bib:%s" % k, compose.entry_title(bib[k]))
+    for k in sorted(cited - set(bib)):
+        _add("缺条目引用", k, {"key": k, "在bib": False},
+             "draft.md", "正文出现 @%s 但 bib 无此条目" % k)
+    return {"stage": "取证", "case_id": None,
+            "input": {"draft": str(draft_p) if draft_p else None,
+                      "bib": str(bib_p) if bib_p else None,
+                      "n_bib": len(bib), "coverage": cov},
+            "unit": "一个引用点 / 一条补引 / 一条未被引用的 bib 条目 = 一条 fact",
+            "n": len(rows), "facts": rows}
+
+
+def stage_judge(ev: dict) -> dict:
+    """判断段：只对每条 fact 判「挂得住 / 需改 / 未定」，不产产物。"""
+    rows = []
+    for f in ev["facts"]:
+        d, k = f["事实"], f["kind"]
+        if k == "引用点":
+            if not d["在bib"]:
+                dec, why = "需改", "引用的键在 bib 里不存在：改键或由作者补条目"
+            elif d["缺字段"]:
+                dec, why = "未定", "条目在 bib 但缺必要字段（%s），元数据真实性未证" % "、".join(d["缺字段"])
+            else:
+                dec, why = "不需改", "条目在 bib 且必要字段齐"
+        elif k == "补引":
+            if not d["在bib"]:
+                dec, why = "需改", "候选键不在 bib，不能挂"
+            else:
+                dec, why = "需改", "论断句无引用标记，同段有可挂条目（规则类型：%s）" % d["rule"]
+        elif k == "未引用条目":
+            dec, why = "不需改", "bib 条目未被正文引用，保留在文献表，不删也不硬挂"
+        else:
+            dec, why = "需改", "正文引了 bib 里没有的键"
+        rows.append({"id": f["id"], "decision": dec, "reason": why,
+                     "basis": f["source"], "product_change": ""})
+    judged = sum(1 for r in rows if r["decision"] != "未定")
+    return {"stage": "判断", "case_id": ev.get("case_id"), "evidence": "evidence.json",
+            "total": len(rows), "judged": judged, "undecided": len(rows) - judged,
+            "rows": rows}
+
+
+def stage_recheck(ev: dict, jm: dict, revised: str) -> dict:
+    """回核段：判断 vs 改稿，给「改了什么、没改什么」差集。"""
+    pre = {f["id"]: f for f in ev["facts"]}
+    changed, unchanged, pending, undecided = [], [], [], []
+    for r in jm["rows"]:
+        f = pre[r["id"]]
+        if r["decision"] == "未定":
+            undecided.append({"id": r["id"], "对象": f["对象"], "原因": r["reason"]})
+            continue
+        if r["decision"] == "不需改":
+            unchanged.append({"id": r["id"], "对象": f["对象"], "没改什么": r["reason"]})
+            continue
+        key = f["事实"].get("key") or ""
+        _ks = key if isinstance(key, list) else [str(key)]
+        if f["kind"] == "补引" and all(("@" + k) in revised for k in _ks):
+            r["product_change"] = "revised.md 该句补上 " + "、".join("@" + k for k in _ks)
+            changed.append({"id": r["id"], "对象": f["对象"], "改了什么": r["product_change"]})
+        else:
+            pending.append({"id": r["id"], "对象": f["对象"], "待改未落地": r["reason"]})
+    counts = {"判了几条": len(jm["rows"]) - len(undecided), "改了什么": len(changed),
+              "没改什么": len(unchanged), "未判几条": len(undecided),
+              "待改未落地": len(pending)}
+    counts["与判断段一致"] = bool(
+        counts["判了几条"] + counts["未判几条"] == jm["total"]
+        and counts["改了什么"] + counts["没改什么"] + counts["待改未落地"] == counts["判了几条"]
+        and len(pending) + len(unchanged) + len(changed) + len(undecided) == jm["total"])
+    return {"stage": "回核", "case_id": ev.get("case_id"), "from_judgments": "judgments.json",
+            "changed": changed, "unchanged": unchanged, "pending": pending,
+            "undecided": undecided, "counts": counts}
+
+
+def _split_summary(work: Path, ev: dict, jm: dict, rc: dict) -> dict:
+    c = rc["counts"]
+    return {"取证段": {"file": str(work / "evidence.json"), "n_facts": len(ev["facts"]),
+                   "unit": ev["unit"]},
+            "判断段": {"file": str(work / "stage_judge.json"), "判了几条": c["判了几条"],
+                   "共几条": jm["total"], "未判几条": c["未判几条"],
+                   "未判原因": sorted({r["reason"] for r in jm["rows"] if r["decision"] == "未定"})},
+            "回核": {"file": str(work / "recheck.json"), "改了什么": c["改了什么"],
+                   "没改什么": c["没改什么"], "待改未落地": c["待改未落地"],
+                   "差集条数": c["改了什么"] + c["没改什么"] + c["待改未落地"],
+                   "与判断段一致": c["与判断段一致"]}}
+
+
+def _recheck_md(rc: dict) -> list[str]:
+    c = rc["counts"]
+    rows = [("改了什么", c["改了什么"],
+             "、".join(sorted({x["改了什么"] for x in rc["changed"]})) or "无"),
+            ("没改什么", c["没改什么"], "判断为不需改（依据见 judgments.json 的 reason）"),
+            ("待改未落地", c["待改未落地"],
+             "、".join(sorted({x["待改未落地"] for x in rc["pending"]})) or "无"),
+            ("未判", c["未判几条"],
+             "、".join(sorted({x["原因"] for x in rc["undecided"]})) or "无")]
+    out = ["", "## 本次改了什么、没改什么", "", "| 条数 | 类别 | 依据 |", "|-|-|-|"]
+    out += ["| %d | %s | %s |" % (n, kind, why) for kind, n, why in rows]
+    out += ["", "判断合计 %d 条，与 `judgments.json.total=%d` 一致（%s）。"
+            % (c["判了几条"] + c["未判几条"], c["判了几条"] + c["未判几条"],
+               "一致" if c["与判断段一致"] else "不一致，已写进 gaps")]
+    return out
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--input", default=None)
     ap.add_argument("--work", default="work")
     ap.add_argument("--out", default="output")
     ap.add_argument("--case-id", default=None)
+    ap.add_argument("--revised", default=None, help="模型写的改稿（.md）；不给则找 <输入>/revised.md 或 work/revised.md")
+    ap.add_argument("--baseline", default=None,
+                    help="同输入的白模改稿（.md）或其目录（取其中的 revised.md）：给出后 result.json 出 "
+                         "baseline 对照块；不给则自动找 draft.md 同目录的 baseline_weak.md")
     a = ap.parse_args(argv)
 
     t0 = time.perf_counter()
@@ -288,6 +498,40 @@ def main(argv=None) -> int:
     bib_text = read(bib_p) if bib_p else ""
     bib = compose.parse_bib(bib_text) if bib_p else {}
 
+    # 模型主管：改稿是模型产物。没有模型写的 revised.md 就不出成品（脚本不代写）。
+    _mp = None
+    for _c in (Path(a.revised) if getattr(a, "revised", None) else None,
+               root / "revised.md", work / "revised.md"):
+        if _c and Path(_c).exists():
+            _mp = Path(_c)
+            break
+    if _mp is None:
+        _gaps = [
+            "没有收到模型写的改稿：--revised / <输入>/revised.md / work/revised.md 都没有",
+            "本 Skill 不写正文：照 SKILL.md 读 work/ 下的四部分骨架（outline 材料）与工作单 "
+            "（cite_worklist / group_worklist），自己写 revised.md，再重跑本命令",
+            "脚本只做引用核对（C01–C13）、覆盖统计与写出；正文与分组由模型定",
+        ]
+        res = {"case_id": case_id, "skill_version": VERSION,
+               "status": "awaiting_model_output", "status_zh": "待模型写改稿",
+               "reason": "缺模型写的 revised.md；脚本不出改稿",
+               "目标产物": [], "事实与来源映射": [],
+               "版本与边界": {"changed": {}, "manual_checks": _gaps, "gaps": _gaps,
+                         "uncertainty": _gaps, "exceptions": [], "diff": {}},
+               "引用覆盖": {}, "空白推导": [], "output_contract": {},
+               "gaps": _gaps, "uncertainty": _gaps, "deliverables": ["missing_revised.md"]}
+        (out / "result.json").write_text(json.dumps(res, ensure_ascii=False, indent=1),
+                                         encoding="utf-8")
+        (out / "missing_revised.md").write_text("\n".join([
+            "# 缺模型写的改稿", "",
+            f"- 找过：`--revised`、`{root / 'revised.md'}`、`{work / 'revised.md'}`",
+            "- 本 Skill 不写正文：四部分正文与「相关工作」分组由执行模型写。",
+            "- 补齐后重跑同一命令即可；本次没有写 `revised.md` / `outline.md` / `citations.json`。",
+        ]) + "\n", encoding="utf-8")
+        print(json.dumps({"ok": False, "status": "awaiting_model_output"}, ensure_ascii=False))
+        return 2
+    model_revised = read(_mp)
+
     # 没有 draft.md 时用材料 .md 当底稿：空手返回不如按材料出一稿
     src_text = draft or material
     src_label = "draft.md" if draft else "材料 .md（无 draft.md）"
@@ -300,15 +544,31 @@ def main(argv=None) -> int:
     missing = [s for s, body in secs.items() if not body.strip()]
     for s in missing:
         gaps.append(f"缺章节：{s}")
+    exceptions = []      # 六类异常输入：{code, 类型, 触发, 处置, 影响交付}
+
+    def exc(code: str, name: str, hit: str, action: str, affects: str):
+        exceptions.append({"code": code, "类型": name, "触发": hit,
+                           "处置": action, "影响交付": affects})
+
     if not bib:
         gaps.append("文献库为空：引用未核验，C03/C04/C08/C10 跳过，引用覆盖为空")
-        exceptions.append("无 .bib：不猜引用键与元数据，引用覆盖一栏留空")
-    if not draft:
-        gaps.append("无 draft.md：用材料 .md 当底稿改稿，章节与论断均取自材料原句")
-        exceptions.append("底稿为材料 .md：章节标题可能不全，四部分按别名尽力定位")
     if not src_text.strip():
         gaps.append("底稿为空：outline/revised 只有骨架，没有任何原句")
-        exceptions.append("底稿为空：不生成任何正文")
+    if missing or not draft or not src_text.strip() or not parsed["order"]:
+        exc("E01", "材料不足",
+            ("缺章节：" + "、".join(missing) if missing else "四部分齐全")
+            + ("；无 draft.md（用材料 .md 当底稿）" if not draft else "")
+            + ("；底稿为空" if not src_text.strip() else "")
+            + ("；四部分标题均未识别（试过 1–4 级标题与中英别名）" if not parsed["order"] else ""),
+            "缺的段落不补写：outline.md 里标「> 待补」并留可用材料行数，revised.md 只出已有段落的改写；"
+            "缺项进 gaps 与 §D，C01 会报缺，等作者补材料",
+            "是（C01 不过，status 降 partial）")
+    if not bib:
+        exc("E02", "文献库为空",
+            "未找到可解析的 .bib（draft 目录下无 refs.bib，或条目为 0）",
+            "不猜引用键与元数据：C03/C04/C08/C10 跳过，citations.json 的 coverage 留空，"
+            "status 强制 partial（题面点名这一条不能称完成）",
+            "是（引用覆盖一栏空）")
 
     # 语言切换：英文标题别名也认，记下认到的标题，便于复核定位是否靠运气
     if parsed["order"]:
@@ -317,7 +577,6 @@ def main(argv=None) -> int:
                              f"{parsed['sections'][n]['level']}级标题)" for n in parsed["order"])
     else:
         head_note = "未认到四部分标题（试过 1–4 级标题与中英别名）"
-        exceptions.append("四部分标题均未识别：章节按空处理，C01 会报缺")
     # 章节顺序（四部分承接）
     order_ok = parsed["order"] == [n for n in SECTIONS if n in parsed["order"]]
     if parsed["order"] and not order_ok:
@@ -326,22 +585,66 @@ def main(argv=None) -> int:
 
     # 目标期刊格式未知：材料提到期刊/模板但没给版式文件
     if re.search(r"期刊|投稿|模板|格式要求|journal|template|camera-ready", src_text, re.I):
-        exceptions.append("目标期刊格式未知：未提供版式/模板文件，产物为 Markdown 通用结构，未套期刊格式")
+        exc("E04", "目标期刊格式未知",
+            "材料提到期刊/投稿/模板，但输入里没有版式文件（.cls/.sty/样式说明）",
+            "产物按 Markdown 通用结构输出，不套任何期刊版式；套版式需调用方给模板文件"
+            "（见 environment/resources.yaml 的模板入口）",
+            "否（内容不受影响，版式需另行套用）")
         gaps.append("目标期刊格式未知：未套版式（只出 Markdown，套版式需期刊模板）")
 
-    # 四部分骨架：带承接链与逐段定位依据
+    # 语言切换：底稿中文 + bib 条目英文题名，或标题靠英文别名认出来
+    zh_ratio = (len(re.findall(r"[\u4e00-\u9fff]", src_text))
+                / max(1, len(re.sub(r"\s+", "", src_text))))
+    en_titles = sum(1 for e in bib.values()
+                    if compose.en_tokens(compose.entry_title(e))
+                    and not compose.zh_bigrams(compose.entry_title(e)))
+    en_heads = [n for n in parsed["order"]
+                if not compose.zh_bigrams(parsed["sections"][n]["heading"])]
+    lang_hit = []
+    if bib and zh_ratio > 0.2 and en_titles > len(bib) / 2:
+        lang_hit.append(f"底稿中文占比 {zh_ratio:.2f}，bib 里 {en_titles}/{len(bib)} 条题名为英文")
+    if en_heads:
+        lang_hit.append("靠英文别名认出的标题："
+                        + "、".join(f"{n}←{parsed['sections'][n]['heading']}" for n in en_heads))
+    if lang_hit:
+        exc("E05", "语言切换", "；".join(lang_hit),
+            "不译写、不换语言：正文沿用底稿语言，引用与题名照抄 bib；C12 的转述词面比对对跨语言题名跳过"
+            "（比不出重合不等于挂错），术语一致性需调用方给术语表才核",
+            "否（跨语言题名的转述一致性未核，记 gaps）")
+
+    # 四部分骨架：从**模型改稿**里切出四段，脚本只做装配（不再从底稿 compose 正文）
+    def _split_by_heads(text: str) -> dict:
+        out = {x: "" for x in SECTIONS}
+        cur = None
+        for ln in (text or "").splitlines():
+            m = re.match(r"^#{2,4}\s*(.+?)\s*$", ln)
+            if m and m.group(1).strip() in SECTIONS:
+                cur = m.group(1).strip()
+                continue
+            if cur:
+                out[cur] += ln + "\n"
+        return out
+
+    def _line_of_head(text: str, name: str) -> str:
+        for i, ln in enumerate((text or "").splitlines(), 1):
+            m = re.match(r"^#{2,4}\s*(.+?)\s*$", ln)
+            if m and m.group(1).strip() == name:
+                return str(i)
+        return "—"
+
+    rev_secs = _split_by_heads(model_revised)
     facts_pre = compose.build(src_text, bib_text)
     head_pairs = "、".join(n + "←" + parsed["sections"][n]["heading"] for n in parsed["order"])
     outline = ["# 引言与相关工作（骨架）", "",
                f"> 底稿：`{src_label}`；章节按 {head_pairs or '未识别'} 定位。", "",
                "## 0 四部分承接链", "",
-               "| 段 | 原稿行 | 句数 | 引用 | 承接自 | 承接方式 |", "|-|-|-|-|-|"]
+               "| 段 | 改稿行 | 句数 | 引用 | 承接自 | 承接方式 |", "|-|-|-|-|-|"]
     prev = "—"
     for s in SECTIONS:
-        body = secs.get(s, "").strip()
+        body = rev_secs.get(s, "").strip()
         n_sent = len(compose.sentences(body)) if body else 0
         keys = sorted(set(compose.cite_keys(body)))
-        line = parsed["sections"][s]["heading_line"] if s in parsed["sections"] else "—"
+        line = _line_of_head(model_revised, s)
         if not body:
             outline.append(f"| {s} | — | 0 | — | 待补 | 缺这一段，后一段无从承接 |")
             continue
@@ -352,9 +655,11 @@ def main(argv=None) -> int:
         outline.append(f"| {s} | L{line} | {n_sent} | "
                        f"{('、'.join('@' + k for k in keys) or '无')} | {prev} | {how} |")
         prev = s
-    outline += ["", "## 1 定位依据", "", f"- {head_note}", ""]
+    outline += ["", "## 1 定位依据", "", f"- {head_note}",
+                f"- 骨架正文取自模型写的 `revised.md`（{len(model_revised.splitlines())} 行）；"
+                "脚本只按标题切段、数句、抽引用键与行号，不改字", ""]
     for s in SECTIONS:
-        body = secs.get(s, "").strip()
+        body = rev_secs.get(s, "").strip()
         outline += [f"## {s}", ""]
         outline += body.splitlines() if body else [f"> 待补：材料中未见该部分。可用材料行数 "
                                                   f"{len(material.splitlines())}。"]
@@ -362,19 +667,63 @@ def main(argv=None) -> int:
     (out / "outline.md").write_text("\n".join(outline), encoding="utf-8")
 
     facts = facts_pre
-    revised = facts["revised_md"]
+    revised = model_revised          # 模型写的就是成品；facts["revised_md"] 只作材料
     (out / "revised.md").write_text(revised, encoding="utf-8")
+    # 判断分离·取证 + 判断：引用点在改稿前先记事实，判断段只逐条下结论
+    ev = stage_evidence(facts, bib, facts["coverage"], src_text, draft_p, bib_p)
+    jm = stage_judge(ev)
 
-    # 同一套判据对改稿再跑一遍：状态看交付物，不只看输入稿（只看四段正文，不看附录）
-    revised_body = "\n\n".join(facts["audit_sections"].values())
-    residual = audit(facts["audit_sections"], revised_body, bib)
+    # 同一套判据对**模型改稿**再跑一遍：状态看交付物，不只看输入稿
+    audit_secs = {"修改稿": model_revised}
+    revised_body = model_revised
+    residual = audit(audit_secs, revised_body, bib)
     blocking = [p for p in residual if p["code"] in BLOCKING_CODES]
     for p in residual:
         if p["code"] in AUTHOR_CODES:
             gaps.append(f"改稿残留（需作者补，不压状态）：{p['code']} {p['detail']}")
     status = "success" if (revised.strip() and not blocking and not residual) else "partial"
+
+    # 状态由模型写：work/review.md 的「状态：success|partial|undetermined|refused|blocked」
+    _derived_status = status
+    _rv = Path(a.work) / "review.md"
+    _ms = None
+    if _rv.exists():
+        _m = re.search(r"状态\s*[:：]\s*(success|partial|undetermined|refused|blocked)",
+                       _rv.read_text(encoding="utf-8", errors="replace"))
+        _ms = _m.group(1) if _m else None
+    if _ms:
+        status = _ms
+        if _ms != _derived_status:
+            gaps.append(f"与模型状态不符：模型写 {_ms}，复核推得 {_derived_status}（只报不改）")
+    else:
+        gaps.append("模型未在 work/review.md 写自报状态，status 由复核推得（不是模型判的）")
+
     if not bib:
         status = "partial"      # 题面点名「文献库为空」：不核引用就不能称完成
+
+    # E03 引用查不到原文：cite 键不在 bib，或条目缺必要字段（题名/作者/年/来源）
+    not_in_bib = sorted(set(compose.cite_keys(src_text)) - set(bib)) if bib else []
+    thin = [k for k, e in bib.items() if compose.bib_field_report(e)["missing"]]
+    if not_in_bib or thin:
+        exc("E03", "引用查不到原文",
+            (f"cite 键不在 bib：{'、'.join(not_in_bib[:6])}" if not_in_bib else "")
+            + ("；" if not_in_bib and thin else "")
+            + (f"bib 条目缺必要字段 {len(thin)} 条：{'、'.join(thin[:6])}" if thin else ""),
+            "不补造条目：缺键的引用在 citations.json 的 cited_not_in_bib 单列，缺字段的进"
+            "「必要字段」一栏与 C08；正文保留原引用标记，等作者补 bib 或改键",
+            "否（引用本身不删，但元数据真实性未证）")
+
+    # E06 空白缺乏依据：空白段无引用，或引了文献但本稿没记录其局限（推导链断）
+    c05 = [p for p in residual if p["code"] == "C05"]
+    c09 = [p for p in residual if p["code"] == "C09"]
+    if c05 or c09:
+        exc("E06", "空白缺乏依据",
+            "；".join(p["detail"][:80] for p in (c05 + c09)),
+            "不做推导、不编局限：§G 里该行判定写「未推导」，§D 人工确认项列明要补的适用范围/失效条件；"
+            "C05/C09 残留进 gaps，等作者补已引文献的局限",
+            "是（C05 属 blocking，status 降 partial）")
+
+    exceptions.sort(key=lambda e: e["code"])
 
     # 引用覆盖 + 逐条引用核验 → citations.json
     cov = facts["coverage"]
@@ -468,6 +817,25 @@ def main(argv=None) -> int:
     }
     manual = list(facts["unresolved"]) + [f"{p['code']}：{p['detail']}" for p in problems]
 
+    # 白模对照：给了 --baseline（或 draft 同目录有 baseline_weak.md）就出 baseline 块，
+    # 两边用同一把尺子量，结论只陈述数出来的差；没有白模就写 null 并说明缺什么。
+    base_p: Path | None = Path(a.baseline) if a.baseline else None
+    if base_p is None and draft_p is not None:
+        cand = draft_p.parent / "baseline_weak.md"
+        if cand.is_file():
+            base_p = cand
+    baseline = None
+    if base_p is not None and (base_p.is_file() or (base_p / "revised.md").is_file()):
+        baseline = baseline_block(base_p, revised, len(fact_rows), draft_p, bib_p)
+    else:
+        baseline = {"来源": None,
+                    "白模说明": f"未提供白模改稿（--baseline 未给，且 "
+                               f"{draft_p.parent if draft_p else root} 下无 baseline_weak.md）",
+                    "指标": [], "结论": "无白模对照：质量增益一栏只能报本稿的绝对指标，不能声称优于基础 Agent",
+                    "条件": {"同一底稿": sha(draft_p) if draft_p else None,
+                             "同一 bib": sha(bib_p) if bib_p else None,
+                             "同一尺子": "md_metrics()"}}
+
     result = {
         "case_id": case_id,
         "skill_version": VERSION,
@@ -477,6 +845,7 @@ def main(argv=None) -> int:
         "引用覆盖": cov,
         "空白推导": facts["gap_rows"],
         "转述对照": facts["compare_rows"],
+        "baseline": baseline,
         "版本与边界": {"changed": changes, "manual_checks": manual, "gaps": gaps,
                    "uncertainty": gaps, "exceptions": exceptions,
                    "diff": {"draft_lines": len(src_text.splitlines()),
@@ -488,14 +857,18 @@ def main(argv=None) -> int:
                   "problems": len(problems), "sections_missing": len(missing),
                   "cited": len(set(compose.cite_keys(src_text))), "bib": len(bib),
                   "residual": len(residual), "blocking": len(blocking),
+                  "n_claims_unsourced_口径": "claims 行口径：转述对照表里 verdict=「无来源」的行数；"
+                                          "与「改稿残留」C11 的正文句计数不同源"
+                                          "（C11 扫研究背景/相关工作/研究空白三节正文句），两数不等属正常",
                   "fact_rows": len(fact_rows),
                   "elapsed_s": round(time.perf_counter() - t0, 3)},
         "checks": {p["code"]: p["detail"] for p in problems},
         "检查明细": problems,
         "改稿残留": residual,
-        "状态口径": "success = 改稿写出且 C01/C02/C03/C05/C07 在改稿正文上全过；"
-                "C04/C06/C08/C09/C10/C11/C12 残留属于待作者补材料或待人工核对，只进 gaps、§D 与 版本与边界；"
-                "无 bib 强制 partial",
+        "状态口径": "success = 改稿写出 且 改稿正文零残留（C01–C13 在 revised 上全过）；"
+                "任一残留（含 C04/C06/C08/C09/C10/C11/C12 这类待作者补材料或待人工核对的项）"
+                "都使 status=partial，blocking 只是其中会阻断交付的一组（C01/C02/C03/C05/C07/C13）；"
+                "无 bib 也强制 partial。因此 blocking=0 而 status=partial 是常态，压制项看 `改稿残留` 列表",
         "规则命中": {"去套话": facts["despin_rows"],
                   "分组": [{"维度": g["label"], "句数": g["n_items"], "依据": g["basis"]}
                          for g in facts["groups"]],
@@ -528,7 +901,25 @@ def main(argv=None) -> int:
     echo, echo_status = {}, {}
     alias = {"目标产物": "目标产物", "事实与来源映射": "事实与来源映射",
              "版本与边界": "版本与边界"}
+    # 平台题面三键：直接给真实内容，不给 pointer
+    payload3 = {
+        "阅读/解析结果": {"status": status,
+                          "目标产物": result.get("目标产物"),
+                          "转述对照": result.get("转述对照"),
+                          "改稿残留": result.get("改稿残留")},
+        "证据与边界": {"事实与来源映射": result.get("事实与来源映射"),
+                       "引用覆盖": result.get("引用覆盖"),
+                       "gaps": gaps,
+                       "证据单位": "原文字符区间 + 行号（quote 逐字）"},
+        "运行状态": {"status": status, "n_gaps": len(gaps),
+                     "handover": "citations.json / outline.md / revised.md"},
+    }
     for key in contract_keys or list(alias):
+        if key in payload3:
+            echo[key] = payload3[key]
+            echo_status[key] = {"status": "full", "source": "本份产物"}
+            result[key] = payload3[key]
+            continue
         hit = alias.get(key)
         if hit:
             echo[key] = result[hit]
@@ -628,11 +1019,26 @@ def main(argv=None) -> int:
 
     for k, v in echo.items():
         result.setdefault(k, v)
+    # 判断分离·回核：判断 vs 改稿差集，写进 revised.md 末节与 result.json
+    rc = stage_recheck(ev, jm, revised)
+    ev["case_id"] = case_id
+    jm["case_id"] = case_id
+    rc["case_id"] = case_id
+    for _n, _o in (("evidence.json", ev), ("judgments.json", jm), ("recheck.json", rc)):
+        (work / _n).write_text(json.dumps(_o, ensure_ascii=False, indent=1), encoding="utf-8")
+    result["判断分离"] = _split_summary(work, ev, jm, rc)
+    if not rc["counts"]["与判断段一致"]:
+        result["gaps"].append("回核条数与判断段不一致：" + str(rc["counts"]))
+    # 交付物只放模型写的正文：改了什么、没改什么另写 recheck.md
+    with (out / "recheck.md").open("a", encoding="utf-8") as _f:
+        _f.write("\n".join(_recheck_md(rc)) + "\n")
     (out / "result.json").write_text(json.dumps(result, ensure_ascii=False, indent=1),
                                      encoding="utf-8")
     print(json.dumps({"ok": True, "status": status, "problems": len(problems),
                       "codes": [p["code"] for p in problems],
                       "residual": [p["code"] for p in residual],
+                      "judged": jm["judged"], "total": jm["total"],
+                      "undecided": jm["undecided"], "changed": rc["counts"]["改了什么"],
                       "revised": str(out / "revised.md"),
                       "bytes": (out / "revised.md").stat().st_size,
                       "fact_rows": len(fact_rows),

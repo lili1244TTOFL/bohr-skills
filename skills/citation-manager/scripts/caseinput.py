@@ -13,6 +13,8 @@
 """
 
 from __future__ import annotations
+import os
+import tempfile
 
 import argparse
 import json
@@ -30,6 +32,12 @@ CN_TAGS_RE = re.compile(r"^\s*(题名|作者|刊名)\s*[:：]", re.M)
 REFWORKS_RE = re.compile(r"^(RT|T1|A1)\s*-\s", re.M)
 REF_RE = re.compile(r"^\s*\[\d+\]\s+\S", re.M)
 
+
+def _conv_dir(d: Path) -> Path:
+    """转换产物写到系统临时目录，不落进 Skill 包（包里只留 .md/.py/.json/.yaml/.txt）。"""
+    base = Path(os.environ.get("POLISH_WORK") or tempfile.gettempdir()) / "polish_converted"
+    base.mkdir(parents=True, exist_ok=True)
+    return base
 
 def _utf8() -> None:
     try:
@@ -156,7 +164,12 @@ def load(input_dir: str | Path) -> dict:
             if src.suffix.lower() == ".pdf":
                 import importlib.util as _u
                 here = Path(__file__).resolve().parent
-                spec = _u.spec_from_file_location("pdftext", here / "pdftext.py")
+                pdf_mod = here / "pdftext.py"
+                if not pdf_mod.is_file():
+                    plan["gaps"].append("稿件是 PDF，但本包没有附带 scripts/pdftext.py："
+                                        "请把 PDF 转成 docx 再跑")
+                    return plan
+                spec = _u.spec_from_file_location("pdftext", pdf_mod)
                 pt = _u.module_from_spec(spec)
                 spec.loader.exec_module(pt)
                 res = pt.extract(src)
@@ -164,7 +177,7 @@ def load(input_dir: str | Path) -> dict:
                 if not res["ok"]:
                     plan["gaps"].append("PDF 抽取失败：" + src.name + "（" + str(res.get("gap")) + "）")
                     return plan
-                md = d / "_converted" / (src.stem + ".md")
+                md = _conv_dir(d) / (src.stem + ".md")
                 md.parent.mkdir(parents=True, exist_ok=True)
                 md.write_text(res["text"], encoding="utf-8")
                 plan["converted_from"] = str(src)
@@ -172,7 +185,7 @@ def load(input_dir: str | Path) -> dict:
                     "稿件来自 PDF（" + src.name + "，" + str(res["pages"]) + " 页，方法 "
                     + str(res["method"]) + "）：成品为文本重排，原版式不保留")
                 src = md
-            out = d / "_converted" / (src.stem + ".docx")
+            out = _conv_dir(d) / (src.stem + ".docx")
             plan["docx"] = str(md_to_docx(src, out))
             plan["converted_from"] = str(src)
     else:

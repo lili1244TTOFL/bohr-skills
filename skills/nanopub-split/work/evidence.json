@@ -1,0 +1,161 @@
+{
+ "unit": "句 + 字符区间",
+ "note": "材料：脚本只给句子与关系词候选，拆不拆、主客是谁由模型判",
+ "sentences": [
+  {
+   "id": "S-0001",
+   "document": "manuscript.md",
+   "text": "Visual working memory (VWM) is a core cognitive function in humans, which enables flexible and efficient storage of visual information from complex contexts into either online or offline states in accordance with current task demands.",
+   "char_start": 96,
+   "char_end": 330,
+   "关系词候选": []
+  },
+  {
+   "id": "S-0002",
+   "document": "manuscript.md",
+   "text": "Among these two states, the offline state demonstrates greater advantages in resisting interference and stabilizing stored information.",
+   "char_start": 331,
+   "char_end": 466,
+   "关系词候选": [
+    "shows"
+   ]
+  },
+  {
+   "id": "S-0003",
+   "document": "manuscript.md",
+   "text": "Previous research has demonstrated that an individual's sleep quality can predict performance in VWM tasks.",
+   "char_start": 467,
+   "char_end": 574,
+   "关系词候选": [
+    "shows",
+    "predicts"
+   ]
+  },
+  {
+   "id": "S-0004",
+   "document": "manuscript.md",
+   "text": "However, these studies have primarily focused on the online storage state of VWM.",
+   "char_start": 575,
+   "char_end": 656,
+   "关系词候选": []
+  },
+  {
+   "id": "S-0005",
+   "document": "manuscript.md",
+   "text": "To date, there remains unclear whether sleep quality affects the offline storage state, and whether its influence differs between the two distinct storage states.",
+   "char_start": 657,
+   "char_end": 819,
+   "关系词候选": []
+  },
+  {
+   "id": "S-0006",
+   "document": "manuscript.md",
+   "text": "This study aimed to clarify the behavioral association between sleep quality and VWM online and offline storage performance.",
+   "char_start": 820,
+   "char_end": 944,
+   "关系词候选": [
+    "correlates_with"
+   ]
+  },
+  {
+   "id": "S-0007",
+   "document": "manuscript.md",
+   "text": "The present study employed a mixed experimental design, combining the Pittsburgh Sleep Quality Index with a sequential presentation retrieval paradigm to examine the effects of sleep quality on different storage states of VWM.",
+   "char_start": 958,
+   "char_end": 1184,
+   "关系词候选": [
+    "uses"
+   ]
+  },
+  {
+   "id": "S-0008",
+   "document": "manuscript.md",
+   "text": "Valid data were obtained from 76 volunteers (mean age = 19.95 ± 1.72 years, male proportion = 27.63%).",
+   "char_start": 1185,
+   "char_end": 1287,
+   "关系词候选": []
+  },
+  {
+   "id": "S-0009",
+   "document": "manuscript.md",
+   "text": "All participants completed the standard Pittsburgh Sleep Quality Index assessment to obtain comprehensive subjective sleep quality scores, which were adopted as the core predictive indicator for subsequent behavioral correlation analysis.",
+   "char_start": 1288,
+   "char_end": 1526,
+   "关系词候选": [
+    "uses",
+    "predicts",
+    "correlates_with"
+   ]
+  },
+  {
+   "id": "S-0010",
+   "document": "manuscript.md",
+   "text": "The experimental results showed that the total score of participants' sleep quality was significantly negatively correlated with VWM accuracy in both online and offline states.",
+   "char_start": 1540,
+   "char_end": 1716,
+   "关系词候选": [
+    "shows",
+    "correlates_with"
+   ]
+  },
+  {
+   "id": "S-0011",
+   "document": "manuscript.md",
+   "text": "In addition, for VWM accuracy, the main effects of sleep quality and VWM storage state were significant, and a significant interaction effect between sleep quality and storage state was also observed.",
+   "char_start": 1717,
+   "char_end": 1917,
+   "关系词候选": []
+  },
+  {
+   "id": "S-0012",
+   "document": "manuscript.md",
+   "text": "Simple effect analyses further revealed that participants with higher sleep quality exhibited significantly higher VWM accuracy in the offline state compared with those with lower sleep quality.",
+   "char_start": 1918,
+   "char_end": 2112,
+   "关系词候选": [
+    "shows",
+    "compares",
+    "decreases"
+   ]
+  },
+  {
+   "id": "S-0013",
+   "document": "manuscript.md",
+   "text": "For VWM reaction time, only a significant main effect of VWM storage state was identified.",
+   "char_start": 2113,
+   "char_end": 2203,
+   "关系词候选": []
+  },
+  {
+   "id": "S-0014",
+   "document": "manuscript.md",
+   "text": "These behavioral findings indicate that sleep quality exerts differential influences on distinct VWM storage states.",
+   "char_start": 2221,
+   "char_end": 2337,
+   "关系词候选": [
+    "causes"
+   ]
+  },
+  {
+   "id": "S-0015",
+   "document": "manuscript.md",
+   "text": "Specifically, poor sleep quality imposes a more pronounced detrimental effect on VWM offline accuracy relative to the online state.",
+   "char_start": 2338,
+   "char_end": 2469,
+   "关系词候选": [
+    "causes"
+   ]
+  },
+  {
+   "id": "S-0016",
+   "document": "manuscript.md",
+   "text": "This study provides empirical behavioral evidence supporting the differentiation between online and offline VWM storage states and supplements existing research on the association between sleep quality and VWM performance.",
+   "char_start": 2470,
+   "char_end": 2692,
+   "关系词候选": [
+    "supports",
+    "correlates_with"
+   ]
+  }
+ ]
+}

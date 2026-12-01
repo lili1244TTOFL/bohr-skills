@@ -7,8 +7,8 @@
   },
   "expect": {
     "main": "thesis.tex",
-    "defect_codes": ["T06", "T09", "T16"],
-    "defects": 3,
-    "note": "考模板类变体：report 文档类 + \\chapter 结构；只跑 evidence 段，验主文件识别与模板必填项按类判（report 类不查关键词，只剩摘要一项 T16）"
+    "scan_codes": ["S01", "T06", "T09", "T16"],
+    "scan_defects": 4,
+    "note": "考模板类变体：report 文档类 + \\chapter 结构；只跑 evidence 段，验主文件识别与模板必填项按类判（report 类不查关键词，只剩摘要一项 T16）；S01 是 \\includegraphics 没加载 graphicx"
   }
 }

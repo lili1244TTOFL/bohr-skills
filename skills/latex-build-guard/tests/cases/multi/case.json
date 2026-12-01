@@ -7,14 +7,19 @@
   },
   "expect": {
     "main": "main.tex",
-    "defect_codes": ["T01", "T04", "T06", "T09", "T16"],
-    "defects": 5,
+    "scan_codes": ["S04", "T01", "T04", "T06", "T09", "T16"],
+    "scan_defects": 7,
     "finalize": {
       "status": "partial",
-      "uncovered": 0,
+      "findings": 7,
+      "extra": 0,
+      "unmentioned": 0,
+      "unmentioned_error": 0,
+      "unlanded": 0,
       "residue_error": 1,
-      "mismatch": false
+      "mismatch": false,
+      "fixed_exists": true
     },
-    "note": "考多文件：\\input 子文件、graphicspath、跨文件 label 与 cite；改后仍有 1 条 error 残留（作者文献 nokey），所以状态应为 partial 且不报状态不符"
+    "note": "多文件：\\input 子文件 + graphicspath + 跨文件 label/cite；改后仍有 1 条 error 残留（作者文献 nokey），状态 partial，不报状态不符"
   }
 }

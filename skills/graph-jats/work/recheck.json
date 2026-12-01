@@ -1,0 +1,273 @@
+{
+ "stage": "回核",
+ "case_id": "fmt-001",
+ "from_judgments": "judgments.json",
+ "changed": [],
+ "unchanged": [
+  {
+   "id": "E001",
+   "对象": "节点 paper:primary",
+   "没改什么": "类型在白名单且带 paragraph_id，节点可定位"
+  },
+  {
+   "id": "E002",
+   "对象": "节点 paper:secondary",
+   "没改什么": "类型在白名单且带 paragraph_id，节点可定位"
+  },
+  {
+   "id": "E003",
+   "对象": "节点 author:devlin-et-al",
+   "没改什么": "类型在白名单且带 paragraph_id，节点可定位"
+  },
+  {
+   "id": "E004",
+   "对象": "节点 dataset:sst-2-primary",
+   "没改什么": "类型在白名单且带 paragraph_id，节点可定位"
+  },
+  {
+   "id": "E005",
+   "对象": "节点 dataset:sst-2-secondary",
+   "没改什么": "类型在白名单且带 paragraph_id，节点可定位"
+  },
+  {
+   "id": "E006",
+   "对象": "节点 dataset:wikitext",
+   "没改什么": "类型在白名单且带 paragraph_id，节点可定位"
+  },
+  {
+   "id": "E007",
+   "对象": "节点 dataset:ms-marco",
+   "没改什么": "类型在白名单且带 paragraph_id，节点可定位"
+  },
+  {
+   "id": "E008",
+   "对象": "节点 method:bert",
+   "没改什么": "类型在白名单且带 paragraph_id，节点可定位"
+  },
+  {
+   "id": "E009",
+   "对象": "节点 method:transformer-encoder",
+   "没改什么": "类型在白名单且带 paragraph_id，节点可定位"
+  },
+  {
+   "id": "E010",
+   "对象": "节点 method:cnn-baseline",
+   "没改什么": "类型在白名单且带 paragraph_id，节点可定位"
+  },
+  {
+   "id": "E011",
+   "对象": "节点 method:gnn-baseline",
+   "没改什么": "类型在白名单且带 paragraph_id，节点可定位"
+  },
+  {
+   "id": "E012",
+   "对象": "节点 method:contrastive-learning",
+   "没改什么": "类型在白名单且带 paragraph_id，节点可定位"
+  },
+  {
+   "id": "E013",
+   "对象": "节点 task:text-classification",
+   "没改什么": "类型在白名单且带 paragraph_id，节点可定位"
+  },
+  {
+   "id": "E014",
+   "对象": "节点 task:retrieval",
+   "没改什么": "类型在白名单且带 paragraph_id，节点可定位"
+  },
+  {
+   "id": "E015",
+   "对象": "节点 metric:accuracy",
+   "没改什么": "类型在白名单且带 paragraph_id，节点可定位"
+  },
+  {
+   "id": "E016",
+   "对象": "节点 metric:f1",
+   "没改什么": "类型在白名单且带 paragraph_id，节点可定位"
+  },
+  {
+   "id": "E017",
+   "对象": "节点 material:annotated-corpus-primary",
+   "没改什么": "类型在白名单且带 paragraph_id，节点可定位"
+  },
+  {
+   "id": "E018",
+   "对象": "节点 material:annotated-corpus-secondary",
+   "没改什么": "类型在白名单且带 paragraph_id，节点可定位"
+  },
+  {
+   "id": "E019",
+   "对象": "节点 finding:bert-accuracy-0.91",
+   "没改什么": "类型在白名单且带 paragraph_id，节点可定位"
+  },
+  {
+   "id": "E020",
+   "对象": "节点 finding:bert-beats-cnn-reported",
+   "没改什么": "类型在白名单且带 paragraph_id，节点可定位"
+  },
+  {
+   "id": "E021",
+   "对象": "节点 finding:attention-main-gain",
+   "没改什么": "类型在白名单且带 paragraph_id，节点可定位"
+  },
+  {
+   "id": "E022",
+   "对象": "节点 finding:gnn-no-f1-gain",
+   "没改什么": "类型在白名单且带 paragraph_id，节点可定位"
+  },
+  {
+   "id": "E023",
+   "对象": "节点 finding:contrastive-benefits-bert",
+   "没改什么": "类型在白名单且带 paragraph_id，节点可定位"
+  },
+  {
+   "id": "E024",
+   "对象": "paper:primary -uses-> method:bert",
+   "没改什么": "两端存在、quote 在同源原文中、关系在白名单"
+  },
+  {
+   "id": "E025",
+   "对象": "paper:primary -uses-> task:text-classification",
+   "没改什么": "两端存在、quote 在同源原文中、关系在白名单"
+  },
+  {
+   "id": "E026",
+   "对象": "paper:primary -uses-> material:annotated-corpus-primary",
+   "没改什么": "两端存在、quote 在同源原文中、关系在白名单"
+  },
+  {
+   "id": "E027",
+   "对象": "paper:primary -uses-> method:transformer-encoder",
+   "没改什么": "两端存在、quote 在同源原文中、关系在白名单"
+  },
+  {
+   "id": "E028",
+   "对象": "method:transformer-encoder -uses-> method:contrastive-learning",
+   "没改什么": "两端存在、quote 在同源原文中、关系在白名单"
+  },
+  {
+   "id": "E029",
+   "对象": "method:transformer-encoder -uses-> dataset:wikitext",
+   "没改什么": "两端存在、quote 在同源原文中、关系在白名单"
+  },
+  {
+   "id": "E030",
+   "对象": "method:bert -evaluates_on-> dataset:sst-2-primary",
+   "没改什么": "两端存在、quote 在同源原文中、关系在白名单"
+  },
+  {
+   "id": "E031",
+   "对象": "finding:bert-accuracy-0.91 -uses-> metric:accuracy",
+   "没改什么": "两端存在、quote 在同源原文中、关系在白名单"
+  },
+  {
+   "id": "E032",
+   "对象": "paper:primary -supports-> finding:bert-accuracy-0.91",
+   "没改什么": "两端存在、quote 在同源原文中、关系在白名单"
+  },
+  {
+   "id": "E033",
+   "对象": "method:bert -outperforms-> method:cnn-baseline",
+   "没改什么": "两端存在、quote 在同源原文中、关系在白名单"
+  },
+  {
+   "id": "E034",
+   "对象": "author:devlin-et-al -supports-> finding:bert-beats-cnn-reported",
+   "没改什么": "两端存在、quote 在同源原文中、关系在白名单"
+  },
+  {
+   "id": "E035",
+   "对象": "paper:primary -supports-> finding:attention-main-gain",
+   "没改什么": "两端存在、quote 在同源原文中、关系在白名单"
+  },
+  {
+   "id": "E036",
+   "对象": "paper:secondary -uses-> task:retrieval",
+   "没改什么": "两端存在、quote 在同源原文中、关系在白名单"
+  },
+  {
+   "id": "E037",
+   "对象": "paper:secondary -uses-> method:gnn-baseline",
+   "没改什么": "两端存在、quote 在同源原文中、关系在白名单"
+  },
+  {
+   "id": "E038",
+   "对象": "paper:secondary -uses-> metric:f1",
+   "没改什么": "两端存在、quote 在同源原文中、关系在白名单"
+  },
+  {
+   "id": "E039",
+   "对象": "paper:secondary -uses-> material:annotated-corpus-secondary",
+   "没改什么": "两端存在、quote 在同源原文中、关系在白名单"
+  },
+  {
+   "id": "E040",
+   "对象": "paper:secondary -supports-> finding:gnn-no-f1-gain",
+   "没改什么": "两端存在、quote 在同源原文中、关系在白名单"
+  },
+  {
+   "id": "E041",
+   "对象": "paper:secondary -supports-> finding:contrastive-benefits-bert",
+   "没改什么": "两端存在、quote 在同源原文中、关系在白名单"
+  },
+  {
+   "id": "E042",
+   "对象": "method:gnn-baseline -evaluates_on-> dataset:ms-marco",
+   "没改什么": "两端存在、quote 在同源原文中、关系在白名单"
+  },
+  {
+   "id": "E043",
+   "对象": "finding:gnn-no-f1-gain -uses-> metric:f1",
+   "没改什么": "两端存在、quote 在同源原文中、关系在白名单"
+  },
+  {
+   "id": "E044",
+   "对象": "method:bert -evaluates_on-> dataset:sst-2-secondary",
+   "没改什么": "两端存在、quote 在同源原文中、关系在白名单"
+  },
+  {
+   "id": "E045",
+   "对象": "finding:contrastive-benefits-bert -supports-> method:contrastive-learning",
+   "没改什么": "两端存在、quote 在同源原文中、关系在白名单"
+  },
+  {
+   "id": "E046",
+   "对象": "method:bert -compares_with-> method:gnn-baseline",
+   "没改什么": "两端存在、quote 在同源原文中、关系在白名单"
+  },
+  {
+   "id": "E047",
+   "对象": "同名候选 dataset:sst-2-primary|dataset:sst-2-secondary",
+   "没改什么": "同名判断已裁决且候选都是节点 id"
+  },
+  {
+   "id": "E048",
+   "对象": "同名候选 material:annotated-corpus-primary|material:annotated-corpus-secondary",
+   "没改什么": "同名判断已裁决且候选都是节点 id"
+  },
+  {
+   "id": "E049",
+   "对象": "同名候选 method:bert|method:transformer-encoder",
+   "没改什么": "同名判断已裁决且候选都是节点 id"
+  },
+  {
+   "id": "E050",
+   "对象": "同名候选 method:cnn-baseline|method:gnn-baseline",
+   "没改什么": "同名判断已裁决且候选都是节点 id"
+  },
+  {
+   "id": "E051",
+   "对象": "同名候选 metric:accuracy|metric:f1",
+   "没改什么": "同名判断已裁决且候选都是节点 id"
+  }
+ ],
+ "pending": [],
+ "undecided": [],
+ "counts": {
+  "判了几条": 51,
+  "改了什么": 0,
+  "没改什么": 51,
+  "未判几条": 0,
+  "待改未落地": 0,
+  "与判断段一致": true
+ }
+}

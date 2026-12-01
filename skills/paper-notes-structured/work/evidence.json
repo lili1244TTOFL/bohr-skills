@@ -1,0 +1,82 @@
+{
+ "stage": "取证",
+ "case_id": "fmt-001",
+ "input": {
+  "parse": "work/parse.json",
+  "pages": 1,
+  "n_before": 4,
+  "n_after": 4
+ },
+ "unit": "一个标题候选块（含降级清单里的块）= 一条 fact",
+ "n": 4,
+ "facts": [
+  {
+   "id": "E001",
+   "kind": "标题候选",
+   "对象": "# Abstract",
+   "事实": {
+    "page": 1,
+    "文本": "# Abstract",
+    "长度": 10,
+    "带编号": false,
+    "头部词": true,
+    "同名次数": 1,
+    "参考文献之后": false,
+    "有bbox": true
+   },
+   "source": "parse.json:page 1",
+   "原文": "# Abstract"
+  },
+  {
+   "id": "E002",
+   "kind": "标题候选",
+   "对象": "## 1 Methods",
+   "事实": {
+    "page": 1,
+    "文本": "## 1 Methods",
+    "长度": 12,
+    "带编号": true,
+    "头部词": false,
+    "同名次数": 1,
+    "参考文献之后": false,
+    "有bbox": true
+   },
+   "source": "parse.json:page 1",
+   "原文": "## 1 Methods"
+  },
+  {
+   "id": "E003",
+   "kind": "标题候选",
+   "对象": "## 2 Results",
+   "事实": {
+    "page": 1,
+    "文本": "## 2 Results",
+    "长度": 12,
+    "带编号": true,
+    "头部词": false,
+    "同名次数": 1,
+    "参考文献之后": false,
+    "有bbox": true
+   },
+   "source": "parse.json:page 1",
+   "原文": "## 2 Results"
+  },
+  {
+   "id": "E004",
+   "kind": "标题候选",
+   "对象": "## 3 Limitations",
+   "事实": {
+    "page": 1,
+    "文本": "## 3 Limitations",
+    "长度": 16,
+    "带编号": true,
+    "头部词": false,
+    "同名次数": 1,
+    "参考文献之后": false,
+    "有bbox": true
+   },
+   "source": "parse.json:page 1",
+   "原文": "## 3 Limitations"
+  }
+ ]
+}

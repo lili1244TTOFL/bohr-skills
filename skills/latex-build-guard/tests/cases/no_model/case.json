@@ -1,0 +1,18 @@
+{
+  "case_id": "test-no-model",
+  "output_contract": {
+    "目标产物": "改好并可继续编辑的 .tex",
+    "事实与来源映射": "每条改动的文件:行与改后片段",
+    "版本与边界": "残留、缺口与人工确认项"
+  },
+  "expect": {
+    "main": "paper.tex",
+    "scan_codes": ["S01", "S02", "S04", "T01", "T02", "T05", "T06", "T09", "T10"],
+    "scan_defects": 10,
+    "finalize": {
+      "status": "blocked",
+      "fixed_exists": false
+    },
+    "note": "只跑 evidence 再跑 finalize，不给 findings、不改 seed：脚本不能代改，应出 blocked，out/ 里没有 fixed.tex"
+  }
+}

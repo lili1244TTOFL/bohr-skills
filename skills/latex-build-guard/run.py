@@ -1,25 +1,28 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""run.py — LaTeX 编译与改稿 Skill 的编排入口（v3，模型主管）。
+"""run.py — LaTeX 编译与改稿 Skill 的编排入口（v5，模型主管）。
 
-两段式，脚本只做取材料与复核，判断与改动都归调用方模型：
+两段式。判断、改稿、引擎选择、状态都归调用方模型；脚本只取材料、编译、复核：
 
-  --stage evidence  取材料：工程结构 + 每条缺陷的事实（码、文件:行、原行）+ 原稿编译日志。
-                    写 work/project.md、work/defects.md、work/defects.json，并把工程源码拷到
-                    work/seed/ 供模型就地改。不判、不改、不给候选根因。
-  --stage finalize  复核模型改过的稿：读 work/seed/ 与 work/review.md，编译改后稿、复检残留、
-                    对账「每条缺陷有没有落脚」「改后片段能不能在稿里找到」，写 out/ 与 result.json。
-                    状态取模型自报，脚本只报「与模型状态不符」，不改 status。
+  --stage evidence  取材料：工程结构与事实、原稿编译日志、静态初检（复核基线）、
+                    bib 事实、给你的操作约定；把源码拷到 work/seed/ 并记下基线哈希。
+                    不排优先级、不编号待办、不写改法。
+  --stage finalize  复核：读 work/findings.md（你自己写的诊断）与 work/review.md
+                    （状态/引擎/表外），按你声明的引擎编译、T+S 码复检、PDF 版面与内容核对，
+                    对账「模型额外发现 / 脚本初检未提及 / 已改未落地 / 状态与事实不符」，
+                    写 out/ 与 result.json。状态取你写的，脚本只报不一致，不改 status。
 
 用法：
   python run.py --stage evidence --input /input --work /app/work --out /app/output
-  # 模型读 work/project.md、work/defects.md、task.md、prompts/case_table.md，
-  #     改 work/seed/ 下的文件，写 work/review.md
+  # 模型读 work/guide.md、work/project.md、work/build_original.md、work/seed/**.tex、work/bib.md，
+  #     写 work/findings.md、改 work/seed/、写 work/review.md
   python run.py --stage finalize --input /input --work /app/work --out /app/output
 """
 
 from __future__ import annotations
+
 import sys as _sys
+
 _sys.dont_write_bytecode = True  # 别在包内留 __pycache__
 
 import argparse
@@ -39,17 +42,19 @@ sys.path.insert(0, str(PKG_ROOT / "scripts"))
 
 import build as buildmod  # noqa: E402
 import project as projectmod  # noqa: E402
+import recheck  # noqa: E402
 import texcheck  # noqa: E402
 
-VERSION = "3.1.0"
+VERSION = "5.0.0"
 JUNK = (".aux", ".log", ".out", ".toc", ".lof", ".lot", ".bbl", ".blg", ".fls",
         ".fdb_latexmk", ".synctex.gz", ".nav", ".snm", ".vrb", ".bcf", ".run.xml",
         ".idx", ".ind", ".ilg", ".glo", ".gls", ".xdv")
 SRC_SUFFIX = (".tex", ".bib", ".cls", ".sty", ".bst", ".eps", ".png", ".jpg",
               ".jpeg", ".pdf", ".tikz", ".pgf", ".csv", ".dat")
 BASELINE_FILE = PKG_ROOT / "examples" / "baseline" / "benchmark_两案.json"
+ENGINES = ("pdflatex", "xelatex", "lualatex")
 
-# 码 → 一句事实说明（只说「查到了什么」，不说该怎么改；怎么改在 prompts/case_table.md）
+# 码 → 一句事实说明（只说「查到了什么」，不写该怎么改；改法在 prompts/case_table.md）
 CODE_ZH = {
     "T01": "同一 label 键被定义多次",
     "T02": "ref 指向的 label 不存在",
@@ -69,12 +74,16 @@ CODE_ZH = {
     "T16": "模板必填项缺失",
     "T17": "参考文献资源缺失（\\bibliography 指向的文件找不到）",
     "T18": "主文件结构缺项（documentclass/document 环境）",
-    "T19": "编译日志报未定义引用（undefined citation）",
-    "T20": "保留码（当前版本无产出点）",
+    "S01": "用了 includegraphics 但没加载图形宏包",
+    "S02": "有 cite 但没有文献表挂接",
+    "S03": "input/include 的目标文件不存在",
+    "S04": "fig:/tab: label 不在浮动体里",
+    "S05": "title 存在但 maketitle 缺失（按每个 documentclass 文件）",
 }
-DECISIONS = ("已改", "需作者决定", "环境缺失", "仅提示")
+DECISIONS = ("已改", "需作者决定", "环境缺失", "仅提示", "不成立")
 
 
+# ---------------------------------------------------------------- 基础
 def _utf8() -> None:
     for s in (sys.stdout, sys.stderr):
         try:
@@ -183,6 +192,26 @@ def load_project(root: Path, main_hint: str | None = None) -> dict:
     return {"info": info, "files": files, "bibs": bibs}
 
 
+def run_scan(proj: dict, root: Path) -> dict:
+    """T 码（静态）+ S 码（结构语义）一遍查完。只报事实。"""
+    info = proj["info"]
+    main_rel = info.get("main") or (proj["files"][0][0] if proj["files"] else None)
+    problems = list(texcheck.check_project(
+        proj["files"], proj["bibs"], root, main_rel, PKG_ROOT,
+        info.get("graphicspath") or []).get("problems") or [])
+    problems += recheck.check(proj["files"], root, main_rel)
+    order = {"error": 0, "warn": 1, "info": 2}
+    problems.sort(key=lambda p: (str(p.get("file")), int(p.get("line") or 0),
+                                 order.get(str(p.get("severity")), 3), str(p.get("code"))))
+    counts: dict[str, int] = {}
+    for p in problems:
+        counts[str(p.get("code"))] = counts.get(str(p.get("code")), 0) + 1
+    return {"problems": problems, "counts": counts, "n_problems": len(problems),
+            "n_error": sum(1 for p in problems if p.get("severity") == "error"),
+            "n_warn": sum(1 for p in problems if p.get("severity") == "warn"),
+            "n_info": sum(1 for p in problems if p.get("severity") == "info")}
+
+
 FIG_RE = re.compile(r"\\begin\{(figure|table)\*?\}")
 IMG_EXTS = ("", ".pdf", ".png", ".jpg", ".jpeg", ".eps")
 
@@ -242,15 +271,40 @@ def figure_inventory(files: list[tuple[str, str]], root: Path, gp: list[str]) ->
     return rows
 
 
-def run_check(proj: dict, root: Path) -> dict:
-    info = proj["info"]
-    main_rel = info.get("main") or (proj["files"][0][0] if proj["files"] else None)
-    return texcheck.check_project(proj["files"], proj["bibs"], root, main_rel,
-                                  PKG_ROOT, info.get("graphicspath") or [])
+def template_facts(info: dict, files: list[tuple[str, str]]) -> dict:
+    """模板必填项的事实：这一份主文件按文档类该有哪些项、找到了没有。不判合不合规。"""
+    try:
+        profiles = texcheck._profiles(PKG_ROOT)
+        name, prof = texcheck._pick_profile(
+            profiles, (info.get("documentclass") or {}).get("name") or "")
+    except Exception:
+        return {"profile": None, "items": [], "note": "rules/templates.json 读不到"}
+    main_rel = info.get("main")
+    text = dict(files).get(main_rel or "", "")
+    masked = texcheck.mask(text)
+    cls = (info.get("documentclass") or {}).get("name") or ""
+    items: list[dict] = []
+    try:
+        generic = texcheck._required_items(profiles)
+    except Exception:
+        generic = []
+    for it in generic:
+        only = it.get("only_for") or []
+        if only and name not in only and cls not in only:
+            continue
+        items.append({"来源": "通用必填项", "name": it.get("name"), "show": it.get("show"),
+                      "found": bool(re.search(it.get("pattern") or "", masked))})
+    for it in (prof or {}).get("requires") or []:
+        items.append({"来源": f"模板 {name}", "name": it.get("name"), "show": it.get("show"),
+                      "found": bool(re.search(it.get("pattern") or "", masked))})
+    return {"profile": name, "items": items,
+            "口径": "按 rules/templates.json 的 pattern 在主文件里找；只报「找到/没找到」，"
+                    "该不该补、补什么由模型判"}
 
 
+# ---------------------------------------------------------------- 材料（evidence）
 def md_figures(inv: list[dict]) -> str:
-    L = ["", "## 图表清单（事实，不判好坏）", ""]
+    L = ["", "## 图表清单（事实）", ""]
     if not inv:
         L.append("原稿里没有 figure/table 环境。")
         return "\n".join(L) + "\n"
@@ -259,20 +313,20 @@ def md_figures(inv: list[dict]) -> str:
         L.append(f"| {r['类型']} | `{r['位置']}` | {r['label'] or '—'} | "
                  f"{'是' if r['有caption'] else '否'} | {r['图文件'] or '—'} | "
                  f"{'—' if r['图文件存在'] is None else ('是' if r['图文件存在'] else '否')} |")
-    L += ["", "图/表缺 caption、缺图文件这两类，静态检查会分别报 `T06` / `T09`；"
-              "本表只是把位置列出来，处置照 `prompts/case_table.md` 案例05、案例06。", ""]
+    L += ["", "这张表只列位置与事实；「缺 caption」「图文件不在」要不要补、怎么补，由你判。", ""]
     return "\n".join(L)
 
 
-def md_project(info: dict, files: dict[str, str]) -> str:
+def md_project(info: dict, files: dict[str, str], tmpl: dict, inv: list[dict]) -> str:
+    cls = info.get("documentclass") or {}
     L = ["# 工程结构（work/project.md）", "",
-         "本文件由 `run.py --stage evidence` 生成，只放事实，不含结论与改法。", "",
+         "本文件由 `run.py --stage evidence` 生成。只放事实，不含结论、不含改法、不排优先级。", "",
          "| 项 | 值 |", "|-|-|",
          f"| 主文件 | `{info.get('main')}` |",
-         f"| 文档类 | `{(info.get('documentclass') or {}).get('name')}` "
-         f"（选项 `{(info.get('documentclass') or {}).get('options') or '无'}`，"
-         f"第 {(info.get('documentclass') or {}).get('line')} 行） |",
-         f"| 引擎 | `{info.get('engine')}`（{info.get('engine_reason')}） |",
+         f"| 文档类 | `{cls.get('name')}`（选项 `{cls.get('options') or '无'}`，"
+         f"第 {cls.get('line')} 行） |",
+         f"| 引擎信号 | `{info.get('engine')}`——{info.get('engine_reason')}；"
+         f"这是脚本从源码里读到的信号，最终用哪个引擎由你在 `work/review.md` 里声明 |",
          f"| 文献库 | {', '.join('`' + b['rel'] + '`' for b in info.get('bibs') or []) or '（无）'} |",
          f"| graphicspath | {info.get('graphicspath') or '（无）'} |",
          f"| 规模 | {info['stats']['n_in_tree']} 个 .tex、{info['stats']['n_lines']} 行、"
@@ -291,62 +345,183 @@ def md_project(info: dict, files: dict[str, str]) -> str:
     for rel, txt in files.items():
         L.append(f"| `{rel}` | {len(txt.splitlines())} | "
                  f"{len(txt.encode('utf-8'))} | `{sha16(txt)}` |")
+    L += ["", "## 模板必填项（事实）", "",
+          f"文档类 `{cls.get('name')}` 落到 profile `{tmpl.get('profile')}`。"
+          f"{tmpl.get('口径')}", ""]
+    if tmpl.get("items"):
+        L += ["| 来源 | 项 | 写法 | 主文件里找到 |", "|-|-|-|-|"]
+        for it in tmpl["items"]:
+            L.append(f"| {it['来源']} | {it['name']} | `{it['show']}` | "
+                     f"{'是' if it['found'] else '**否**'} |")
+    else:
+        L.append("（没有可比的必填项）")
     L += ["", "## 怎么用这份材料", "",
-          "1. 逐条读 `work/defects.md` 的缺陷，到上表对应的文件里看原行。",
-          "2. 每条的改法照 `prompts/case_table.md`；表里没有的情形按题面与原文自己判。",
+          "1. 先自己读 `work/seed/` 里的 `.tex` 与 `work/build_original.md`，写 `work/findings.md`。",
+          "2. `work/scan.md` 是脚本初检，只作复核基线：你诊断完再拿它对照，看有没有漏；"
+          "不要把它当待办清单，也不要逐条照抄。",
           "3. 改文件只改 `work/seed/` 下的副本，不改 `/input`。", ""]
+    L += [md_figures(inv)]
     return "\n".join(L)
 
 
-def md_defects(check: dict, build: dict | None, info: dict,
-               files: dict[str, str] | None = None) -> str:
-    files = files or {}
-    probs = check.get("problems") or []
-    L = ["# 缺陷清单（work/defects.md）", "",
-         "本文件由 `run.py --stage evidence` 生成：每条只写「查到了什么」，"
-         "不写哪条该修、怎么修——那是你的事。", "",
-         f"- 原稿共 **{len(probs)}** 条：error {check.get('n_error', 0)} / "
-         f"warn {check.get('n_warn', 0)} / info {check.get('n_info', 0)}",
-         f"- 位置格式统一为 `文件:行`，与 `work/seed/` 里的行号一致", "",
-         "## 静态检查逐条", "",
-         "| # | 码 | 严重度 | 位置 | 事实 | 原行 |", "|-|-|-|-|-|-|"]
-    for i, p in enumerate(probs, 1):
+def md_build(build: dict | None, info: dict) -> str:
+    L = ["# 原稿编译事实（work/build_original.md）", "",
+         "本文件由脚本按 `build.py` 的解析结果写，只记事实。", ""]
+    if not build:
+        L.append("- 未编译（`--no-compile`）。")
+        return "\n".join(L) + "\n"
+    if build.get("skipped") == "no_tex_distribution":
+        L.append(f"- 本机没有 TeX 发行版（`{build.get('engine')}` 与 latexmk 都找不到），未编译。")
+        return "\n".join(L) + "\n"
+    L += [f"- 引擎：`{build.get('engine')}`（{info.get('engine_reason')}）",
+          f"- returncode：{build.get('returncode')}",
+          f"- error：{build.get('n_errors')} 条；warning：{build.get('n_warnings')} 条；"
+          f"级联：{build.get('n_cascades')} 组",
+          f"- 是否产出 PDF：{'是' if build.get('pdf_produced') else '否'}"
+          + (f"，{build.get('pages')} 页" if build.get("pages") else ""), ""]
+    errs = build.get("errors") or []
+    if errs:
+        L += ["## 逐条 error（编译日志解析）", "",
+              "| # | 文件:行 | 类型 | 消息 |", "|-|-|-|-|"]
+        for i, e in enumerate(errs[:30], 1):
+            L.append(f"| {i} | `{e.get('file')}:{e.get('line')}` | {e.get('kind')} | "
+                     f"`{(e.get('message') or '')[:140]}` |")
+    tail = build.get("log_tail") or ""
+    if isinstance(tail, str):
+        tail = tail.splitlines()
+    tail = [str(x)[:300] for x in tail]
+    if tail:
+        L += ["", "## 日志尾部（原文，最多 30 行）", "", "```text"]
+        L += tail[-30:]
+        L += ["```"]
+    L += ["", "编译日志只说明「这一遍编到哪一步断了」；断的原因可能不在报错那一行，"
+              "先读它上面几行与对应源码。", ""]
+    return "\n".join(L)
+
+
+def md_scan(scan: dict, files: dict[str, str]) -> str:
+    L = ["# 脚本初检（work/scan.md，复核基线，不是待办清单）", "",
+         "本文件由静态检查（T 码）与结构语义复检（S 码）生成。每条只写「查到了什么」。",
+         "",
+         "**用法**：先自己读源码与编译日志写 `work/findings.md`，再拿这张表对照，"
+         "看有没有你漏掉的。不要按编号逐条处置，也不要把「这张表没报」当成「没问题」。",
+         "",
+         f"- 共 **{scan.get('n_problems', 0)}** 条：error {scan.get('n_error', 0)} / "
+         f"warn {scan.get('n_warn', 0)} / info {scan.get('n_info', 0)}",
+         f"- 位置是 `文件:行`，行号与 `work/seed/` 里的副本一致", "",
+         "| 码 | 严重度 | 位置 | 事实 | 原行 |", "|-|-|-|-|-|"]
+    probs = scan.get("problems") or []
+    for p in probs:
         ln = p.get("line")
         src = files.get(str(p.get("file"))) or ""
-        raw = (src.splitlines()[ln - 1].strip() if (src and isinstance(ln, int)
-                                                    and 0 < ln <= len(src.splitlines())) else "")
-        L.append(f"| {i} | {p.get('code')} | {p.get('severity')} | "
-                 f"`{p.get('file')}:{ln}` | {CODE_ZH.get(p.get('code'), '')}："
-                 f"{p.get('detail')} | `{raw[:120]}` |")
+        lines = src.splitlines()
+        raw = (lines[ln - 1].strip() if (src and isinstance(ln, int)
+                                        and 0 < ln <= len(lines)) else "")
+        L.append(f"| {p.get('code')} | {p.get('severity')} | `{p.get('file')}:{ln}` | "
+                 f"{CODE_ZH.get(str(p.get('code')), '')}：{p.get('detail')} | `{raw[:120]}` |")
     if not probs:
-        L.append("| — | — | — | — | 静态检查没有报出问题 | — |")
-    L += ["", "## 原稿编译结果（事实）", ""]
-    if not build:
-        L.append("- 未编译（`--no-compile` 或调用方跳过）。")
-    elif build.get("skipped") == "no_tex_distribution":
-        L.append(f"- 本机没有 TeX 发行版（`{build.get('engine')}` 与 latexmk 都找不到），未编译。")
-    elif build.get("skipped") == "compile_failed":
-        L.append(f"- 编译跑过但失败：引擎 `{build.get('engine')}`、returncode={build.get('returncode')}、"
-                 f"解析到 error {build.get('n_errors')} 条、warning {build.get('n_warnings')} 条。")
-    elif build.get("skipped") == "no_compile":
-        L.append("- 调用方给了 `--no-compile`，本次未编译。")
-    else:
-        L.append(f"- 引擎 `{build.get('engine')}`，returncode={build.get('returncode')}，"
-                 f"error {build.get('n_errors')} 条、warning {build.get('n_warnings')} 条")
-    errs = (build or {}).get("errors") or []
-    if errs:
-        L += ["", "| # | 文件:行 | 类型 | 消息 |", "|-|-|-|-|"]
-        for i, e in enumerate(errs[:20], 1):
-            L.append(f"| {i} | `{e.get('file')}:{e.get('line')}` | "
-                     f"{e.get('kind')} | `{(e.get('message') or '')[:110]}` |")
-    L += ["", "## 要交的东西", "",
-          "1. 改 `work/seed/` 里的 `.tex`（不要改 `/input`）。",
-          "2. 写 `work/review.md`：自报状态 + 逐条处置 + 表外情形（格式见 SKILL.md 第 4 步）。",
-          "3. 回跑 `python run.py --stage finalize ...`，看 `体检` 里的未处置与残留。", ""]
+        L.append("| — | — | — | 初检没有报出问题 | — |")
+    L += ["", "码表：T 码见 `scripts/texcheck.py` 的 `CODES`，S 码见 `scripts/recheck.py` 的 `CODES`；"
+              "两边都只报事实。", ""]
     return "\n".join(L)
 
 
-# ---------------------------------------------------------------- review 解析
+def md_bib(bibs: list[tuple[str, str]], files: list[tuple[str, str]]) -> str:
+    L = ["# 文献事实（work/bib.md）", "",
+         "本文件由脚本按 `.bib` 与 `\\cite` 生成，只列事实。", ""]
+    if not bibs:
+        L += ["- 输入里没有 `.bib` 文件。", ""]
+        return "\n".join(L) + "\n"
+    try:
+        entries = texcheck._bib_entries(bibs)
+    except Exception as exc:  # 解析失败就退化成原文
+        L.append(f"- `.bib` 解析失败（{type(exc).__name__}），下面给原文摘要。")
+        for rel, txt in bibs:
+            L += ["", f"## {rel}", "", "```bibtex", txt[:2000], "```"]
+        return "\n".join(L) + "\n"
+    cites: dict[str, str] = {}
+    for rel, txt in files:
+        for m in texcheck.CITE.finditer(texcheck.mask(txt)):
+            for k in m.group(1).split(","):
+                k = k.strip()
+                if k:
+                    cites.setdefault(k, rel)
+    keys = {e["key"] for e in entries}
+    L += [f"- 条目 {len(entries)} 条；正文引用键 {len(cites)} 个；"
+          f"bib 里找不到的键 {len(set(cites) - keys)} 个；未被引用的条目 "
+          f"{len(keys - set(cites))} 个", "",
+          "| 键 | 类型 | 位置 | 字段 |", "|-|-|-|-|"]
+    for e in entries:
+        L.append(f"| `{e['key']}` | {e['type']} | `{e['file']}:{e['line']}` | "
+                 f"{'、'.join(sorted(e['fields'])) or '（空）'} |")
+    miss = sorted(set(cites) - keys)
+    if miss:
+        L += ["", "## 正文引用了但 bib 里没有的键", ""]
+        L += [f"- `{k}`（首次出现于 `{cites[k]}`）" for k in miss]
+    unused = sorted(keys - set(cites))
+    if unused:
+        L += ["", "## bib 里有但正文没引用的条目", ""]
+        L += [f"- `{k}`" for k in unused]
+    L += ["", "「找不到的键」「没引用的条目」是事实；怎么处置（补、删、留、交作者）由你判。", ""]
+    return "\n".join(L)
+
+
+def md_guide(case: dict, info: dict, n_scan: int) -> str:
+    contract = case.get("output_contract") or {}
+    keys = "、".join(f"`{k}`" for k in contract) or "`目标产物`、`事实与来源映射`、`版本与边界`"
+    L = ["# 你要交什么（work/guide.md）", "",
+         "这是操作约定，不是评分表。按顺序做，产物落在 `work/`，脚本只复核。", "",
+         "## 1 交三样", "",
+         "| 产物 | 谁写 | 要求 |", "|-|-|-|",
+         "| `work/findings.md` | 你 | 自己诊断出的每一条：位置、现象、根因、处置、改后片段、依据 |",
+         "| `work/seed/**.tex` | 你 | 按 findings 改；只改这里，不改 `/input` |",
+         "| `work/review.md` | 你 | 状态、理由、引擎、表外情形、交作者 |", "",
+         "## 2 `work/findings.md` 的格式", "",
+         "```markdown", "## 诊断", "",
+         "| 位置 | 现象 | 根因 | 处置 | 改后片段 | 依据 |",
+         "|-|-|-|-|-|-|",
+         "| paper.tex:12 | 用了 \\includegraphics 但导言区没有 graphicx，编译报 "
+         "Undefined control sequence | 缺宏包 | 已改 | \\usepackage{graphicx} | "
+         "编译日志 paper.tex:12；案例15 |", "```", "",
+         "四条硬要求：", "",
+         "1. **根因**写「为什么会坏」，不是「脚本报了这条」。写不出根因的，先回去读源码与日志。",
+         "2. **处置**只填五个值之一：" + "、".join(f"`{d}`" for d in DECISIONS) + "。"
+         "`不成立` 表示你判它其实不是缺陷，必须在「依据」里写理由。",
+         "3. **改后片段**写改完之后那一行的真实文本，脚本会拿它到稿里逐字找；找不到记「已改未落地」。",
+         "4. 位置写 `文件:行`，与 `work/seed/` 里的副本一致；一条一行，不要把多条并成一行。", "",
+         "## 3 `work/review.md` 的格式", "",
+         "```markdown", "## 自报状态", "状态：success|partial|blocked",
+         "理由：一句话，说清改了几条、还剩什么",
+         "引擎：pdflatex|xelatex|lualatex", "",
+         "## 表外情形", "| 位置 | 情形 | 我怎么判的 | 依据 |", "|-|-|-|-|", "```", "",
+         "状态按这套口径写：", "",
+         "| 状态 | 什么时候写 |", "|-|-|",
+         "| `success` | findings 覆盖了你判定的所有 error 级问题；已改未落地=0；"
+         "脚本初检的 error 你都回应过；改后稿按你声明的引擎编译 0 error（本机无 TeX 时写 skip） |",
+         "| `partial` | 还有 error 残留；或有初检 error 你没提及；或声明引擎编不过、换引擎才过；"
+         "或重项交作者 |",
+         "| `blocked` | 没写 findings 或 `work/seed/` 与基线逐字节相同（等于没改） |", "",
+         "## 4 输出契约", "",
+         f"`case.json` 的 `output_contract` 键：{keys}。脚本按这几个键回显，"
+         "每键都落到具体产物文件与字段。", "",
+         "## 5 复核报什么", "",
+         "`--stage finalize` 之后看 `out/result.json` 的 `复核`：", "",
+         "| 键 | 含义 |", "|-|-|",
+         "| `脚本初检` | 原稿上脚本查到的条数（本次 " + str(n_scan) + " 条） |",
+         "| `模型发现` | 你 findings 的条数 |",
+         "| `模型额外发现` | 你发现了、脚本初检没查到的（这条越多，越说明诊断在你手里） |",
+         "| `脚本初检未提及` | 初检里有、你 findings 里没提到的；error 级项要回应 |",
+         "| `已改未落地` | 写了「已改」但改后片段在稿里找不到 |",
+         "| `状态与事实不符` | 你写 success 但事实不支持；脚本只置这个标志，不改 status |",
+         "| `编译` | 你声明的引擎与矩阵结果 |", "",
+         "## 6 成本", "",
+         "题面给 64 次模型请求。建议：取证 1 次、读材料 1 次、写 findings 与改稿 1–2 次、"
+         "写 review 1 次、复核与返工 1–2 次，合计 5–7 次。`work/scan.md` 只在写完 findings 后对照，"
+         "不要边看边抄。", ""]
+    return "\n".join(L)
+
+
+# ---------------------------------------------------------------- 解析模型产物
 def _section(text: str, name: str) -> str:
     m = re.search(r"^##\s*" + re.escape(name) + r"\s*$", text, re.M)
     if not m:
@@ -371,44 +546,61 @@ def _md_rows(body: str) -> list[list[str]]:
 
 def _looks_header(cells: list[str]) -> bool:
     joined = "".join(cells)
-    return any(k in joined for k in ("位置", "段号", "码", "决定", "情形", "依据")) and not re.search(r"\.tex:\d", joined)
+    return any(k in joined for k in ("位置", "现象", "根因", "决定", "处置", "依据", "情形")) \
+        and not re.search(r"\.tex:\d", joined)
 
 
 def _clean(s: str) -> str:
     return (s or "").strip().strip("`").strip()
 
 
+POS_RE = re.compile(r"([\w./\\\-]+\.(?:tex|bib|cls|sty|bst))\s*[:：]\s*(\d+)")
+
+
+def parse_findings(text: str) -> dict:
+    body = _section(text, "诊断") or _section(text, "findings") or text
+    rows: list[dict] = []
+    for cells in _md_rows(body):
+        if len(cells) < 4:
+            continue
+        pos = _clean(cells[0])
+        m = POS_RE.search(pos)
+        if not m:
+            continue
+        decision = ""
+        for d in DECISIONS:
+            if d in _clean(cells[3]):
+                decision = d
+                break
+        rows.append({"pos": pos, "file": m.group(1), "line": int(m.group(2)),
+                     "what": _clean(cells[1]), "root": _clean(cells[2]),
+                     "decision": decision or _clean(cells[3]),
+                     "after": _clean(cells[4]) if len(cells) > 4 else "",
+                     "basis": _clean(cells[5]) if len(cells) > 5 else ""})
+    return {"found": bool(rows), "rows": rows}
+
+
 def parse_review(text: str) -> dict:
     st = _section(text, "自报状态")
     m = re.search(r"状态\s*[：:]\s*([A-Za-z_]+)", st)
-    status = (m.group(1).lower() if m else None)
+    status = m.group(1).lower() if m else None
     m = re.search(r"理由\s*[：:]\s*(.+)", st)
-    reason = (m.group(1).strip() if m else "")
-    disp = []
-    for cells in _md_rows(_section(text, "逐条处置")):
-        if len(cells) < 3:
-            continue
-        pos = _clean(cells[0])
-        mm = re.search(r"([\w./\\\-]+\.(?:tex|bib|cls|sty))\s*[:：]\s*(\d+)", pos)
-        if not mm:
-            continue
-        disp.append({
-            "pos": pos, "file": mm.group(1), "line": int(mm.group(2)),
-            "code": _clean(cells[1]) if len(cells) > 1 else "",
-            "decision": _clean(cells[2]) if len(cells) > 2 else "",
-            "after": _clean(cells[3]) if len(cells) > 3 else "",
-            "basis": _clean(cells[4]) if len(cells) > 4 else "",
-        })
+    reason = m.group(1).strip() if m else ""
+    m = re.search(r"引擎\s*[：:]\s*([A-Za-z]+)", st)
+    engine = (m.group(1).lower() if m else None)
+    if engine not in ENGINES:
+        engine = None
     outside = []
     for cells in _md_rows(_section(text, "表外情形")):
         if len(cells) >= 3:
             outside.append({"pos": _clean(cells[0]), "case": _clean(cells[1]),
                             "how": _clean(cells[2]),
                             "basis": _clean(cells[3]) if len(cells) > 3 else ""})
-    return {"found": bool(st or disp), "status": status, "reason": reason,
-            "dispositions": disp, "outside": outside}
+    return {"found": bool(st or outside), "status": status, "reason": reason,
+            "engine": engine, "outside": outside}
 
 
+# ---------------------------------------------------------------- 编译与 PDF
 def _box_warnings(build: dict | None) -> dict:
     """从编译日志数版式溢出警告（不是视觉比对，只是日志里的客观计数）。"""
     p = (build or {}).get("log_path")
@@ -424,13 +616,21 @@ def pdf_facts(pdf_path: Path | None) -> dict | None:
     if not pdf_path or not Path(pdf_path).is_file():
         return None
     try:
-        if str(PKG_ROOT / "scripts") not in sys.path:
-            sys.path.insert(0, str(PKG_ROOT / "scripts"))
         import pdfcheck  # 同包脚本
         return pdfcheck.check(Path(pdf_path))
-    except Exception as e:  # pypdf 缺失或 PDF 读不动：降级并写清原因
-        return {"未做": f"{type(e).__name__}: {e}",
-                "口径": "缺 pypdf 或 PDF 不可读，未量"}
+    except Exception as e:
+        return {"未做": f"{type(e).__name__}: {e}", "口径": "缺 pypdf 或 PDF 不可读，未量"}
+
+
+def pdf_content(pdf_path: Path | None, tex_files: list[Path]) -> dict | None:
+    """C01–C07：从 PDF 文本量内容覆盖（不是判语义对错）。"""
+    if not pdf_path or not Path(pdf_path).is_file():
+        return None
+    try:
+        import pdfcontent  # 同包脚本
+        return pdfcontent.report(Path(pdf_path), tex_files)
+    except Exception as e:
+        return {"未做": f"{type(e).__name__}: {e}", "口径": "缺 pypdf 或 PDF 不可读，未量"}
 
 
 def _flesch(words: list[str], sents: list[str]) -> float | None:
@@ -487,29 +687,21 @@ def xdistro_check(root: Path, main_rel: str) -> dict | None:
         return None
     import subprocess
     tmp = Path(os.environ.get("TEMP") or ".") / f"xdistro-{os.getpid()}"
+    tmp.mkdir(parents=True, exist_ok=True)
+    cmd = [exe, "--keep-logs", "--outdir", str(tmp), str(root / main_rel)]
+    t0 = time.time()
     try:
-        shutil.rmtree(tmp, ignore_errors=True)
-        tmp.mkdir(parents=True, exist_ok=True)
-        env = dict(os.environ)
-        env.update({"TMP": str(tmp), "TEMP": str(tmp),
-                    "TECTONIC_CACHE_DIR": str(tmp / "cache"),
-                    "XDG_CACHE_HOME": str(tmp / "xdg")})
-        (tmp / "cache").mkdir(exist_ok=True)
-        (tmp / "xdg").mkdir(exist_ok=True)
-        r = subprocess.run([exe, "-X", "compile", main_rel, "--outdir", str(tmp),
-                            "--keep-logs"], cwd=str(root), capture_output=True,
-                           text=True, encoding="utf-8", errors="replace", timeout=900,
-                           env=env)
-        log = (r.stdout or "") + (r.stderr or "")
-        return {"发行版": "tectonic", "returncode": r.returncode,
-                "pdf_produced": bool(list(tmp.glob("*.pdf"))),
-                "log_tail": log.strip().splitlines()[-6:],
-                "口径": "第二发行版只做一次编译，验证同一份源码在另一发行版下也能产出 PDF"}
-    except Exception as e:
-        return {"发行版": "tectonic", "returncode": None, "pdf_produced": False,
-                "error": f"{type(e).__name__}: {e}"}
-    finally:
-        shutil.rmtree(tmp, ignore_errors=True)
+        r = subprocess.run(cmd, cwd=str(root), capture_output=True, text=True,
+                           timeout=300)
+    except (OSError, subprocess.SubprocessError) as exc:
+        return {"命令": cmd, "未做": f"{type(exc).__name__}: {exc}"}
+    pdf = next(iter(sorted(tmp.glob("*.pdf"))), None)
+    return {"命令": cmd, "returncode": r.returncode,
+            "seconds": round(time.time() - t0, 2),
+            "pdf": (str(pdf) if pdf else None),
+            "pdf_bytes": (pdf.stat().st_size if pdf else None),
+            "log_tail": (r.stderr or "").splitlines()[-8:],
+            "口径": "同一份改后稿用 tectonic 再编一次；失败只报，不改 status"}
 
 
 def _readable(rel: str, root: Path) -> bool:
@@ -544,7 +736,7 @@ def stage_evidence(args, t0: float) -> int:
                   if not _readable(p.relative_to(src).as_posix(), src)]
     if tex_all and unreadable:
         write_json(out / "result.json", {
-            "case_id": case_id, "status": "refused",
+            "case_id": case_id, "skill_version": VERSION, "status": "refused",
             "status_reason": f"输入里 {len(unreadable)} 个 .tex 读不到（PermissionError），拒答",
             "gaps": ["权限不足：以下工程文件读不到：" + "、".join(unreadable[:6])],
             "uncertainty": ["没有可读源码，未做任何判断"],
@@ -568,7 +760,7 @@ def stage_evidence(args, t0: float) -> int:
     info = proj["info"]
     if not info.get("main"):
         write_json(out / "result.json", {
-            "case_id": case_id, "status": "blocked",
+            "case_id": case_id, "skill_version": VERSION, "status": "blocked",
             "gaps": ["输入目录里没有可识别的 .tex 主文件"],
             "uncertainty": ["没有源码，后续两段都无从执行"],
             "deliverables": [], "stats": {"elapsed_s": round(time.time() - t0, 2)}})
@@ -578,7 +770,7 @@ def stage_evidence(args, t0: float) -> int:
                           "error": "没有 .tex 主文件"}, ensure_ascii=False))
         return 1
 
-    check = run_check(proj, src)
+    scan = run_scan(proj, src)
 
     build = None
     if not args.no_compile:
@@ -586,47 +778,48 @@ def stage_evidence(args, t0: float) -> int:
                                    info.get("engine") or "pdflatex")
         write_json(work / "build_original.json", build)
 
-    # 模型就地在 work/seed/ 改
+    # 模型就地在 work/seed/ 改；先记基线哈希，finalize 用来判断有没有动过
     seed = work / "seed"
     if seed.exists():
         shutil.rmtree(seed)
     wrote = copy_sources(src, seed)
+    baseline = {rel: sha16(read(seed / rel)) for rel in wrote}
+    write_json(work / "seed_baseline.json", {"n_files": len(baseline), "sha256_16": baseline})
 
     files_dict = dict(proj["files"])
     inv0 = figure_inventory(proj["files"], src, info.get("graphicspath") or [])
     write_json(work / "figures.json", inv0)
-    (work / "project.md").write_text(md_project(info, files_dict) + md_figures(inv0),
-                                     encoding="utf-8")
-    (work / "defects.md").write_text(md_defects(check, build, info, dict(proj["files"])),
-                                     encoding="utf-8")
+    tmpl = template_facts(info, proj["files"])
+    (work / "project.md").write_text(md_project(info, files_dict, tmpl, inv0), encoding="utf-8")
+    (work / "build_original.md").write_text(md_build(build, info), encoding="utf-8")
+    (work / "scan.md").write_text(md_scan(scan, files_dict), encoding="utf-8")
+    (work / "bib.md").write_text(md_bib(proj["bibs"], proj["files"]), encoding="utf-8")
+    (work / "guide.md").write_text(md_guide(case, info, scan["n_problems"]), encoding="utf-8")
     write_json(work / "project.json", info)
-    write_json(work / "defects.json", {"case_id": case_id,
-                                       "problems": check.get("problems") or [],
-                                       "counts": check.get("counts") or {},
-                                       "n_problems": check.get("n_problems"),
-                                       "n_error": check.get("n_error"),
-                                       "n_warn": check.get("n_warn"),
-                                       "n_info": check.get("n_info")})
+    write_json(work / "template.json", tmpl)
+    write_json(work / "scan.json", {"case_id": case_id, **scan})
     print(json.dumps({"ok": True, "stage": "evidence", "status": "awaiting_model_output",
                       "case_id": case_id, "main": info["main"],
-                      "defects": len(check.get("problems") or []),
-                      "files_in_seed": len(wrote),
-                      "figures": len(inv0),
+                      "scan_defects": scan["n_problems"], "scan_error": scan["n_error"],
+                      "files_in_seed": len(wrote), "figures": len(inv0),
                       "compile_baseline": (None if not build else
                                            {"skipped": build.get("skipped"),
                                             "n_errors": build.get("n_errors"),
                                             "n_warnings": build.get("n_warnings")}),
-                      "materials": [str(work / "project.md"), str(work / "defects.md")],
+                      "materials": ["work/guide.md", "work/project.md", "work/build_original.md",
+                                    "work/scan.md", "work/bib.md"],
                       "seed": str(seed)}, ensure_ascii=False))
     return 0
 
 
 # ---------------------------------------------------------------- finalize 段
-def _status_mismatch(status: str | None, n_residue_error: int, n_uncovered: int,
-                     n_unverifiable: int, compile_ok: bool | None) -> bool:
+def _status_mismatch(status: str | None, n_residue_error: int, n_unmentioned_error: int,
+                     n_unlanded: int, compile_ok: bool | None,
+                     declared_failed: bool | None = None) -> bool:
     if status != "success":
         return False
-    return bool(n_residue_error or n_uncovered or n_unverifiable or compile_ok is False)
+    return bool(n_residue_error or n_unmentioned_error or n_unlanded
+                or compile_ok is False or declared_failed)
 
 
 EXC_RULES = (
@@ -637,7 +830,7 @@ EXC_RULES = (
 
 
 def exception_scan(build: dict | None, files: list[tuple[str, str]], root: Path) -> list[dict]:
-    """题面点名的五类异常，按事实记命中/未命中 + 观测。处置由模型的处置表给，脚本不写。"""
+    """题面点名的五类异常，按事实记命中/未命中 + 观测。处置由模型的 findings 给，脚本不写。"""
     text = ""
     if build:
         text = "\n".join([str(build.get("log_tail") or "")] +
@@ -650,7 +843,7 @@ def exception_scan(build: dict | None, files: list[tuple[str, str]], root: Path)
                      "观测": (m.group(0)[:120] if m else
                               (f"未出现（日志 {len(text)} 字符）" if text else "未编译，无日志")),
                      "命中": bool(m),
-                     "处置": "见 work/review.md 处置表" if m else "未命中"})
+                     "处置": "见 work/findings.md 与 work/review.md" if m else "未命中"})
     n_casc = (build or {}).get("n_cascades")
     rows.append({"code": "E04", "类型": "报错级联",
                  "触发条件": "build.n_cascades > 0",
@@ -698,30 +891,35 @@ def _normalize(s: str) -> str:
     return re.sub(r"\s+", " ", s or "").strip()
 
 
-ENGINES = ("pdflatex", "xelatex", "lualatex")
+def compile_matrix(root: Path, main_rel: str, work: Path,
+                   declared: str | None) -> tuple[list[dict], dict | None, dict | None]:
+    """按模型声明的引擎先编；失败才试其余引擎，只报结果。
 
-
-def compile_matrix(root: Path, main_rel: str, work: Path, preferred: str | None) -> tuple[list[dict], dict | None]:
-    """按「先试识别出的引擎，再试其余」顺序编一遍，返回矩阵与第一份 0 error 且有 PDF 的结果。
-
-    引擎相关的错（fontspec 要 XeTeX/LuaTeX、CJK 要 XeLaTeX）只有换引擎才暴露；
-    矩阵把每条路的 rc/error/页数记下来，谁成功用谁，失败的写进 gaps。
+    返回 (矩阵, 声明引擎的结果, 第一份能出 PDF 的结果)。用哪条路的产物进 out/，
+    由模型在 review.md 里声明；脚本不替它换。
     """
-    order: list[str] = []
-    if preferred in ENGINES:
-        order.append(preferred)
-    order += [e for e in ENGINES if e not in order]
+    first = declared if declared in ENGINES else None
+    order: list[str] = ([first] if first else []) + [e for e in ENGINES if e != first]
     rows: list[dict] = []
+    declared_result = None
+    alt = None
     for e in order:
         b = buildmod.run_build(root, main_rel, work / f"build_{e}", e)
-        rows.append({"engine": e, "returncode": b.get("returncode"),
+        ok = bool(b.get("pdf")) and (b.get("n_errors") or 0) == 0
+        rows.append({"engine": e, "declared": (e == first),
+                     "returncode": b.get("returncode"),
                      "n_errors": b.get("n_errors"), "n_warnings": b.get("n_warnings"),
                      "pdf_produced": bool(b.get("pdf")), "pages": b.get("pages"),
                      "skipped": b.get("skipped"),
-                     "seconds": (b.get("rounds") or [{}])[0].get("seconds")})
-        if b.get("pdf") and (b.get("n_errors") or 0) == 0:
-            return rows, b
-    return rows, None
+                     "seconds": (b.get("rounds") or [{}])[0].get("seconds"),
+                     "ok": ok})
+        if e == first:
+            declared_result = b
+        if ok and alt is None:
+            alt = b
+        if ok and e == first:
+            break  # 声明引擎就过了，不用再试别的
+    return rows, declared_result, alt
 
 
 def stage_finalize(args, t0: float) -> int:
@@ -746,44 +944,66 @@ def stage_finalize(args, t0: float) -> int:
         return 1
 
     seed = work / "seed"
+    findings_path = work / "findings.md"
     review_path = work / "review.md"
-    review_txt = read(review_path) if review_path.is_file() else ""
-    review = parse_review(review_txt)
-    defects0 = json.loads(read(work / "defects.json")) if (work / "defects.json").is_file() else {}
-    problems0 = defects0.get("problems") or []
+    findings = parse_findings(read(findings_path) if findings_path.is_file() else "")
+    review = parse_review(read(review_path) if review_path.is_file() else "")
+    scan0 = (json.loads(read(work / "scan.json")) if (work / "scan.json").is_file()
+             else {"problems": [], "counts": {}, "n_problems": 0})
+    problems0 = scan0.get("problems") or []
     inv0 = (json.loads(read(work / "figures.json"))
             if (work / "figures.json").is_file() else [])
-    fixed_root = seed if seed.is_dir() and any(seed.rglob("*.tex")) else None
+    base_hashes = {}
+    if (work / "seed_baseline.json").is_file():
+        base_hashes = (json.loads(read(work / "seed_baseline.json")).get("sha256_16") or {})
 
     base = {"case_id": case_id, "skill_version": VERSION,
             "output_contract": {}, "deliverables": []}
+    seed_tex = sorted(p for p in seed.rglob("*.tex")) if seed.is_dir() else []
+    changed = []
+    for p in seed_tex:
+        rel = p.relative_to(seed).as_posix()
+        if base_hashes.get(rel) != sha16(read(p)):
+            changed.append(rel)
+    touched = bool(changed) or any(rel not in base_hashes for rel in
+                                   (p.relative_to(seed).as_posix() for p in seed_tex))
 
-    if not fixed_root:
-        base.update({"status": "blocked",
-                     "status_reason": "没有 work/seed/ 下的改后稿：先跑 --stage evidence，再由模型改 work/seed/",
-                     "gaps": ["没有改后稿：脚本不代改"], "uncertainty": ["未收到模型改动"],
-                     "stats": {"elapsed_s": round(time.time() - t0, 2)}})
+    if not seed_tex or (not findings["found"] and not touched):
+        base.update({
+            "status": "blocked",
+            "status_reason": ("没有 work/seed/ 下的改后稿：先跑 --stage evidence"
+                              if not seed_tex else
+                              "work/seed/ 与基线逐字节相同且没有 work/findings.md："
+                              "没有模型产物，脚本不代改"),
+            "模型诊断": {"path": str(findings_path), "n_findings": len(findings["rows"])},
+            "gaps": ["没有模型产物：脚本只取材料与复核，不代写 findings、不代改稿"],
+            "uncertainty": ["未收到模型判断与改动"],
+            "stats": {"elapsed_s": round(time.time() - t0, 2)}})
         _echo_contract(case, base, {})
         write_json(out / "result.json", base)
-        print(json.dumps({"ok": True, "stage": "finalize",
-                          "status": "awaiting_model_output", "defects": len(problems0)},
+        print(json.dumps({"ok": True, "stage": "finalize", "status": "blocked",
+                          "findings": len(findings["rows"]), "changed_files": len(changed)},
                          ensure_ascii=False))
         return 0
 
+    fixed_root = seed
     fixed_proj = load_project(fixed_root, None)
     finfo = fixed_proj["info"]
     if not finfo.get("main"):
         finfo["main"] = info["main"]
         fixed_proj["files"] = [(rel, read(fixed_root / rel)) for rel, _ in proj["files"]]
         fixed_proj["bibs"] = [(rel, read(fixed_root / rel)) for rel, _ in proj["bibs"]]
-    check2 = run_check(fixed_proj, fixed_root)
+    check2 = run_scan(fixed_proj, fixed_root)
+
+    declared = review["engine"]
     fixed_build = None
     matrix: list[dict] = []
     if not args.no_compile:
-        matrix, fixed_build = compile_matrix(
-            fixed_root, finfo.get("main") or info["main"], work,
-            finfo.get("engine") or info.get("engine"))
+        matrix, declared_build, alt_build = compile_matrix(
+            fixed_root, finfo.get("main") or info["main"], work, declared)
         write_json(work / "build_matrix.json", matrix)
+        fixed_build = declared_build if (declared_build and declared_build.get("pdf")
+                                         and (declared_build.get("n_errors") or 0) == 0) else alt_build
         if fixed_build:
             write_json(work / "build_fixed.json", fixed_build)
 
@@ -795,15 +1015,21 @@ def stage_finalize(args, t0: float) -> int:
     fixed_all = "\n".join(fixed_texts.values())
     fixed_norm = _normalize(fixed_all)
 
-    # 对账 1：原稿每条缺陷有没有落脚
-    rows = review["dispositions"]
-    covered = {(r["file"].split("/")[-1], r["line"]) for r in rows}
-    uncovered = [p for p in problems0
-                 if (str(p.get("file", "")).split("/")[-1], p.get("line")) not in covered]
-    # 对账 2：写「已改」的行，改后片段能不能在改后稿里找到
-    changed_rows = [r for r in rows if r["decision"].startswith("已改")]
-    unverifiable = [r for r in changed_rows
-                    if r["after"] and _normalize(r["after"]) not in fixed_norm]
+    # 对账 1：脚本初检里有、findings 里没提到的
+    find_pos = {(r["file"].split("/")[-1], r["line"]) for r in findings["rows"]}
+    scan_pos = {(str(p.get("file", "")).split("/")[-1], p.get("line")) for p in problems0}
+    unmentioned = [p for p in problems0
+                   if (str(p.get("file", "")).split("/")[-1], p.get("line")) not in find_pos]
+    unmentioned_err = [p for p in unmentioned if p.get("severity") == "error"]
+    # 对账 2：模型发现里、脚本初检没有的（诊断在模型手里的证据）
+    extra = [r for r in findings["rows"]
+             if (r["file"].split("/")[-1], r["line"]) not in scan_pos]
+    # 对账 3：写了「已改」但改后片段找不到（或原文根本没变）
+    unlanded = [r for r in findings["rows"]
+                if r["decision"] == "已改" and (
+                    not r["after"] or _normalize(r["after"]) not in fixed_norm)]
+    # 对账 4：判「不成立」的条数（模型自己否掉脚本的）
+    rejected = [r for r in findings["rows"] if r["decision"] == "不成立"]
 
     resid = check2.get("problems") or []
     resid_err = [p for p in resid if p.get("severity") == "error"]
@@ -813,10 +1039,15 @@ def stage_finalize(args, t0: float) -> int:
         comp_fixed = {"state": "fail", "ok": False, "skipped": None,
                       "n_errors": min((r.get("n_errors") or 0) for r in matrix),
                       "rule": "三个引擎都没产出 0 error 的 PDF，见 编译矩阵"}
+    compile_declared_failed = None
+    if matrix and declared:
+        row = next((r for r in matrix if r.get("engine") == declared), None)
+        if row:
+            compile_declared_failed = not row.get("ok")
     compile_ok = (None if not comp_fixed or comp_fixed["state"] == "skip"
                   else comp_fixed["state"] == "pass")
-    mismatch = _status_mismatch(review["status"], len(resid_err), len(uncovered),
-                               len(unverifiable), compile_ok)
+    mismatch = _status_mismatch(review["status"], len(resid_err), len(unmentioned_err),
+                                len(unlanded), compile_ok, compile_declared_failed)
 
     # 落盘
     out_fixed_dir = out / "fixed"
@@ -836,18 +1067,16 @@ def stage_finalize(args, t0: float) -> int:
     elif fixed_build and fixed_build.get("pdf"):
         gaps_pdf = (f"编译有 {fixed_build.get('n_errors')} 条 error，按口径不落 fixed.pdf"
                     f"（日志里的 PDF 留在 {fixed_build.get('pdf')}）")
-    else:
-        gaps_pdf = ""
-    (out / "changes.md").write_text(_changes_md(review, uncovered, unverifiable, problems0),
+    (out / "changes.md").write_text(_changes_md(findings, unmentioned, unlanded, problems0),
                                     encoding="utf-8")
     (out / "fixed.diff").write_text(
         unified_diff({rel: read(src / rel) for rel, _ in proj["files"] if (src / rel).is_file()},
                      {rel: txt for rel, txt in fixed_proj["files"]}),
         encoding="utf-8")
-    write_json(out / "checks.json", {"original": problems0, "fixed": resid,
-                                     "counts_original": defects0.get("counts"),
-                                     "counts_fixed": check2.get("counts"),
-                                     "ok": check2.get("ok")})
+    write_json(out / "checks.json", {
+        "original": problems0, "fixed": resid,
+        "counts_original": scan0.get("counts"), "counts_fixed": check2.get("counts"),
+        "口径": "original=原稿上的 T+S 码初检；fixed=改后稿上的同一套复检；都只报事实"})
     if fixed_build is not None:
         write_json(out / "build.json", fixed_build)
         (out / "toolchain.json").write_text(
@@ -861,63 +1090,68 @@ def stage_finalize(args, t0: float) -> int:
     gaps: list[str] = []
     if gaps_pdf:
         gaps.append(gaps_pdf)
-    if uncovered:
-        gaps.append(f"未处置：{len(uncovered)} 条原稿缺陷在 work/review.md 里没有对应行"
-                    "（" + "、".join(f"{p.get('file')}:{p.get('line')}" for p in uncovered[:6]) + "）")
-    if unverifiable:
-        gaps.append(f"改后片段找不到：{len(unverifiable)} 条「已改」的片段在改后稿里逐字找不到"
-                    "（" + "、".join(f"{r['file']}:{r['line']}" for r in unverifiable[:6]) + "）")
+    if not findings["found"]:
+        gaps.append("没有 work/findings.md：诊断没有落到文件，`模型发现` 记 0")
+    if unmentioned_err:
+        gaps.append(f"脚本初检的 error 有 {len(unmentioned_err)} 条未在 findings 里提及（"
+                    + "、".join(f"{p.get('file')}:{p.get('line')}" for p in unmentioned_err[:6])
+                    + "）；若是误报，写在 findings 里标 `不成立` 并给理由")
+    if unlanded:
+        gaps.append(f"已改未落地：{len(unlanded)} 条「已改」的改后片段在稿里逐字找不到（"
+                    + "、".join(f"{r['file']}:{r['line']}" for r in unlanded[:6]) + "）")
     for p in resid_err[:6]:
         gaps.append(f"残留：`{p.get('file')}:{p.get('line')}` {p.get('code')} {p.get('detail')}")
-    if not review["found"]:
+    if review["status"] is None and review["found"]:
+        gaps.append("work/review.md 里没有「状态：success|partial|blocked」一行")
+    elif not review["found"]:
         gaps.append("没有 work/review.md：状态无法取自模型，按 blocked 处理")
+    if not declared:
+        gaps.append("work/review.md 里没有声明引擎；本次按工程信号 `"
+                    + str(info.get("engine")) + "` 编译")
+    if matrix and declared and compile_declared_failed:
+        gaps.append(f"你声明的引擎 `{declared}` 没编过；矩阵里另有引擎能出 PDF，"
+                    f"改 review.md 的「引擎：」一行后重跑 finalize")
     if args.no_compile:
         gaps.append("未编译（`--no-compile`）：编译得通这一项目前无证据")
     if fixed_build and fixed_build.get("skipped"):
         gaps.append(f"未编译：{fixed_build.get('skipped')}；编译得通这一项目前无证据")
-    if review["status"] is None and review["found"]:
-        gaps.append("work/review.md 里没有「状态：success|partial|blocked」一行")
 
-    # 题面点名的五类异常：只按事实记「命中/未命中 + 观测」，处置由模型的处置表给
     exc_rows = exception_scan(fixed_build, fixed_proj["files"], fixed_root)
     for _e in exc_rows:
         if _e["命中"]:
-            gaps.append(f"异常:{_e['code']} {_e['类型']}：{_e['观测']}；处置=见 work/review.md 处置表")
+            gaps.append(f"异常:{_e['code']} {_e['类型']}：{_e['观测']}；处置=见 work/findings.md")
     exception_hits = [e for e in exc_rows if e["命中"]]
 
     status = review["status"] or "blocked"
     reason = review["reason"] or ("未在 work/review.md 写自报状态；状态不归脚本判"
                                   if review["found"] else "没有 work/review.md；状态不归脚本判")
 
-    # 编译产物核对：PDF 里量事实（版式出界、未定义标记、空白页、图对象）
     fixed_pdf = Path(fixed_build["pdf"]) if (fixed_build and fixed_build.get("pdf")) else None
     pdff = pdf_facts(fixed_pdf)
+    tex_paths = [fixed_root / rel for rel, _ in fixed_proj["files"]]
+    pdfc = pdf_content(fixed_pdf, tex_paths)
     gen = genre_facts(fixed_proj["files"], finfo, pdff)
     xd = xdistro_check(fixed_root, finfo.get("main") or info["main"]) \
         if not args.no_compile else None
     if pdff and pdff.get("未定义标记数"):
-        gaps.append(f"PDF 核对：{pdff['未定义标记数']} 处未定义标记（?? / [?]），引用或文献没解析"
-                    "；样例见 result.json.PDF核对.未定义标记样例")
+        gaps.append(f"PDF 核对：{pdff['未定义标记数']} 处未定义标记（?? / [?]），引用或文献没解析")
     if pdff and pdff.get("出界文本数"):
-        gaps.append(f"PDF 核对：{pdff['出界文本数']} 处文本出界（版心外），照样例改表格列宽或断词")
+        gaps.append(f"PDF 核对：{pdff['出界文本数']} 处文本出界（版心外），照坐标改表格列宽或断词")
     if pdff and pdff.get("空白页"):
         gaps.append(f"PDF 核对：空白页 {pdff['空白页']}")
-    for _p in (pdff or {}).get("浮动体位置问题") or []:
-        gaps.append(f"浮动体位置：{_p['浮动体']} 排错位置（{_p['问题']}）；"
-                    "改浮动参数把 caption 放回首次引用之后、References 之前")
-    if xd and xd.get("returncode") not in (0, None):
-        gaps.append(f"跨发行版：tectonic 编译失败 rc={xd.get('returncode')}，"
-                    f"{''.join(xd.get('log_tail') or [])[:160]}")
+    if pdfc and pdfc.get("C06 未解析标记"):
+        gaps.append(f"PDF 内容：{pdfc['C06 未解析标记']} 处 [?] 未解析")
     if matrix:
-        failed = [r for r in matrix if not (r.get("pdf_produced") and (r.get("n_errors") or 0) == 0)]
-        if failed and fixed_build:
+        failed = [r for r in matrix if not r.get("ok")]
+        if failed:
             gaps.append("编译矩阵：" + "、".join(
                 f"{r['engine']} 未通过（rc={r.get('returncode')}, error={r.get('n_errors')}）"
-                for r in failed) + f"；已用 {matrix[-1]['engine']} 产出 PDF")
+                for r in failed) + (f"；已用 {fixed_build.get('engine')} 的产物"
+                                    if fixed_build else "；没有可用 PDF"))
         if not fixed_build:
             gaps.append("编译矩阵：三个引擎都没有 0 error 的 PDF，见 result.json.编译矩阵")
 
-    # 效率度量：这几个数脚本本来就有，写出来是为了让「省了多少」可核对
+    # 效率度量：脚本本来就有的计数，列出来让「省了多少」可核对
     runs_file = work / "finalize_runs.json"
     prev_runs = 0
     if runs_file.is_file():
@@ -928,47 +1162,74 @@ def stage_finalize(args, t0: float) -> int:
     write_json(runs_file, {"runs": prev_runs + 1})
     efficiency = {
         "人工需翻的材料文件数": len(proj["files"]),
-        "一次取证给出的缺陷数": len(problems0),
+        "脚本初检条数": len(problems0),
+        "模型发现条数": len(findings["rows"]),
+        "模型额外发现条数": len(extra),
         "本案例 finalize 轮次": prev_runs + 1,
-        "返工处数": len(uncovered) + len(unverifiable) + len(resid_err),
+        "返工处数": len(unmentioned_err) + len(unlanded) + len(resid_err),
         "编译轮次": len((fixed_build or {}).get("rounds") or []),
-        "口径": "人工需翻=主文件树里的 .tex 数；一次取证=静态检查一次给出的缺陷条数；"
-                "轮次=同一 work 目录跑 finalize 的次数（含本轮）；"
-                "返工处数=未处置+改后片段找不到+error 残留之和",
+        "口径": "人工需翻=主文件树里的 .tex 数；脚本初检=一次取证给的条数；"
+                "模型发现=findings 行数；额外发现=findings 里脚本初检没有的；"
+                "返工处数=未提及 error + 已改未落地 + error 残留",
     }
     handover = {
-        "交作者": [f"{r['file']}:{r['line']}（{r['code']}）" for r in rows
+        "交作者": [f"{r['file']}:{r['line']}（{r['decision']}）" for r in findings["rows"]
                 if r["decision"] in ("需作者决定", "环境缺失")],
-        "未处置": [f"{p.get('file')}:{p.get('line')}" for p in uncovered],
+        "脚本初检未提及": [f"{p.get('file')}:{p.get('line')}（{p.get('code')}）"
+                    for p in unmentioned_err],
         "error 残留": [f"{p.get('file')}:{p.get('line')}" for p in resid_err],
-        "看哪": ["out/changes.md", "out/report.md", "out/result.json 的 gaps"],
+        "看哪": ["out/changes.md", "out/report.md", "out/result.json 的 gaps 与 复核"],
     }
     layout = _box_warnings(fixed_build)
+
+    checkup = {
+        "脚本初检": {"条数": len(problems0), "error": scan0.get("n_error"),
+                     "codes": sorted({str(p.get("code")) for p in problems0})},
+        "模型发现": len(findings["rows"]),
+        "模型额外发现": [f"{r['file']}:{r['line']}" for r in extra],
+        "脚本初检未提及": [f"{p.get('file')}:{p.get('line')}" for p in unmentioned],
+        "脚本初检未提及_error": len(unmentioned_err),
+        "已改未落地": [f"{r['file']}:{r['line']}" for r in unlanded],
+        "判不成立": [f"{r['file']}:{r['line']}" for r in rejected],
+        "复检残留": {"总": len(resid), "error": len(resid_err),
+                     "info": len([p for p in resid if p.get("severity") == "info"]),
+                     "codes": sorted({str(p.get("code")) for p in resid})},
+        "编译": {"声明引擎": declared, "实际引擎": (fixed_build or {}).get("engine"),
+                 "原稿": comp_orig, "改后稿": comp_fixed},
+        "异常命中数": len(exception_hits),
+        "与模型状态不符": mismatch,
+        "口径": "只报不拦：这里全是计数与命中项，不改 status、不改模型产出；"
+                "与模型状态不符=true 表示模型自报 success 而事实不支持",
+    }
 
     contract_ctx = {
         "status": status, "gaps": gaps,
         "目标产物": {"main": main_rel, "bytes_before": bytes_before, "bytes_after": bytes_after,
-                     "n_changes": len(changed_rows), "files": wrote[:8],
+                     "n_findings": len(findings["rows"]), "files": wrote[:8],
                      "compile": {"state": (comp_fixed or {}).get("state"),
+                                 "engine": (fixed_build or {}).get("engine"),
                                  "pages": (comp_fixed or {}).get("pages")},
-                     "changes": [{"pos": f"{r['file']}:{r['line']}", "after": r["after"]}
-                                 for r in changed_rows[:3]]},
-        "事实与来源映射": {"unit": "文件:行 + 改后原文片段", "n_changes": len(rows),
+                     "findings": [{"pos": f"{r['file']}:{r['line']}", "decision": r["decision"],
+                                   "after": r["after"][:80]} for r in findings["rows"][:5]]},
+        "事实与来源映射": {"unit": "文件:行 + 改后原文片段", "n_findings": len(findings["rows"]),
                            "n_cites": sum(1 for _ in re.finditer(r"\\cite[a-z]*\{", fixed_all)),
                            "n_labels": sum(1 for _ in re.finditer(r"\\label\{", fixed_all)),
-                           "changes": [{"pos": f"{r['file']}:{r['line']}",
-                                        "decision": r["decision"], "after": r["after"][:80],
-                                        "basis": r["basis"][:60]} for r in rows],
-                           "note": f"处置共 {len(rows)} 条，这里全列；完整原文见 out/changes.md",
+                           "findings": [{"pos": f"{r['file']}:{r['line']}",
+                                         "what": r["what"][:80], "root": r["root"][:80],
+                                         "decision": r["decision"], "after": r["after"][:80],
+                                         "basis": r["basis"][:60]} for r in findings["rows"]],
+                           "note": f"findings 共 {len(findings['rows'])} 条，这里全列；"
+                                   f"完整原文见 out/changes.md",
                            "bib": [b["rel"] for b in info.get("bibs") or []]},
         "版本与边界": {"versions": {"skill": VERSION, "python": sys.version.split()[0],
                                     "engine": (fixed_build or {}).get("engine") or info.get("engine")},
                        "n_rounds": len((fixed_build or {}).get("rounds") or []),
-                       "n_residual": len(resid), "n_unapplied": len(uncovered) + len(unverifiable),
+                       "n_residual": len(resid), "n_unmentioned": len(unmentioned_err),
+                       "n_unlanded": len(unlanded),
                        "gaps": gaps, "uncertainty": gaps},
         "build": fixed_build or {},
-        "checks": {"original": {"n_problems": defects0.get("n_problems"),
-                                "counts": defects0.get("counts")},
+        "checks": {"original": {"n_problems": scan0.get("n_problems"),
+                                "counts": scan0.get("counts")},
                    "fixed": {"n_problems": check2.get("n_problems"),
                              "counts": check2.get("counts")},
                    "sample": resid[:5]},
@@ -979,24 +1240,6 @@ def stage_finalize(args, t0: float) -> int:
         contract_echo[key] = val
         contract_status[key] = {"status": st, "artifact": val.get("artifact")}
 
-    checkup = {
-        "原稿缺陷数": len(problems0), "处置条数": len(rows),
-        "未处置": len(uncovered), "未处置位置": [f"{p.get('file')}:{p.get('line')}" for p in uncovered[:10]],
-        "已改可回指": len(changed_rows) - len(unverifiable), "已改不可回指": len(unverifiable),
-        "修复稿残留": {"总": len(resid), "error": len(resid_err),
-                       "info": len([p for p in resid if p.get("severity") == "info"]),
-                       "codes": sorted({p.get("code") for p in resid})},
-        "编译": {"原稿": comp_orig, "改后稿": comp_fixed},
-        "表外情形条数": len(review["outside"]),
-        "异常命中数": len(exception_hits),
-        "版式溢出": {"Overfull_hbox": layout["Overfull_hbox"],
-                     "Underfull_hbox": layout["Underfull_hbox"],
-                     "Overfull_vbox": layout["Overfull_vbox"]},
-        "与模型状态不符": mismatch,
-        "口径": "只报不拦：这里全是计数与命中项，不改 status、不改模型产出；"
-                "与模型状态不符=true 表示模型自报 success 而体检还有 error 级残留、未处置或改后片段找不到",
-    }
-
     result = {
         "case_id": case_id, "skill_version": VERSION, "status": status,
         "status_reason": reason,
@@ -1006,32 +1249,46 @@ def stage_finalize(args, t0: float) -> int:
                      "compile": checkup["编译"]["改后稿"]},
         "事实与来源映射": contract_ctx["事实与来源映射"],
         "版本与边界": {**contract_ctx["版本与边界"], "gaps": gaps, "uncertainty": gaps},
+        "模型诊断": {"path": str(findings_path), "n_findings": len(findings["rows"]),
+                     "by_decision": {d: sum(1 for r in findings["rows"] if r["decision"] == d)
+                                     for d in DECISIONS},
+                     "模型额外发现": [{"pos": f"{r['file']}:{r['line']}", "what": r["what"][:100],
+                                       "root": r["root"][:100]} for r in extra],
+                     "脚本初检未提及": [{"pos": f"{p.get('file')}:{p.get('line')}",
+                                        "code": p.get("code"), "severity": p.get("severity"),
+                                        "detail": p.get("detail")} for p in unmentioned],
+                     "已改未落地": [{"pos": f"{r['file']}:{r['line']}", "after": r["after"][:100]}
+                                    for r in unlanded],
+                     "判不成立": [{"pos": f"{r['file']}:{r['line']}", "root": r["root"][:100]}
+                                  for r in rejected],
+                     "口径": "findings 是模型写的；对账只报差异，不改模型产物"},
+        "复核": {"case_id": case_id, **checkup, "PDF核对": pdff, "PDF内容": pdfc},
         "output_contract": contract_echo,
         "output_contract_status": contract_status,
-        "处置": rows, "表外情形": {"条数": len(review["outside"]), "rows": review["outside"],
-                                  "来源": str(review_path)},
-        "未处置": [{"pos": f"{p.get('file')}:{p.get('line')}", "code": p.get("code"),
-                    "detail": p.get("detail")} for p in uncovered],
         "异常处置": exc_rows,
         "异常口径": "五类逐条给触发条件/观测/命中/处置；未命中=本次输入没遇到，不是没检查",
         "图表清单": {"原稿": inv0,
                      "改后": figure_inventory(fixed_proj["files"], fixed_root,
-                                           finfo.get("graphicspath") or []),
+                                            finfo.get("graphicspath") or []),
                      "口径": "只记类型/文件:行/label/有无 caption/图文件在不在，不判好坏"},
         "运行状态": {"status": status, "reason": reason,
+                     "engine_declared": declared,
+                     "engine_used": (fixed_build or {}).get("engine"),
                      "handover": handover,
-                     "状态校验": ("不符：模型自报 success，体检有 error 残留、未处置或改后片段找不到"
-                              if mismatch else "相符：模型状态与体检一致"),
+                     "状态校验": ("不符：模型自报 success，但还有 error 残留、初检未提及、"
+                              "已改未落地或声明引擎没编过" if mismatch else
+                              "相符：模型状态与事实一致"),
                      "归谁写": "模型写 work/review.md，脚本不代判"},
         "效率度量": efficiency,
         "版式": layout,
         "PDF核对": pdff,
+        "PDF内容": pdfc,
         "体裁与格式": gen,
         "跨发行版": xd,
         "编译矩阵": matrix,
         "体检": checkup,
-        "checks": {"原稿": {"n_problems": defects0.get("n_problems"),
-                            "counts": defects0.get("counts")},
+        "checks": {"原稿": {"n_problems": scan0.get("n_problems"),
+                            "counts": scan0.get("counts")},
                    "改后稿": {"n_problems": check2.get("n_problems"),
                               "counts": check2.get("counts"), "problems": resid}},
         "compile": {"原稿": comp_orig, "改后稿": comp_fixed, "affects_status": False},
@@ -1044,18 +1301,23 @@ def stage_finalize(args, t0: float) -> int:
                            "pages": (fixed_build or {}).get("pdf_pages")}] if pdf else []),
         "baseline": load_baseline(),
         "stats": {"model_requests": "由调用方模型决定（脚本 0 次）",
-                  "dispositions": len(rows), "outside": len(review["outside"]),
+                  "findings": len(findings["rows"]), "outside": len(review["outside"]),
+                  "changed_files": len(changed),
                   "elapsed_s": round(time.time() - t0, 2)},
     }
     _echo_contract(case, result, contract_echo)
     write_json(out / "result.json", result)
-    (out / "report.md").write_text(_report_md(result, info, problems0, resid, review, checkup),
-                                   encoding="utf-8")
-    (out / "reproduce.md").write_text(_reproduce_md(fixed_build, info, out, src), encoding="utf-8")
+    (out / "report.md").write_text(_report_md(result, info, problems0, resid, review, checkup,
+                                              findings), encoding="utf-8")
+    (out / "reproduce.md").write_text(_reproduce_md(fixed_build, info, out, src, declared),
+                                       encoding="utf-8")
     print(json.dumps({"ok": True, "stage": "finalize", "status": status,
-                      "defects": len(problems0), "dispositions": len(rows),
-                      "uncovered": len(uncovered), "residue": len(resid),
+                      "scan_defects": len(problems0), "findings": len(findings["rows"]),
+                      "extra": len(extra), "unmentioned": len(unmentioned),
+                      "unlanded": len(unlanded), "residue": len(resid),
                       "residue_error": len(resid_err), "mismatch": mismatch,
+                      "engine_declared": declared,
+                      "engine_used": (fixed_build or {}).get("engine"),
                       "exceptions": len(exception_hits),
                       "compile": checkup["编译"]["改后稿"]}, ensure_ascii=False))
     return 0
@@ -1093,75 +1355,77 @@ def resolve_contract(key: str, ctx: dict) -> tuple[str, dict]:
                        "status": ctx["status"], "gaps": ctx["gaps"][:3]}
 
 
-def _changes_md(review: dict, uncovered: list, unverifiable: list, problems0: list) -> str:
-    rows = review["dispositions"]
-    L = ["# 逐处处置（模型写的，脚本原文搬）", "",
-         f"- 原稿缺陷：{len(problems0)} 条；处置记录：{len(rows)} 条；"
-         f"未处置：{len(uncovered)} 条；已改但片段找不到：{len(unverifiable)} 条", "",
-         "| 位置 | 码 | 决定 | 改后原文片段 | 依据 |", "|-|-|-|-|-|"]
+def _changes_md(findings: dict, unmentioned: list, unlanded: list, problems0: list) -> str:
+    rows = findings["rows"]
+    L = ["# 模型诊断与处置（原文搬自 work/findings.md）", "",
+         f"- 脚本初检：{len(problems0)} 条；模型发现：{len(rows)} 条；"
+         f"初检未提及：{len(unmentioned)} 条；已改未落地：{len(unlanded)} 条", "",
+         "| 位置 | 现象 | 根因 | 处置 | 改后原文片段 | 依据 |", "|-|-|-|-|-|-|"]
     for r in rows:
-        L.append(f"| `{r['file']}:{r['line']}` | {r['code']} | {r['decision']} | "
-                 f"`{r['after'][:100]}` | {r['basis'][:80]} |")
+        L.append(f"| `{r['file']}:{r['line']}` | {r['what'][:80]} | {r['root'][:80]} | "
+                 f"{r['decision']} | `{r['after'][:100]}` | {r['basis'][:60]} |")
     if not rows:
-        L.append("| — | — | — | 没有处置记录 | — |")
-    if uncovered:
-        L += ["", "## 未处置（原稿缺陷里没有对应处置行的）", ""]
+        L.append("| — | — | — | 没有 findings | — | — |")
+    if unmentioned:
+        L += ["", "## 脚本初检里有、findings 里没提到的（事实，不是判决）", ""]
         L += [f"- `{p.get('file')}:{p.get('line')}` {p.get('code')} {p.get('detail')}"
-              for p in uncovered]
-    if unverifiable:
-        L += ["", "## 改后片段找不到（写了「已改」但稿里逐字找不到）", ""]
-        L += [f"- `{r['file']}:{r['line']}`：`{r['after'][:80]}`" for r in unverifiable]
+              for p in unmentioned]
+    if unlanded:
+        L += ["", "## 已改未落地（写了「已改」但改后片段在稿里逐字找不到）", ""]
+        L += [f"- `{r['file']}:{r['line']}`：`{r['after'][:80]}`" for r in unlanded]
     return "\n".join(L) + "\n"
 
 
 def _report_md(result: dict, info: dict, problems0: list, resid: list,
-               review: dict, checkup: dict) -> str:
-    L = [f"# LaTeX 检查与改稿报告（case_id：{result['case_id']}）", "",
-         "这份报告由脚本按事实生成：谁改的在 `changes.md`，改得对不对看 `体检`。", "",
+               review: dict, checkup: dict, findings: dict) -> str:
+    L = [f"# LaTeX 编译与改稿报告（case_id：{result['case_id']}）", "",
+         "这份报告由脚本按事实生成：诊断与改动在 `changes.md`，复核结果在 `复核`。", "",
          "## 1 工程", "",
          f"- 主文件：`{info.get('main')}`；文档类：`{(info.get('documentclass') or {}).get('name')}`；"
-         f"引擎：`{info.get('engine')}`",
+         f"引擎信号：`{info.get('engine')}`",
          f"- 文件数：{info['stats']['n_in_tree']}；文献库："
          f"{', '.join(b['rel'] for b in info.get('bibs') or []) or '（无）'}", "",
-         "## 2 原稿缺陷（脚本查到的，共 %d 条）" % len(problems0), "",
-         "| 码 | 严重度 | 位置 | 事实 |", "|-|-|-|-|"]
+         "## 2 模型诊断（%d 条，原文搬自 work/findings.md）" % len(findings["rows"]), "",
+         "| 位置 | 现象 | 根因 | 处置 | 依据 |", "|-|-|-|-|-|"]
+    for r in findings["rows"]:
+        L.append(f"| `{r['file']}:{r['line']}` | {r['what'][:70]} | {r['root'][:70]} | "
+                 f"{r['decision']} | {r['basis'][:50]} |")
+    if not findings["rows"]:
+        L.append("| — | — | — | 没有 findings | — |")
+    L += ["", "## 3 脚本初检（%d 条，只作复核基线）" % len(problems0), "",
+          "| 码 | 严重度 | 位置 | 事实 |", "|-|-|-|-|"]
     for p in problems0:
         L.append(f"| {p.get('code')} | {p.get('severity')} | `{p.get('file')}:{p.get('line')}` | "
                  f"{p.get('detail')} |")
     if not problems0:
-        L.append("| — | — | — | 静态检查没有报出问题 |")
-    L += ["", "## 3 模型处置（原文搬自 work/review.md）", "",
-          f"- 处置 {len(review['dispositions'])} 条；表外情形 {len(review['outside'])} 条；"
-          f"自报状态 `{review['status']}`（{review['reason'] or '无理由'}）", "",
-          "| 位置 | 决定 | 改后片段 | 依据 |", "|-|-|-|-|"]
-    for r in review["dispositions"]:
-        L.append(f"| `{r['file']}:{r['line']}` | {r['decision']} | `{r['after'][:80]}` | "
-                 f"{r['basis'][:60]} |")
-    if not review["dispositions"]:
-        L.append("| — | — | 没有处置记录 | — |")
-    L += ["", "## 4 改后稿残留（脚本复检，共 %d 条）" % len(resid), "",
+        L.append("| — | — | — | 初检没有报出问题 |")
+    L += ["", "## 4 改后稿复检（%d 条）" % len(resid), "",
           "| 码 | 严重度 | 位置 | 事实 |", "|-|-|-|-|"]
     for p in resid:
         L.append(f"| {p.get('code')} | {p.get('severity')} | `{p.get('file')}:{p.get('line')}` | "
                  f"{p.get('detail')} |")
     if not resid:
         L.append("| — | — | — | 无残留 |")
-    L += ["", "## 5 体检（只报不拦）", "",
-          f"- 未处置：{checkup['未处置']} 条 → {checkup['未处置位置'] or '无'}",
-          f"- 已改可回指：{checkup['已改可回指']}；已改不可回指：{checkup['已改不可回指']}",
-          f"- 改后稿残留：{checkup['修复稿残留']}",
-          f"- 编译：{checkup['编译']}",
+    L += ["", "## 5 复核（只报不拦）", "",
+          f"- 模型发现 {checkup['模型发现']} 条；模型额外发现 {len(checkup['模型额外发现'])} 条",
+          f"- 脚本初检未提及：{len(checkup['脚本初检未提及'])} 条（error {checkup['脚本初检未提及_error']}）",
+          f"- 已改未落地：{len(checkup['已改未落地'])} 条；判不成立：{len(checkup['判不成立'])} 条",
+          f"- 复检残留：{checkup['复检残留']}",
+          f"- 编译：声明 `{checkup['编译']['声明引擎']}` / 实际 `{checkup['编译']['实际引擎']}`；"
+          f"{checkup['编译']['改后稿']}",
           f"- 与模型状态不符：**{checkup['与模型状态不符']}**（脚本不改 status）", "",
           "## 6 缺口与待确认", ""]
     L += [f"- {g}" for g in result["gaps"]] or ["- （无）"]
     return "\n".join(L) + "\n"
 
 
-def _reproduce_md(build: dict | None, info: dict, out: Path, src: Path) -> str:
+def _reproduce_md(build: dict | None, info: dict, out: Path, src: Path,
+                  declared: str | None = None) -> str:
     b = build or {}
     L = ["# 复现记录", "",
          "## 1 版本", "",
-         f"- 引擎：`{b.get('engine') or info.get('engine')}`（依据：{info.get('engine_reason')}）",
+         f"- 引擎：`{b.get('engine') or info.get('engine')}`"
+         f"（模型声明：`{declared or '未声明'}`；工程信号：{info.get('engine_reason')}）",
          f"- Python：{sys.version.split()[0]}",
          "- 工具链路径：" + ("、".join(f"`{k}`" for k, v in
                                   ((b.get("toolchain") or {}).get("bins") or {}).items() if v)
@@ -1184,7 +1448,7 @@ def _reproduce_md(build: dict | None, info: dict, out: Path, src: Path) -> str:
               or "（无）"),
           "", "## 4 复跑步骤", "", "```bash",
           "python run.py --stage evidence --input /input --work /app/work --out /app/output",
-          "# 模型改 work/seed/、写 work/review.md",
+          "# 写 work/findings.md、改 work/seed/、写 work/review.md",
           "python run.py --stage finalize --input /input --work /app/work --out /app/output",
           "```", "",
           "脚本不带随机量：同一份输入与同一份改后稿，复检计数与产物哈希应一致。"]

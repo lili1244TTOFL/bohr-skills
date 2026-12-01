@@ -93,6 +93,8 @@ def report(pdf: Path, tex_files: list[Path]) -> dict:
     text = pdf_text(pdf)
     tnorm = norm(text)
     src = "\n".join(p.read_text(encoding="utf-8-sig", errors="replace") for p in tex_files)
+    # 注释里的旧命令不算证据（例如改稿时保留的「原句为 \ref{...}」说明）
+    src = re.sub(r"(?<!\\)%.*", "", src)
     body_src = re.sub(r"\\begin\{(equation|align|displaymath|eqnarray)\*?\}.*?"
                       r"\\end\{\1\*?\}", " ", src, flags=re.S)
     body_src = re.sub(r"\\\[.*?\\\]", " ", body_src, flags=re.S)

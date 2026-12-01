@@ -1,0 +1,7 @@
+2026-03-02 09:00:01 INFO run start
+2026-03-02 09:00:02 INFO lr=2e-5 batch_size=32 optimizer=AdamW
+2026-03-02 09:12:30 INFO epoch 3 val_acc=0.742
+2026-03-02 09:25:10 INFO epoch 6 val_acc=0.768
+2026-03-02 09:38:42 INFO epoch 9 val_acc=0.787
+2026-03-02 09:52:03 INFO epoch 12 val_acc=0.81
+2026-03-02 09:52:04 INFO run done

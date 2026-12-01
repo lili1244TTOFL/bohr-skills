@@ -397,10 +397,31 @@ def prune_headings(pages: list[dict]) -> dict:
                                              "text": (b.get("text") or "")[:70],
                                              "why": why})
     # 第四遍：结构判据——标题后 3 个块内必须有一条正文长行，否则是表格首列/碎行
+    # 例外：带章节编号的标题不降级。编号标题后面紧跟下一节标题、或整节只有图表时，
+    # 后面确实没有「正文长行」，但它是真章节；按纯结构判会把它打成表格首列。
     flat = [b for p in pages for b in p["blocks"]]
     for i, b in enumerate(flat):
         if b["role"] != "heading":
             continue
+        txt = tc.strip_markers(b.get("text") or "")
+        if tc.HEAD_NUM.match(txt) or tc.HEAD_WORDS.match(txt):
+            # 编号标题通常是真章节；但表格首列也可能是 "1"/"2"，不能一概放行。
+            # 该页有表格块覆盖这个标题的位置时不放行，照原判据降级。
+            _bb = b.get("bbox")
+            _covered = False
+            _page_tables = [x for x in flat if x.get("page") == b.get("page")
+                            and x.get("role") == "table" and x.get("bbox")]
+            for _t in _page_tables:
+                _tb = _t["bbox"]
+                if not _bb or not _tb:
+                    _covered = True
+                    break
+                if (_bb[0] < _tb[2] and _tb[0] < _bb[2]
+                        and _bb[1] < _tb[3] and _tb[1] < _bb[3]):
+                    _covered = True
+                    break
+            if not _covered:
+                continue  # 无表格覆盖：结构上属真节，交给前面的形态判据
         look = flat[i + 1:i + 4]
         if any(x["role"] in ("body", "table") and len((x.get("text") or "")) >= 40
                for x in look):

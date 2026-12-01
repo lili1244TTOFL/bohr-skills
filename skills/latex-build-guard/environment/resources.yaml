@@ -1,14 +1,15 @@
 # Resource entry point: environment/resources.yaml
 # Bundled files are relative to this directory.
 skill: ../SKILL.md
-version: 3.1.0
-install: 无需安装；只用 Python 3.10+ 标准库（PDF 核对用 pypdf，缺了就跳过并记明）；编译需要 TeX 发行版（latexmk 或 pdflatex），没有也能跑，只是不出 PDF
-source: 自制；LaTeX 判据来自 TeX Live 2026 的报错格式与 article/ctexart 模板
+version: 5.0.0
+install: 无需安装；只用 Python 3.10+ 标准库（PDF 核对用 pypdf，缺了就记「未做」并跳过）；编译需要 TeX 发行版（latexmk 或 pdflatex/xelatex/lualatex），没有也能跑，只是不出 PDF
+source: 自制；LaTeX 判据来自 TeX Live 2026 的报错格式与 article/report/ctex 模板；状态口径与 findings 契约来自本项目的模型主管改造
 conditions: 需可写工作目录；输入为含 .tex 的工程（可含 .bib 与图片）；UTF-8 优先，非 UTF-8 按替换字符读
-model_requests: 由调用方模型决定（脚本 0 次），按 SKILL.md 第 8 节估 6–9 次
+model_requests: 由调用方模型决定（脚本 0 次），按 SKILL.md 第 9 节估 5–7 次
 resources:
   - ../run.py
   - ../scripts/texcheck.py
+  - ../scripts/recheck.py
   - ../scripts/build.py
   - ../scripts/project.py
   - ../scripts/pdfcheck.py
@@ -22,7 +23,7 @@ resources:
   - ../docs/评分点对照.md
   - ../examples/call.md
   - ../examples/case.json
-  - ../examples/examples_inputs.md
+  - ../examples/broken/broken_inputs.md
   - ../examples/baseline/benchmark_两案.json
   - ../tests/README.md
   - ../tests/run_cases.py
@@ -30,19 +31,25 @@ resources:
   - ../tests/cases/single/refs.bib.txt
   - ../tests/cases/single/case.json
   - ../tests/cases/single/fixture_fixed.tex.txt
+  - ../tests/cases/single/fixture_findings.md
   - ../tests/cases/single/fixture_review.md
   - ../tests/cases/single_overclaim/paper.tex.txt
   - ../tests/cases/single_overclaim/refs.bib.txt
   - ../tests/cases/single_overclaim/case.json
   - ../tests/cases/single_overclaim/fixture_fixed.tex.txt
+  - ../tests/cases/single_overclaim/fixture_findings.md
   - ../tests/cases/single_overclaim/fixture_review.md
   - ../tests/cases/multi/main.tex.txt
   - ../tests/cases/multi/sections/intro.tex.txt
   - ../tests/cases/multi/sections/method.tex.txt
   - ../tests/cases/multi/refs.bib.txt
   - ../tests/cases/multi/case.json
+  - ../tests/cases/multi/fixture_findings.md
   - ../tests/cases/multi/fixture_review.md
   - ../tests/cases/multi/fixed/sections/intro.tex.txt
   - ../tests/cases/report/thesis.tex.txt
   - ../tests/cases/report/refs.bib.txt
   - ../tests/cases/report/case.json
+  - ../tests/cases/no_model/paper.tex.txt
+  - ../tests/cases/no_model/refs.bib.txt
+  - ../tests/cases/no_model/case.json
