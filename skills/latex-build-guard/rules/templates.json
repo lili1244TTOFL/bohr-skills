@@ -5,8 +5,20 @@
   "notes": [
     "只有文档里出现 \\documentclass 时才比对：片段稿没有模板可言",
     "类名匹配顺序：精确 → 子串 → generic 兜底（ctexart 会落到 ctex）",
-    "T16 只报缺失项并给 hint，不替作者补内容（标题/作者/摘要是作者事实）"
+    "T16 只报缺失项并给 hint，不替作者补内容（标题/作者/摘要是作者事实）",
+    "required_items 与 profiles.<类>.requires 分开：前者是学术文稿的通用必填项（标题/作者/摘要/关键词），后者是这一类模板额外的写法约束",
+    "关键词只在文档类真的定义了 \\keywords 时才算必填：article/report/book 这些标准类没有这个命令，强求这一项只有两种结果——模型编造关键词，或加一个宏包把编译改坏。keywords 条目的 only_for 列出本包确认有该命令的类，其余类不查"
   ],
+  "required_items": {
+    "basis": "题面「结果完整性：任务要求的改动点、模板必填项与配套文件是否逐项覆盖」：标题、作者、摘要是任何学术文稿的硬要求；关键词只在文档类真的定义了 \\keywords 时才算必填（article.cls 没有这个命令）",
+    "unit": "一项 = 一个必填项；present 判定用 pattern，对已抹掉注释与 verbatim 的源码匹配",
+    "items": [
+      {"key": "title", "name": "标题", "pattern": "\\\\title\\s*(?:\\[[^\\]]*\\])?\\s*\\{", "show": "\\title{...}", "severity": "warn", "hint": "补 \\title{...}（模板一般要求标题在 \\maketitle 之前）"},
+      {"key": "author", "name": "作者", "pattern": "\\\\author\\s*(?:\\[[^\\]]*\\])?\\s*\\{", "show": "\\author{...}", "severity": "warn", "hint": "补 \\author{...}（含单位可用 \\thanks 或 \\affil）"},
+      {"key": "abstract", "name": "摘要", "pattern": "\\\\begin\\{abstract\\}|\\\\abstract\\s*\\{|\\\\begin\\{summary\\}", "show": "abstract 环境", "severity": "warn", "hint": "补 abstract 环境；节选稿在 gaps 里说明本稿不含摘要"},
+      {"key": "keywords", "name": "关键词", "pattern": "\\\\keywords?\\s*\\{|\\\\begin\\{keywords?\\}|\\\\begin\\{IEEEkeywords\\}|\\\\begin\\{keyword\\}|\\\\ccsdesc", "show": "\\keywords{...}", "severity": "warn", "only_for": ["llncs", "IEEEtran", "acmart", "elsarticle", "ctex", "thesis"], "hint": "补 \\keywords{...}（IEEEtran 用 IEEEkeywords，elsarticle 用 keyword 环境，acmart 用 \\keywords 或 CCS Concepts）；标准类（article/report/book）与未知类不查这一项，那些类的 \\keywords 命令不存在"}
+    ]
+  },
   "profiles": {
     "generic": {
       "note": "任何完整学术文稿的骨架项",

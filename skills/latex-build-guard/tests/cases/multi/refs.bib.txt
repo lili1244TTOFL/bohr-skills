@@ -1,0 +1,17 @@
+@article{smith2018,
+  title   = {Sleep and Memory Consolidation},
+  author  = {Smith, John},
+  journal = {Journal of Demo Studies},
+  year    = {2018},
+  volume  = {12},
+  pages   = {101--118}
+}
+
+@article{ghost2021,
+  title   = {A Reference for ghost2021},
+  author  = {Ghost, Ada},
+  journal = {Journal of Examples},
+  year    = {2021},
+  volume  = {1},
+  pages   = {1--10}
+}

@@ -1,0 +1,19 @@
+\documentclass{article}
+\title{A Minimal Demo Manuscript}
+\author{Demo Author}
+\begin{document}
+\maketitle
+\begin{abstract}
+A ten-line demo source used only to show the interface.
+\end{abstract}
+\subsection{Intro}
+We cite \cite{smith2018} and \ref{fig:one}.
+% 原句此处为「 and \ref{fig:missing}」：全文没有 \label{fig:missing}，不补（补了等于替作者指定指向）；需作者补上该图或确认删掉这半句
+\begin{figure}
+  \caption{caption to be completed}% 图注占位：不代写图注内容，需作者补真实图注
+\fbox{\small missing figure: missing.png}% 原 \includegraphics{missing.png}：图不在输入里，换占位框，不造图
+\label{fig:one}
+\end{figure}
+\bibliographystyle{plain}
+\bibliography{refs}
+\end{document}

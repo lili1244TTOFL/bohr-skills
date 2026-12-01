@@ -353,6 +353,17 @@ def _profiles(package_root: Path | None) -> dict:
         return {}
 
 
+def _required_items(profiles: dict) -> list[dict]:
+    """通用必填项（标题/作者/摘要/关键词）的清单，来自 rules/templates.json: required_items。
+
+    与 profiles.<类>.requires 分开：requires 是"这一类模板额外的写法约束"，
+    required_items 是通用项；条目可带 only_for / except 限定适用范围
+    （关键词只对 \\keywords 命令存在的类报）。
+    """
+    block = profiles.get("required_items") or {}
+    return [r for r in (block.get("items") or []) if r.get("pattern")]
+
+
 def _pick_profile(profiles: dict, cls: str) -> tuple[str, dict]:
     prof = profiles.get("profiles", {})
     if cls in prof:
@@ -369,20 +380,44 @@ def _pick_profile(profiles: dict, cls: str) -> tuple[str, dict]:
 def _check_template(main_rel: str, text: str, profiles: dict) -> list[dict]:
     """T16：文档类必填项逐项比对。只在能读到 \\documentclass 时做（片段稿不比模板）。
 
-    generic 骨架项与具体文档类的额外必填项都要比：article 这类"没有额外项"的类，
-    也仍然要求有标题/作者/摘要，否则模板必填项就是空的。
+    generic 骨架项与本文档类的必填项都要比。条目带 except 的，在该类下跳过：
+    required_items 里的「关键词」就是这样对 article 跳过的——标准 article.cls 没有
+    \\keywords 命令，强求这一项只有两种结果：编造关键词，或加宏包把编译改坏。
     """
     m = re.search(r"\\documentclass\s*(?:\[[^\]]*\])?\s*\{([^}]*)\}", text)
     if not m or not profiles:
         return []
     cls = m.group(1).strip()
     name, prof = _pick_profile(profiles, cls)
-    reqs: list[dict] = list(profiles.get("profiles", {}).get("generic", {}).get("requires", []))
+
+    def applies(r: dict) -> bool:
+        only = r.get("only_for")
+        if only is not None and name not in only:
+            return False
+        return name not in (r.get("except") or [])
+
+    reqs: list[dict] = [r for r in profiles.get("profiles", {}).get("generic", {}).get("requires", [])
+                        if applies(r)]
     seen = {r.get("pattern") for r in reqs}
+    seen_names = {r.get("name") for r in reqs}
+    # required_items 也进 T16：generic 里已覆盖的按 pattern 或名称去重；
+    # 带 except 的条目（当前只有「关键词」对 article）在这个类下不查。
+    for r in _required_items(profiles):
+        if not applies(r):
+            continue
+        if r.get("pattern") in seen or r.get("name") in seen_names:
+            continue
+        reqs.append(r)
+        seen.add(r.get("pattern"))
+        seen_names.add(r.get("name"))
     for r in prof.get("requires", []):
-        if r.get("pattern") not in seen:
-            reqs.append(r)
-            seen.add(r.get("pattern"))
+        if not applies(r):
+            continue
+        if r.get("pattern") in seen or r.get("name") in seen_names:
+            continue
+        reqs.append(r)
+        seen.add(r.get("pattern"))
+        seen_names.add(r.get("name"))
     out: list[dict] = []
     for req in reqs:
         pat = req.get("pattern", "")

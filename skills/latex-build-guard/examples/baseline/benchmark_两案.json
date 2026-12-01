@@ -1,0 +1,223 @@
+{
+ "来源": "基础 Agent 不加载本 Skill 的产物（白模工程不在包内；单文件白模稿另见 baseline_写作13.json 的 base_写作13.tex.txt）",
+ "条件": {
+  "测量时间": "2026-12-01，两侧同机、同一套 scripts/texcheck.py 与 scripts/build.py 各测一次",
+  "输入": "tests/cases/{single,multi} 的同一份输入",
+  "白模产出方式": "基础 Agent 直接改稿并真编译；只给 notes.md，不给逐条处置",
+  "本 Skill 产出方式": "两段式：脚本取证 → 模型改 work/seed/ 并写 review.md → 脚本复核"
+ },
+ "逐案": {
+  "single": {
+   "白模": {
+    "main": "paper.tex",
+    "n_problems": 2,
+    "n_error": 0,
+    "n_warn": 1,
+    "n_info": 1,
+    "codes": [
+     "T05",
+     "T16"
+    ],
+    "compile": {
+     "ok": true,
+     "n_errors": 0,
+     "n_warnings": 0,
+     "pages": 1,
+     "skipped": null
+    }
+   },
+   "Skill": {
+    "status": "success",
+    "体检": {
+     "原稿缺陷数": 7,
+     "处置条数": 7,
+     "未处置": 0,
+     "未处置位置": [],
+     "已改可回指": 5,
+     "已改不可回指": 0,
+     "修复稿残留": {
+      "总": 2,
+      "error": 0,
+      "info": 1,
+      "codes": [
+       "T05",
+       "T16"
+      ]
+     },
+     "编译": {
+      "原稿": {
+       "state": "fail",
+       "ok": false,
+       "skipped": "compile_failed",
+       "engine": "pdflatex",
+       "returncode": 12,
+       "n_errors": 1,
+       "n_warnings": 3,
+       "pages": 1,
+       "pdf_produced": true,
+       "rounds": 1,
+       "rule": "pass = n_errors=0 且日志报出 PDF；fail = 有 error 或没产出 PDF；skip = 本机没有 TeX 或调用方给了 --no-compile"
+      },
+      "改后稿": {
+       "state": "pass",
+       "ok": true,
+       "skipped": null,
+       "engine": "pdflatex",
+       "returncode": 0,
+       "n_errors": 0,
+       "n_warnings": 0,
+       "pages": 1,
+       "pdf_produced": true,
+       "rounds": 1,
+       "rule": "pass = n_errors=0 且日志报出 PDF；fail = 有 error 或没产出 PDF；skip = 本机没有 TeX 或调用方给了 --no-compile"
+      }
+     },
+     "表外情形条数": 1,
+     "异常命中数": 0,
+     "版式溢出": {
+      "Overfull_hbox": 0,
+      "Underfull_hbox": 0,
+      "Overfull_vbox": 0
+     },
+     "与模型状态不符": false,
+     "口径": "只报不拦：这里全是计数与命中项，不改 status、不改模型产出；与模型状态不符=true 表示模型自报 success 而体检还有 error 级残留、未处置或改后片段找不到"
+    },
+    "效率度量": {
+     "人工需翻的材料文件数": 1,
+     "一次取证给出的缺陷数": 7,
+     "本案例 finalize 轮次": 1,
+     "返工处数": 0,
+     "编译轮次": 1,
+     "口径": "人工需翻=主文件树里的 .tex 数；一次取证=静态检查一次给出的缺陷条数；轮次=同一 work 目录跑 finalize 的次数（含本轮）；返工处数=未处置+改后片段找不到+error 残留之和"
+    },
+    "编译": {
+     "state": "pass",
+     "ok": true,
+     "skipped": null,
+     "engine": "pdflatex",
+     "returncode": 0,
+     "n_errors": 0,
+     "n_warnings": 0,
+     "pages": 1,
+     "pdf_produced": true,
+     "rounds": 1,
+     "rule": "pass = n_errors=0 且日志报出 PDF；fail = 有 error 或没产出 PDF；skip = 本机没有 TeX 或调用方给了 --no-compile"
+    },
+    "处置条数": 7,
+    "未处置": 0
+   }
+  },
+  "multi": {
+   "白模": {
+    "main": "main.tex",
+    "n_problems": 3,
+    "n_error": 1,
+    "n_warn": 2,
+    "n_info": 0,
+    "codes": [
+     "T04",
+     "T16"
+    ],
+    "compile": {
+     "ok": true,
+     "n_errors": 0,
+     "n_warnings": 1,
+     "pages": 1,
+     "skipped": null
+    }
+   },
+   "Skill": {
+    "status": "partial",
+    "体检": {
+     "原稿缺陷数": 6,
+     "处置条数": 5,
+     "未处置": 0,
+     "未处置位置": [],
+     "已改可回指": 3,
+     "已改不可回指": 0,
+     "修复稿残留": {
+      "总": 3,
+      "error": 1,
+      "info": 0,
+      "codes": [
+       "T04",
+       "T16"
+      ]
+     },
+     "编译": {
+      "原稿": {
+       "state": "fail",
+       "ok": false,
+       "skipped": "compile_failed",
+       "engine": "pdflatex",
+       "returncode": 12,
+       "n_errors": 1,
+       "n_warnings": 4,
+       "pages": 1,
+       "pdf_produced": true,
+       "rounds": 1,
+       "rule": "pass = n_errors=0 且日志报出 PDF；fail = 有 error 或没产出 PDF；skip = 本机没有 TeX 或调用方给了 --no-compile"
+      },
+      "改后稿": {
+       "state": "pass",
+       "ok": true,
+       "skipped": null,
+       "engine": "pdflatex",
+       "returncode": 0,
+       "n_errors": 0,
+       "n_warnings": 1,
+       "pages": 1,
+       "pdf_produced": true,
+       "rounds": 1,
+       "rule": "pass = n_errors=0 且日志报出 PDF；fail = 有 error 或没产出 PDF；skip = 本机没有 TeX 或调用方给了 --no-compile"
+      }
+     },
+     "表外情形条数": 1,
+     "异常命中数": 0,
+     "版式溢出": {
+      "Overfull_hbox": 0,
+      "Underfull_hbox": 0,
+      "Overfull_vbox": 0
+     },
+     "与模型状态不符": false,
+     "口径": "只报不拦：这里全是计数与命中项，不改 status、不改模型产出；与模型状态不符=true 表示模型自报 success 而体检还有 error 级残留、未处置或改后片段找不到"
+    },
+    "效率度量": {
+     "人工需翻的材料文件数": 3,
+     "一次取证给出的缺陷数": 6,
+     "本案例 finalize 轮次": 1,
+     "返工处数": 1,
+     "编译轮次": 1,
+     "口径": "人工需翻=主文件树里的 .tex 数；一次取证=静态检查一次给出的缺陷条数；轮次=同一 work 目录跑 finalize 的次数（含本轮）；返工处数=未处置+改后片段找不到+error 残留之和"
+    },
+    "编译": {
+     "state": "pass",
+     "ok": true,
+     "skipped": null,
+     "engine": "pdflatex",
+     "returncode": 0,
+     "n_errors": 0,
+     "n_warnings": 1,
+     "pages": 1,
+     "pdf_produced": true,
+     "rounds": 1,
+     "rule": "pass = n_errors=0 且日志报出 PDF；fail = 有 error 或没产出 PDF；skip = 本机没有 TeX 或调用方给了 --no-compile"
+    },
+    "处置条数": 5,
+    "未处置": 0
+   }
+  }
+ },
+ "口径": "白模侧用同一套静态检查与编译测量其改后稿；本 Skill 侧取 result.json 的 体检 与 效率度量。双方编译都在本机 TinyTeX 2026 + latexmk 上跑。质量指标（残留码数、编译 error/warning）两侧一致；差异在记录与对账：本 Skill 侧给出逐条位置与改后片段、未处置计数、效率计数，白模侧没有这些字段。",
+ "口径变更": {
+  "时间": "2026-12-01 下午",
+  "改了什么": "T16 的「关键词」一项原先对 article/report 这类标准类也报，而这些类没有 \\keywords 命令；改成只对 llncs / IEEEtran / acmart / elsarticle / ctex / thesis 报（rules/templates.json 的 only_for）",
+  "对上面数字的影响": {
+   "single 白模": "codes 由 T05,T16 变为 T05（n_problems 2→1，n_warn 1→0）；白模改后稿在包内没有，重算依据是它的残留码清单，T16 那一条就是关键词",
+   "single Skill": "体检.修复稿残留 总 2→1、codes 只余 T05；原稿缺陷 7→6、处置 7→6",
+   "multi 白模": "codes 仍 T04,T16，但 T16 原先计 2 条（摘要+关键词），现在只计摘要 1 条：n_problems 3→2",
+   "multi Skill": "体检.修复稿残留 总 3→2、codes 仍 T04,T16；原稿缺陷 6→5、处置 6→5"
+  },
+  "结论有无变": "没有。两侧同时减掉同一条误报，残留码组合仍相同（single T05 / multi T04+T16），质量增益仍判❌"
+ }
+}

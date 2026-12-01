@@ -1,0 +1,6 @@
+@article{ref-a,
+  title   = {A Reference},
+  author  = {Author, A},
+  journal = {J},
+  year    = {2020}
+}

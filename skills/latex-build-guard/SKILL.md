@@ -1,259 +1,349 @@
 ---
 name: latex-build-guard
-description: 适用于需要核对 LaTeX 稿件能否编译、并把修好的源码交给复核者的任务。输入一份 .tex（可带 .bib），输出修复后的 fixed.tex、fixes.md、report.md、checks.json、result.json，编译成功时另出 PDF。不改正文文字，只修可机械修复的 label/caption/缺图/层级问题，不做版式视觉比对。
+description: 适用于 LaTeX 稿件编译不过、或要按模板把稿子改到能编译能复现的场景。先用脚本取回工程结构与缺陷事实，由你逐条判断并直接改 work/seed/ 里的 .tex，再跑复核段编译、复检、对账。改引用、图注、缺图、章节层级、文献表这类确定的问题；不做版式外观比对，不代写作者内容。
 ---
 
-# LaTeX 编译守卫
+# LaTeX 编译守卫（模型主管版）
 
-## 必做步骤：判断由调用方模型完成
+## 0 谁做什么
 
-你自己就是执行这个 Skill 的模型，判断由你做，脚本只准备材料与核对结果。
+| 谁 | 做什么 |
+|-|-|
+| 你（执行这个 Skill 的模型） | 读题面与材料、逐条判缺陷、改 `work/seed/` 里的 `.tex`、写 `work/review.md`、自报状态 |
+| 脚本 | 取材料（工程结构、缺陷事实、原稿编译日志）、编译你改的稿、复检残留、对账、落盘 |
 
-1. 先跑一次，得到工作单（待判断条目逐条列出，见 `rules/judgment.md`）。
-2. **由你逐条判断，写成 输入目录下的 `judgments.json`**，文件名用 `judgments.json`，每条给结论与依据，依据必须是原文子串。
-3. 再跑一次，`result.json` 的 `判断层.status` 变成 `filled`。
+两条硬规矩：
 
-没做第 2 步时 `判断层.status` 是 `provisional`：产物照出但判断由内置规则代行。两种情况分数不同。
+1. 脚本不改你的稿，也不替你定状态。你不改，`work/seed/` 就还是原稿，复核段照实报。
+2. 不要写 `judgments.json`、`root_cause.json` 这类「判断文件」。判断只落在两处：你改过的 `.tex`，和 `work/review.md` 里的处置表。
 
-## 1 用途
+### 0.1 成本约束（白模实测：读 1 文件、编 3 次、2 分钟就能改完一份小稿）
 
-输入一份 `.tex`（可带 `.bib`），产出以下 5 项（PDF 有条件）：
-
-| 产物 | 落点 | 内容 |
+| 限制 | 数字 | 为什么 |
 |-|-|-|
-| `fixed.tex` | `--out` | **成品**：按内置规则修好的可编辑源码（label/caption/缺图占位/层级） |
-| `fixes.md` | `--out` | 修复记录：每条命中的规则码与改动说明 |
-| `report.md` | `--out` | 原稿问题清单（码 + severity + 描述）+ 修复记录 + 修复稿残留 + 编译状态 |
-| `checks.json` | `--work` | T01–T11 逐条结果、按码计数、`ok` |
-| `result.json` | `--out` | 主结果 + 修复记录 + 编译记录 + `case_id` + `output_contract` 回显 |
-| PDF | `--out` | 仅当 `latexmk` 或 `pdflatex` 存在且返回码为 0 |
+| 只读三份材料 | `task.md`、`prompts/case_table.md`、`work/defects.md` | `project.md` 只在需要看多文件结构时打开；**不要读 `run.py` 与 `scripts/*.py`** |
+| 编译只由 `finalize` 做 | 改稿期间手工编译 ≤ 2 次（用来确认断行/断词这类改法），其余交给复核段 | 白模案例里手工试编 22 次，时间翻倍，质量没变 |
+| 一次改完整批 | 一处一改、改完一次性跑 `finalize` | 逐处跑复核会把轮次从 1 抬到 5+ |
+| 状态只在最后写 | 最后一轮 `finalize` 之后再写 `work/review.md` | 中途写状态会被后面的改动打脸 |
 
-不做：
+## 1 你要交的东西
 
-- 不改正文文字、数字与公式。
-- 不做版式视觉比对，不比较 PDF 外观。
-- 不解析宏包自定义命令语义。
-- 不联网安装宏包或字体。
+| 产物 | 谁写 | 落点 |
+|-|-|-|
+| 改后稿 `fixed.tex` 与整棵 `fixed/` 树 | 你改 `work/seed/`，脚本拷到 `out/` | `out/fixed.tex`、`out/fixed/` |
+| `work/review.md`：状态、逐条处置、表外情形 | 你写 | `work/review.md` |
+| `out/result.json`、`out/report.md`、`out/changes.md` | 脚本按事实汇总 | `out/` |
+| `out/fixed.pdf` | 脚本编译你改的稿，0 error 且日志报页数才落 | `out/fixed.pdf` |
 
-## 2 适用条件
+### 1.1 用途与适用条件
+
+用途：把一份 LaTeX 工程改到能编译，并把每处改动留成能回指 `文件:行` 的记录。
 
 | 适合 | 不适合 |
 |-|-|
-| 单文件 `.tex`，或能指出主文件的工程 | 多主文件工程：只取输入目录下首个 `.tex` |
-| 交叉引用、文献键、caption、环境配对的形式检查 | 公式语义与符号正误：只读文本，不读数学含义 |
-| 需要一条真实编译记录（工具名、返回码、日志尾部） | 模板必填项逐项比对：无模板解析 |
-| 需要把"能否编译"作为可复核证据交出去 | 需要修好的可编辑源码：由 autofix.py 产出 fixed.tex |
+| 有 `.tex` 主文件（单文件或多文件 `\input` 树）的期刊稿、预印本、学位论文 | 只有 PDF 没有源码：先拿到源码 |
+| 编译报错/警告、引用断链、label 冲突、缺图、缺 caption、章节层级错 | 版式外观比对（列宽溢出、浮动体位置、字体嵌入） |
+| 模板必填项（标题/作者/摘要；关键词只在有 `\keywords` 的模板类里查）缺失要逐项定位 | 替作者写标题、图注文字、文献条目、引用指向 |
+| 需要每处改动能回指 `文件:行` 并复核 | 公式语义、表格数值对错 |
 
-## 3 调用
+## 2 六步
+
+### 第 1 步 取证
 
 ```bash
-# 平台形态
-python run.py --input /input --work /app/work --out /app/output
-
-# 本地形态
-python run.py --tex examples/paper.tex --bib examples/refs.bib \
-              --out output --work work --case-id demo
-
-# 不编译，只做静态检查
-python run.py --tex paper.tex --out output --no-compile
+python run.py --stage evidence --input /input --work /app/work --out /app/output
 ```
 
-| 参数 | 缺省行为 |
-|-|-|
-| `--tex` | 未给时取 `--input` 目录下首个 `.tex` |
-| `--bib` | 未给时取 `.tex` 同目录下首个 `.bib` |
-| `--input` | 有用时读 `case.json` 的 `case_id` 与 `output_contract` |
-| `--case-id` | `case.json` 缺 `case_id` 时的回落值 |
+成功时 stdout：
 
-无模型步骤，不需要自查循环：跑一次即终态。
+```json
+{"ok": true, "stage": "evidence", "status": "awaiting_model_output", "defects": 6, "files_in_seed": 2}
+```
 
-## 4 流程
+产物：`work/project.md`（主文件、`\input` 树、宏包、每份源码的行数与哈希）、`work/defects.md`（每条缺陷的码、严重度、`文件:行`、原行、编译日志里的错误）、`work/seed/`（工程源码副本，你只改这里）。
 
-| 步 | 脚本 | 花模型 | 做什么 |
-|-|-|-|-|
-| 0 读输入 | `run.py` | 否 | 读 `case.json`；定位 `.tex` 与 `.bib` |
-| 1 静态检查 | `scripts/texcheck.py` | 否 | T01–T11 单遍扫描（查原稿）；写 `work/checks.json` |
-| 2 自动修复 | `autofix.py` | 否 | F01–F06 规则修 → `fixed.tex` + `fixes.md`；这是交付物 |
-| 3 复检 | `scripts/texcheck.py` | 否 | 同一套 T 码查 `fixed.tex`，残留分类记进 `规则命中` |
-| 4 编译 | `run.py` | 否 | 有 `latexmk`/`pdflatex` 才跑（编 `fixed.tex`）；最多 2 轮，首轮非零继续跑完 |
-| 5 落盘 | `run.py` | 否 | `fixed.tex`、`fixes.md`、`report.md`、`result.json`；有 PDF 则复制到 `--out` |
+### 第 2 步 读四份材料
 
-请求数 0。步骤 2 在 `--no-compile` 下跳过，`build.skipped` 记 `no_compile`。
+1. 输入目录里的 `task.md`：整篇读完，不跳节。
+2. `prompts/case_table.md`：正反案例，每条一个编号。
+3. `work/project.md`：这份稿有几个文件、主文件是谁、宏包与文档类。
+4. `work/defects.md`：脚本查到的每条缺陷，位置精确到行。
 
-## 5 判定口径
+### 第 3 步 逐条判，改 `work/seed/`
 
-阈值与 severity 以 `scripts/texcheck.py` 为准，只有 `error` 与 `info` 两档。
+每条缺陷给一个决定，四选一：
 
-| 码 | 检查 | severity | 判据 |
-|-|-|-|-|
-| T01 | label 重复 | error | 同一 `\label` 键出现 >1 次 |
-| T02 | ref 指向不存在的 label | error | `\ref`/`\eqref`/`\autoref`/`\cref`/`\pageref` 的键不在 label 集合 |
-| T03 | label 未被引用 | info | label 集合减 ref 集合，逐个报 |
-| T04 | cite 键不在 bib | error | 仅当 `.bib` 解析出 ≥1 个键时执行 |
-| T05 | bib 条目未被引用 | info | bib 键集合减正文 cite 键，逐个报 |
-| T06 | figure/table 缺 caption | error | 该环境体内无 `\caption{`；按最近的同名 `\end` 截取 |
-| T07 | 环境不配对 | error | 栈顶不等于 `\end` 的名字即报并 break；栈非空时补报栈顶 |
-| T08 | 花括号不配对 | error | 全文 `{` 与 `}` 计数差 ≠ 0，报告差值 |
-| T09 | 图片文件不存在 | error | 按 `.tex` 目录解析；原后缀、`.pdf`、`.png` 皆不存在即报 |
-| T10 | 子章节早于 section | error | 首个 `\section` 之前出现 `\subsection` 或 `\subsubsection` |
-
-`checks.ok` 判据：不存在 `severity` 不为 `info` 的条目。`info` 只有 T03 与 T05，故仅这两码不压 `status`。
-
-`status` 看的是**修复稿**：`fixed.tex` 写出，且下列两类残留为空即 `success`——
-
-- `TOOL_CODES = {T01, T02, T06}`：autofix 能修的码，修完还在说明修复失败；
-- `BLOCK_CODES = {T07, T08, T11}`：环境/花括号/表格列数这类结构性语法错，规则修不了，还在就说明这份 `.tex` 还不可用。
-
-其余残留（`T04` 缺 bib 键、`T09` 缺图已被 F05 换成占位框、`T10` 层级已被 F06 提升、`T03`/`T05` 是 info）只进 `gaps` 与 `规则命中.需作者处理`，不压状态。
-**编译能否通过不参与 `status`**：本机没有 TeX 发行版是环境缺件，不是产物没做完；`build.skipped` 与 `gaps` 会记明。`result.json` 把编译状态单列在顶层 `compile`（`state` / `ok` / `skipped` / `returncode` / `pdf`），与 `status` 并列但明确 `affects_status=false`，不进入 `status` 计算；本机无 TeX 时改后的 `fixed.tex` 仍是可用交付，所以编译跳过时 `status` 仍可为 `success`。
-
-## 6 输出契约
-
-| 字段 | 内容 |
-|-|-|
-| `case_id` | 取 `case.json` 的 `case_id` 或 `id`；缺则用 `--case-id`，再缺用 `case` |
-| `status` | `success` / `partial` / `blocked`，无其他取值；只看修复稿结构闸门，编译不参与 |
-| `compile` | 编译状态单列：`state`（`pass`/`skip`/`fail`）、`ok`、`skipped`、`engine`、`returncode`、`pdf`、`affects_status=false`；与 `status` 分开读 |
-| `build` | `ok`、`tool`、`returncode`、`errors`、`pdf`、`log_tail`；未跑时多一个 `skipped` |
-| `evidence` | 单位 `file:line`：静态检查每条带行号；编译错误带 `build.log` 行号 |
-| `checks` | `静态检查`（`ok` + 按码计数）与 `编译`（`ok` + `skipped` 或 `returncode`） |
-| `gaps` | 字符串数组：`no_tex_distribution：…`、`编译失败：rc=N`；`--no-compile` 下为空 |
-| `output_contract` | 按 `case.json` 的 `output_contract` 逐键回显：命中规则给文件名，未命中给 `pointer` |
-| `output_contract_echo` | 每键填充状态 `full` / `partial`，带 `source` |
-| `source` / `stats` / `deliverables` / `evidence` | 源文件行数、按码计数与耗时、产物路径与字节、证据单位 `file + code` |
-
-`status` 三个取值各自的条件：
-
-| 取值 | 条件 |
-|-|-|
-| `success` | `fixed.tex` 写出，且修复稿上 `TOOL_CODES`、`BLOCK_CODES` 残留均为空（编译与否不影响） |
-| `partial` | 修复稿上仍有 `TOOL_CODES` 或 `BLOCK_CODES` 残留（修没修成、或结构性语法错要作者改） |
-| `blocked` | 找不到 `.tex`；写 `result.json` + `missing_input.md`，退出码 1 |
-
-`--no-compile` 只跳过编译，不影响 `status`（`build.skipped=no_compile`）。
-
-平台 3 个字段的回显：`run.py` 已按平台字段名精确匹配，命中即 `full`。
-
-| 平台字段 | 回显结果 | 实际内容在哪 |
+| 决定 | 什么情况 | 稿里要做什么 |
 |-|-|-|
-| 目标产物 | `fixed.tex`，`full` | `deliverables` 与 `目标产物`（字节数前后对比、修复条数） |
-| 事实与来源映射 | `fixed.tex`，`full` | `work/checks.json` 的码与描述 + `规则命中.修复` |
-| 版本与边界 | `fixed.tex`，`full` | `build.tool`、`build.returncode`、`gaps`、`版本与边界.残留` |
+| 已改 | 改法在案例表里，或原文本身给了确定答案 | 真改 `work/seed/` 里的文件 |
+| 需作者决定 | 改的内容属于作者（标题、作者名、图注内容、文献真假、引用指向） | 只放占位或注释，不改内容 |
+| 环境缺失 | 缺图、缺宏包、缺字体、缺数据文件 | 换成可编译的占位并写明缺什么 |
+| 仅提示 | info 级、不影响编译与正确性（如未被引用的 bib 条目） | 原样保留，处置表里写一句 |
 
-原第 f 条（契约回显用正则猜键名）已修：三个平台字段现均回显 `full`。
+改的时候守住三条：
 
-## 7 限制
+- 只改 `work/seed/`，不要改 `/input`。
+- 每一处都要能说清 `文件:行` 与改前改后原文；改后的片段以后要在稿里逐字找到。
+- 不造内容：不编 bib 条目、不替作者补图、不把占位说成已修。
 
-### 已知缺陷（v2 未修复）
+### 第 4 步 写 `work/review.md`
 
-| 编号 | 缺陷 | 后果 | 调用方必须自己做 |
+三节，表头照抄：
+
+```markdown
+## 自报状态
+状态：success|partial|blocked
+理由：一句话，说明改了几条、还剩什么
+
+## 逐条处置
+| 位置 | 码 | 决定 | 改后（原文片段） | 依据 |
+|-|-|-|-|-|
+| paper.tex:10 | T02 | 已改 | We cite \cite{smith2018} and \ref{fig:one}. | 案例03：悬空 \ref 只摘引用留注释 |
+| paper.tex:11 | T06 | 已改 | \caption{caption to be completed} | 案例05：浮动体缺 caption 补占位，图注内容交作者 |
+| refs.bib:11 | T05 | 仅提示 | — | 未引用条目保留 |
+
+## 表外情形
+| 位置 | 情形 | 我怎么判的 | 依据 |
 |-|-|-|-|
-| a | 不写回原件：修复结果写到 `--out/fixed.tex`，输入目录的 `.tex` 一律不动 | 想把成果并入原工程时要自己拷回 | 把 `fixed.tex` 覆盖回原文件或改成目标文件名 |
-| b | 结构性语法错（T07 环境不配对、T08 花括号、T11 表格列数）不自动修 | 这类错要读懂作者意图才能改，规则修不了，修完仍在就判 `partial` | 按 `report.md` 的残留清单手工改 |
-| c | 错误只收以 `!` 开头的行与 `文件:数字:` 形式的行 | 抓不到 TeX 独立的 `l.NNN` 行，`build.errors` 无文件与行号 | 从 `build.log_tail` 或原始日志找 `l.NNN` 定位 |
-| d | `build` 只记工具名与返回码 | 不记发行版版本、宏包与字体版本、编译命令、轮次；"复现得了"只满足一半 | 自行记录 `--version` 输出、宏包版本与命令 |
-| e | T08 全文数 `{` 与 `}`，注释与 verbatim 内的也计入 | 含注释或 verbatim 花括号的稿件即误报（示例实测差值 2） | 每条 T08 命中人工确认后再改 |
+| paper.tex:10 | 正文有 \cite 但没有 \bibliography | 补 \bibliographystyle{plain} 与 \bibliography{refs} | 题面要引用收敛；refs.bib 在输入里 |
+```
 
-其他限制：
+「改后（原文片段）」写改完之后那一行的真实文本，脚本会拿它到稿里逐字找；找不到就记「已改不可回指」。表外情形可以是 0 条，但要在理由里写明「N 条全部命中表内案例」。
 
-- 版式：PDF 外观、列宽溢出、字体嵌入均不检查。
-- 宏包语义：`\newcommand` 自定义环境与 `\graphicspath` 不解析，T09 会误报宏拼接的图片路径。
-- 文献样式：不校验 `.bst`，T04/T05 只比对键集合。
-- 无 TeX 发行版时不安装，只记缺口。
+### 第 5 步 复核
 
-## 8 异常处理
+```bash
+python run.py --stage finalize --input /input --work /app/work --out /app/output
+```
 
-| 情况 | 行为 | status |
+stdout 会报 `status / dispositions / uncovered / residue / residue_error / mismatch / compile`。然后打开 `out/result.json` 看三处：
+
+- `体检.未处置`：原稿缺陷里没有对应处置行的，列在 `未处置`。
+- `体检.与模型状态不符`：`true` 说明你写了 `success`，但还有 error 残留、未处置、或改后片段找不到。
+- `PDF核对`：从编译出来的 PDF 里量的事实——
+  - `未定义标记数` > 0：正文还有 `??` / `[?]`，引用或文献没解析，回去补 `\label`/`\bibliography` 或摘掉悬空引用；
+  - `出界文本数` > 0：有文字跑到版心外（表格太宽、长串不断行），改列宽、加 `\small`、允许断词或拆表；
+  - `空白页` 非空：页里既无文字也无图，查浮动体或分页命令；
+  - `图对象数` 与源码 `\includegraphics` 数差太多：图没进 PDF，回到缺图处置。
+- `体裁与格式`：摘要/关键词/章节/引用/篇幅的事实计数，对照 `task.md` 的体裁与页数要求自己判；脚本不判。
+
+PDF 核对的码（`scripts/pdfcheck.py`）：
+
+| 码 | 量什么 | 命中时写在哪 |
 |-|-|-|
-| 输入无 `.tex` | 写 `result.json` + `missing_input.md`（列出找过的后缀与要补什么），stdout 打 `{"ok": false, "status": "blocked"}`，退出码 1 | `blocked` |
-| `case.json` 缺失或损坏 | 静默回落：`case_id` 用 `--case-id` 或 `case`，契约为空对象 | 照常计算 |
-| 有可修项 | F01–F06 逐条修，写 `fixed.tex` + `fixes.md`，逐条记进 `规则命中.修复` | 按修复稿复检定 |
-| 修复稿仍缺图 | F05 换占位框 `\fbox{图片缺失：…}` 并标 TODO；`gaps` 记明要作者补图 | 不压状态 |
-| 修复稿仍缺 bib 键（T04） | 不猜条目；`gaps` 记"需作者处理" | 不压状态 |
-| 修复稿仍有 T07/T08/T11 | `gaps` 记"结构性错误未修（压状态）"，`report.md` 残留段列出 | `partial` |
-| 编译返回码非 0 | `gaps` 追加 `编译失败：rc=N`；`build.errors` 取末轮日志前 40 条（不首错即停） | 不压状态 |
-| 无 `latexmk`/`pdflatex` | `build.skipped=no_tex_distribution`，`gaps` 记明"PDF 未生成" | 不压状态 |
-| `--no-compile` | `build.skipped=no_compile` | 不压状态 |
-| 无 `.bib` | 跳过 T04/T05，不报错 | 由其余检查决定 |
-| 源码非 UTF-8 | 按 `errors="replace"` 解码继续，不报错 | 照常计算 |
+| P01 | 正文出现 `??` / `[?]`（引用或文献未解析） | `PDF核对.未定义标记数` 与 `gaps` |
+| P02 | 文字块出界（x 起点或估算右端超出页面、y 超出上下边） | `PDF核对.出界文本数` 与样例坐标 |
+| P03 | 空白页（无文字且无图） | `PDF核对.空白页` |
+| P04 | 图对象数（与源码 `\includegraphics` 数对照） | `PDF核对.图对象数` |
+| P05 | 页数 | `PDF核对.页数` 与 `体裁与格式.篇幅` |
 
-`refused` 与 `needs_model` 不在本 Skill 的状态集内，代码不会输出这两个值。
+内容级核对（`scripts/pdfcontent.py`，不只看有没有 PDF，看 PDF 里的内容对不对）：
 
-## 9 自查与预算
+| 码 | 量什么 | 怎么判 |
+|-|-|-|
+| C01 | 未定义标记 | PDF 文本里 `??` / `[?]` 的处数 |
+| C02 | 公式覆盖 | 源稿 `equation/align/\[...\]/$...$` 里的符号 token，有多少在 PDF 文本里出现（只核符号落地，不判语义） |
+| C03 | 表格覆盖 | `tabular` 每个单元格的文字，有多少在 PDF 文本里出现 |
+| C04 | 图表编号 | 每个 `\ref` 指向的 label 按环境顺序得到编号 N，PDF 里有没有 `Figure N` / `Table N` |
+| C05 | 正文覆盖 | 源稿正文词（去命令、去公式）在 PDF 文本里出现的比例；丢字、吞段的直接指标 |
+| C06 | 引用编号 | 去重 `\cite` 键数 vs PDF 里出现的 `[n]` 种类数 |
+| C07 | 缺字 | PDF 文本里的替换字符与控制字符处数 |
+
+### 第 6 步 改到自洽
+
+按体检结果二选一：改稿或降状态。两者必居其一，不许两边都不动。改完重跑同一条命令，`体检` 跟着变才算改到。
+
+## 3 调用与参数
+
+两段都在这条命令上，只换 `--stage`：
 
 ```bash
-python scripts/texcheck.py --tex examples/paper.tex --bib examples/refs.bib --out work/checks.json
-python run.py --tex examples/paper.tex --bib examples/refs.bib --out output --work work --case-id demo
-python -c "import json;r=json.load(open('output/result.json',encoding='utf-8'));print(r['status'],r['stats']['fixes'],r['gaps'])"
+python run.py --stage evidence --input /input --work /app/work --out /app/output
+python run.py --stage finalize --input /input --work /app/work --out /app/output
 ```
 
-1. `output/fixed.tex` 存在且非空；`fixes.md` 逐条列出命中的 F 码。
-2. `status` 为 `success` 或 `partial`；`partial` 必须能从 `gaps` 或 `规则命中` 读出原因（TOOL/BLOCK 残留）。
-3. `build` 里 `skipped` 与 `returncode` 必有其一，不出现两者皆无。
-4. `output_contract` 的键集合与 `case.json` 一致，只有值会变。
-5. `report.md` 的问题条数等于 `work/checks.json` 的 `n_problems`，逐码计数一致；修复稿残留段与 `规则命中` 一致。
+| 参数 | 缺省 | 说明 |
+|-|-|-|
+| `--stage` | `finalize` | `evidence` 只取材料；`finalize` 复核并落盘 |
+| `--input` | 无 | 输入目录（含 `case.json`、`.tex`、可选 `.bib`） |
+| `--tex` | 无 | 只给单个 `.tex` 时用，等价于把它的目录当 `--input` |
+| `--main` | 自动识别 | 显式指定主文件相对路径（识别错时用） |
+| `--case-id` | 取 `case.json` | `case.json` 缺 `case_id` 时的回落值；再缺就用输入目录名 |
+| `--work` | `work` | 中间产物与 `work/seed/` |
+| `--out` | `output` | 交付产物 |
+| `--no-compile` | 关 | 跳过编译（本机无 TeX 或只想看静态层） |
 
-预算：模型请求 0 次；静态检查为单遍扫描，耗时正比 `.tex` 行数；编译最多 2 轮；全程不联网。
+`evidence` 退出码 0 且 stdout `defects=N` 才算取到材料；`finalize` 退出码 0 且 `out/result.json` 有 `体检` 才算复核完。
 
-## 10 题目对齐
+### 3.1 检查码全表（脚本报什么，不是你要背什么）
 
-| 评分轴 | 机制 | 输出字段 | 自查 |
+| 码 | 事实 |
+|-|-|
+| T01 | 同一 label 键被定义多次 |
+| T02 | `\ref` 指向的 label 不存在 |
+| T03 | label 定义后没有任何 `\ref` 引用 |
+| T04 | `\cite` 键在 `.bib` 里找不到 |
+| T05 | `.bib` 条目未被正文引用 |
+| T06 | figure/table 环境里没有 `\caption` |
+| T07 | 环境 begin/end 不配对 |
+| T08 | 花括号不配对（注释与 verbatim 也计入，可能误报） |
+| T09 | `\includegraphics` 指向的文件不存在 |
+| T10 | `\subsection` 出现在首个 `\section` 之前 |
+| T11 | 表格列数与列格式声明不一致 |
+| T12 | 数学定界符不闭合 |
+| T13 | 浮动体内的 label 写在 caption 之前（或星号数学环境里带 label） |
+| T14 | bib 条目缺必填字段 |
+| T15 | bib 键重复 |
+| T16 | 模板必填项缺失（标题/作者/摘要按类查；关键词只对 `\keywords` 存在的模板类报） |
+| T17 | 参考文献资源缺失（`\bibliography` 指向的文件找不到） |
+| T18 | 主文件结构缺项（`\documentclass` / `document` 环境） |
+| T19 | 编译日志报未定义引用（undefined citation） |
+| T20 | 保留码，当前版本无产出点 |
+
+## 3.2 判定口径
+
+| 状态 | 什么时候写 |
+|-|-|
+| `success` | 该改的都改了：`未处置=0`、`已改不可回指=0`、改后稿 `residue_error=0`、编译 `state=pass` 或本机无 TeX |
+| `partial` | 还剩没解决的问题（结构性错要作者改、缺图缺宏包、编译不过），理由里写清是哪条 |
+| `blocked` | 没有改后的稿可复核，或没交 `work/review.md` |
+| `refused` | 输入 `.tex` 读不到（权限不足）。这一条由脚本按事实判：读不到就没有可判断的材料，并写 `missing_input.md` |
+
+状态由你写，脚本只报「与模型状态不符」，不改你的 `status`。
+
+## 4 脚本会核什么（体检七项）
+
+| 项 | 脚本怎么算 | 你要做到 |
+|-|-|-|
+| 原稿缺陷数 | `--stage evidence` 查到的条数 | 记住这个数，处置表按它写全 |
+| 处置条数 | `work/review.md` 逐条处置表解析出的行数 | 每条缺陷一行 |
+| 未处置 | 原稿缺陷的 `文件:行` 在处置表里没有对应行 | 做到 0 |
+| 已改可回指 | 「改后片段」在改后稿里逐字找到 | 写真实片段，别写概括 |
+| 已改不可回指 | 写了「已改」但片段找不到 | 做到 0 |
+| 修复稿残留 | 同一套静态检查查你改的稿，按码计数 | error 级要清，info 可留 |
+| 编译 | 真跑一次 `latexmk`（无则 `pdflatex`），记 returncode / error / warning / 页数 | 0 error 且出 PDF |
+
+## 5 案例表怎么用
+
+`prompts/case_table.md` 是这道题上已经踩出来的真实案例，一条一行：情形（原行长什么样）/ 正确做法 / 反例 / 我们怎么发现的。
+
+1. 每处缺陷先问：这条像表里哪一行？
+2. 命中就按「正确做法」做，并在处置表的「依据」里写编号（如 `案例03`）。
+3. 一行都不像，就按题面与原文自己判，并记进「表外情形」。
+4. 表里没有的情形不许硬套，套错比不套更糟。
+
+## 6 异常处理
+
+| 情况 | 怎么发现 | 处置 | 写到哪 |
 |-|-|-|-|
-| 编译得通 | 真跑 `latexmk`/`pdflatex`，记工具名与返回码；无发行版记 `no_tex_distribution` | `build.ok`、`build.returncode`、`gaps` | 第 9 节第 3 条 |
-| 改得对 | 只判形式层：T01/T02/T04/T06/T09 查引用、caption、图片；不改内容、不判公式语义 | `checks` 的 `静态检查`、`work/checks.json` | 第 9 节第 5 条 |
-| 交得可用 | `autofix.py` 写出改定的 `fixed.tex`（真改，不是报告），`run.py` 默认就走这一步 | `目标产物`、`deliverables`、`规则命中.修复` | 第 9 节第 1 条 |
-| 复现得了 | 记工具名、返回码、日志尾部；不记发行版与宏包版本、命令、轮次 | `build.tool`、`build.log_tail` | 第 9 节第 3 条与第 7 节缺陷 d |
+| 缺宏包 | 编译日志 `File 'xxx.sty' not found` | 先看本机能不能装；装不上就把该 `\usepackage` 注释掉并写明装什么，能装则补上 | 处置表 + `gaps` |
+| 缺字体 | 日志 `Font ... not found` / `fontspec error` | 换可用字族并在注释里写替代关系；不改作者文字 | 处置表 + `gaps` |
+| 模板类缺失 | 日志 `File 'xxx.cls' not found`，或 `\documentclass` 指向的类不在输入里 | 不改 `\documentclass` 指向；写清缺哪个类文件、去哪找 | `gaps` |
+| 权限不足 | 读文件抛 `PermissionError` | 记路径与错误，不猜内容 | `gaps` |
+| 报错级联 | 一条错后面跟一串同类错 | 先修第一条，重编一次看是否消失；剩下的按条处置 | 处置表 |
 
-## 11 自动修复：产出改好的 .tex
+本机没有 TeX 时 `compile.state=skip`，`gaps` 记 `no_tex_distribution`，不留假 PDF。
 
-`autofix.py` 读 `.tex`，改掉可机械修复的问题，把改后的源码写出来。`run.py` 默认调用它（不再只出报告）。
+复核段会在 `out/result.json.异常处置` 里逐条给这五类的「触发条件 / 观测 / 命中 / 处置」，脚本判码口径：
 
-```bash
-# 单独跑
-python autofix.py --input examples --out fixed --case-id latex-A
-# 走主入口，一次出 fixed.tex + fixes.md + report.md
-python run.py --input examples --out output --work work
-```
+| 码 | 类型 | 脚本怎么判（只看事实） |
+|-|-|-|
+| E01 | 缺宏包 | 修复稿编译日志出现 `File 'x.sty' not found` |
+| E02 | 缺字体 | 日志出现 `Font ... not found` 或 `fontspec error` |
+| E03 | 模板类缺失 | 日志出现 `File 'x.cls' not found` |
+| E04 | 报错级联 | `build.n_cascades > 0` |
+| E05 | 权限不足 | 逐个试读工程文件，捕获 `PermissionError` |
 
-产出：`fixed.tex`、`fixes.md`、`result.json`（三字段）。本机无 TeX 时 `compile.ok=false`、`compile.state=skip`，写进边界，不假装编译过。
+命中项同时进 `gaps`；处置方式由你在 `work/review.md` 里写，脚本不代写。
 
-| 码 | 判据 |
+## 7 输出契约
+
+证据单位（evidence unit）：`文件:行`，即 `line` 级定位；改后原文片段作为二次回指。不写页码、不写笼统描述。
+
+平台字段 → 产物键 → 档位：
+
+| 平台字段（题面「输出要求」） | `result.json` 里的键 | 档位 |
+|-|-|-|
+| 目标产物 | `目标产物`（`fixed.tex` 路径、`fixed/` 树、字节前后、改动条数） | `full` |
+| 事实与来源映射 | `事实与来源映射`（每条处置的 `文件:行`、改后片段、依据） | `full` |
+| 版本与边界 | `版本与边界`（版本、轮次、残留、缺口、人工确认项） | `full` |
+| 编译与复现记录（若 `case.json` 有） | `compile` + `out/reproduce.md` | `full` |
+| 契约里出现但本包无专门产物的键 | 按最接近的产物回指，`output_contract_status` 记 `partial` | `partial` |
+
+`out/result.json` 的关键键：
+
+| 键 | 内容 |
 |-|-|
-| F01 | label 重复，后者改名 `_2` |
-| F02 | 引用不存在，就近补 `\label` |
-| F03 | 浮动体缺 caption，补 `\caption{待补图注}` 并标 TODO（TODO 放注释里，避免吃掉右花括号） |
-| F04 | bib 条目未被引用，只报不删 |
-| F05 | `\includegraphics` 指向的文件不存在，换成 `\fbox{图片缺失：…}` 占位并标 TODO |
-| F06 | 首个分节是 `\subsection` 且此前无 `\section`，提升为 `\section`（只改层级，不改标题文字） |
+| `case_id` | 取 `case.json` 的 `case_id`/`id`，缺则用目录名 |
+| `status` / `status_reason` | 取你写的 `work/review.md`「状态：」「理由：」两行，脚本不改 |
+| `目标产物` | `fixed.tex` 路径、`fixed/` 树、字节前后、改动条数 |
+| `事实与来源映射` | 每条处置的 `文件:行`、改后片段、依据 |
+| `版本与边界` | 版本、轮次、残留、缺口 |
+| `处置` / `表外情形` / `未处置` | 你的处置原样搬，脚本只数条数 |
+| `图表清单` | 原稿与改后稿的 figure/table 逐条：`文件:行`、label、有无 caption、图文件在不在（事实，不判好坏） |
+| `异常处置` | E01–E05 五类各自的触发条件、观测、命中、处置 |
+| `运行状态` | `status`/`reason`/`handover`（交作者、未处置、error 残留、看哪）与 `状态校验` |
+| `效率度量` | 人工需翻的材料文件数、一次取证给出的缺陷数、finalize 轮次、返工处数、编译轮次 |
+| `版式` | 编译日志里的 Overfull/Underfull 计数（不做像素级比对） |
+| `体检` | 七项计数 + `与模型状态不符` |
+| `compile` | 原稿与改后稿各一次编译的事实，`affects_status=false` |
+| `output_contract` | 按 `case.json` 的 `output_contract` 逐键回显 |
 
-实测：`examples/paper.tex` 原 10 行 270 B，跑完得 `fixed.tex` 15 行 351 B，五处改动（F01 重复 label 改名、F02 补 `label{fig:missing}`、F03 补 caption、F05 缺图换占位框、F06 subsection→section）；修复稿复检只剩 T03/T05 两条 info。
+## 8 预算
 
-## 检查码全表与脚本
+题面给 64 次请求、900 秒、单次 16384 token。按 5 个文件、20 条缺陷估：
 
-| 码 | 判据 |
+| 花在哪 | 请求数 |
 |-|-|
-| F07 | 见代码实现 |
-| F08 | 见代码实现 |
-| T12 | 数学定界符不闭合（`$`、`\[\]`、`\(`、equation 环境） | error |
-| T13 | 标签冲突（同一 label 被多处定义或层级错位） | error |
-| T14 | 文献缺条（cite 键在 bib 与模板里都找不到） | error |
-| T15 | 文献缺条且标签冲突同时出现 | error |
-| T16 | 模板必填项缺失 | error |
-| T17 | 素材缺失（图片/表格/数据文件找不到） | error |
-| T18 | 文档骨架缺失（`\documentclass`、`\begin{document}`/`\end{document}`） | error |
+| 取证 + 读四份材料 | 1–2 |
+| 改稿（一次改 5–10 处，分批写文件） | 2–4 |
+| 写 `work/review.md` | 1 |
+| 复核与改一轮 | 2 |
+| 合计 | 6–9 |
 
-脚本：`scripts/build.py`（编译，失败时收集全部错误）、`scripts/project.py`（工程扫描）、`rules/templates.json`（模板必填项）。
-模板必填项与编译证据落到 `report.md` 与 `result.json`。
+额度紧时先合并改稿批次，不要退回「只出报告不改稿」。
 
-## 值不值得看，看这两个文件
+## 9 自查
 
-| 想知道的 | 看哪 |
+交之前逐条过：
+
+1. `work/review.md` 的处置表行数 ≥ `work/defects.md` 的缺陷条数，`未处置=0`。
+2. 每条「已改」的「改后片段」都是稿里的真实文本（`已改不可回指=0`）。
+3. 改后稿 `residue_error=0`，或 `status=partial` 且理由写清哪条没解决。
+4. `状态` 与自己做的事一致：写 `success` 就要能过 1–3 三条。
+5. `表外情形` 不是一句「无」糊过去：要么有具体条目，要么理由里写了逐段比对段数。
+6. `out/fixed.tex` 非空，`out/result.json` 的 `output_contract` 键集合与 `case.json` 一致。
+
+## 10 限制
+
+- 不做版式外观比对（列宽溢出、字体嵌入、浮动体位置），只看结构、引用、编译。
+- 不判公式语义与表格数值对错，只查编号、定界符、列数这类形式问题。
+- 不代写作者内容：标题、作者、图注文字、文献真假、引用指向都归作者。
+- 不联网；缺的宏包与文献不下载。
+- `blocks` 的静态检查有已知误报：T08 把注释与 verbatim 里的花括号也算进去，命中时先人看一眼再改。
+
+## 11 文件地图
+
+| 想知道 | 看 |
 |-|-|
-| 与现成工具比，边界在哪、做不到什么 | `docs/对比与边界.md` |
-| 每条结论的出处 | `result.json` 里带出处的那几个字段，见上面的输出契约表 |
+| 每类缺陷该怎么改、错成什么样 | `prompts/case_table.md` |
+| 怎么读 `work/project.md` 与 `work/defects.md` | `prompts/parse_guide.md` |
+| 交付前逐条自查 | `prompts/selfcheck.md` |
+| 哪些判断归你、判在哪 | `rules/judgment.md` |
+| 模板必填项清单（标题/作者/摘要按类；关键词见 `only_for`） | `rules/templates.json` |
+| 静态检查怎么算（T01–T20） | `scripts/texcheck.py` |
+| 编译日志怎么解析（returncode、error/warning、页数） | `scripts/build.py` |
+| 编译出来的 PDF 怎么量（P01–P05） | `scripts/pdfcheck.py` |
+| 工程识别（主文件、`\input` 树、bib、引擎） | `scripts/project.py` |
+| 调用命令与真实输出 | `examples/call.md` |
+| 与基础 Agent 的对照、边界、指标口径 | `docs/对比与边界.md` |
+| 回归用例与期望 | `tests/README.md`、`tests/run_cases.py` |
 
-## 判断层
+## 12 维护
 
-拆分、匹配、分组、改写、归类这类判断由调用方模型做；脚本只准备候选、核验结果。
-字段、填写格式、核验码与示例见 `rules/judgment.md`。
-
+| 项 | 内容 |
+|-|-|
+| 版本 | `environment/resources.yaml` 的 `version`，当前 3.1.0；每次改动递增 |
+| 更新方式 | 改 `run.py` 或 `prompts/` 后按 `tests/README.md` 跑两段，三段状态（awaiting / blocked / success）不变坏才保留 |
+| 维护者 | 参赛者；问题写进 `GITHUB_URL.txt` 指向的仓库 issue |
+| 已知限制 | 见第 10 节与 `docs/对比与边界.md` 的「边界」 |

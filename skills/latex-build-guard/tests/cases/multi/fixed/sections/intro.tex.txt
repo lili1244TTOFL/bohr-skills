@@ -1,0 +1,7 @@
+\section{Introduction}
+We study sleep and memory consolidation \cite{smith2018}.
+\begin{figure}
+  \caption{caption to be completed}% 图注占位：不代写图注内容，需作者补真实图注（F03 等价处置）
+\fbox{\small missing figure: figures/missing.png}% 原 \includegraphics{figures/missing.png}：图不在输入里，换占位框，不造图
+\label{fig:x}
+\end{figure}

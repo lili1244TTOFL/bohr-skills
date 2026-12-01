@@ -1,0 +1,14 @@
+{
+  "case_id": "test-report-class",
+  "output_contract": {
+    "目标产物": "改好并可继续编辑的 .tex",
+    "事实与来源映射": "每条改动的文件:行与改后片段",
+    "版本与边界": "残留、缺口与人工确认项"
+  },
+  "expect": {
+    "main": "thesis.tex",
+    "defect_codes": ["T06", "T09", "T16"],
+    "defects": 3,
+    "note": "考模板类变体：report 文档类 + \\chapter 结构；只跑 evidence 段，验主文件识别与模板必填项按类判（report 类不查关键词，只剩摘要一项 T16）"
+  }
+}

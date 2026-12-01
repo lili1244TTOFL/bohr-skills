@@ -1,0 +1,16 @@
+\documentclass[12pt]{report}
+\title{A Report Class Variant}
+\author{Variant Author}
+\begin{document}
+\maketitle
+\tableofcontents
+\chapter{Introduction}
+This chapter cites \cite{ref-a} and points to Figure~\ref{fig:a}.
+\chapter{Method}
+\begin{figure}
+\includegraphics{nofile.png}
+\label{fig:a}
+\end{figure}
+\bibliographystyle{plain}
+\bibliography{refs}
+\end{document}

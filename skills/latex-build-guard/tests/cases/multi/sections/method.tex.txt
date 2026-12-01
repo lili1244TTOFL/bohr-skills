@@ -1,0 +1,4 @@
+\section{Method}
+\subsection{Participants}
+We used the n-back task \cite{ghost2021} and also \cite{nokey}.
+\ref{fig:x} shows the setup.

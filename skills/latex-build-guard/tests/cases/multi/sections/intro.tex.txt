@@ -1,0 +1,7 @@
+\section{Introduction}
+We study sleep and memory consolidation \cite{smith2018}.
+\begin{figure}
+\includegraphics{figures/missing.png}
+\end{figure}
+\label{fig:x}
+\label{fig:x}

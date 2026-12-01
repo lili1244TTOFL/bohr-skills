@@ -1,38 +1,59 @@
 # 最小调用示例（示意输出，非正式案例结果）
 
+> 实际运行时 `.tex` 与 `.bib` 由平台放在 `/input` 下，包内不附 `.tex`（Skill 资源只收 `.md/.py/.json/.yaml/.txt`）。
+> 下面的输出取自 2026-12-01 本机实跑 `examples/examples_inputs.md` 里的 16 行示例稿，用来说明接口与产物形态，不代表组织方固定案例的评分结果。
+
 ## 输入
 
-- `examples/paper.tex`：一段小稿，含 `\cite`、`\ref`、重复 `\label`、缺 caption 的图、缺图、子章节层级
-- `examples/refs.bib`：两条参考文献（其中一条未被引用）
+```text
+/input/case.json     任务契约（case_id、output_contract）
+/input/paper.tex     主文件（或被识别为主文件的 .tex）
+/input/refs.bib      参考文献库（可选）
+```
 
-## 命令
+示例稿含重复 `\label`、悬空 `\ref`、缺 caption 的图、缺图、`\subsection` 提前、`\cite` 无 `\bibliography`。
+
+## 命令与两段
 
 ```bash
-# 平台形态：出 fixed.tex / fixes.md / report.md / result.json
-python run.py --input examples --work work --out out
+# 第 1 段：取材料（脚本）
+python run.py --stage evidence --input /input --work /app/work --out /app/output
 
-# 只做静态检查与修复，不尝试编译
-python run.py --input examples --work work --out out --no-compile
+# 第 2 步到第 6 步：模型读材料、改 work/seed/、写 work/review.md
+
+# 第 2 段：复核（脚本）
+python run.py --stage finalize --input /input --work /app/work --out /app/output
 ```
 
-## 示意输出（示例，取自真实运行）
+## 示意输出（示例，实跑值）
+
+`--stage evidence`：
 
 ```json
-{"ok": true, "status": "success", "main": "paper.tex", "problems": 9,
- "fixes": 7, "residual_error": 1,
- "compile": {"state": "skip", "compiled": false, "skipped": "no_tex_distribution"},
- "gaps": 4}
+{"ok": true, "stage": "evidence", "status": "awaiting_model_output", "case_id": "demo-latex-001",
+ "main": "paper.tex", "defects": 6, "files_in_seed": 2,
+ "compile_baseline": {"skipped": "compile_failed", "n_errors": 1, "n_warnings": 3}}
 ```
 
-`status` 与 `compile` 分开读：`status=success` 只看修复稿的结构闸门（`TOOL_CODES`、`BLOCK_CODES` 残留均为 0），`compile.state=skip` 只说明本机没有 `pdflatex`/`latexmk`。
+`--stage finalize`（模型改完 5 处、仅提示 1 处之后）：
 
-产物：
+```json
+{"ok": true, "stage": "finalize", "status": "success", "defects": 6, "dispositions": 6,
+ "uncovered": 0, "residue": 1, "residue_error": 0, "mismatch": false,
+ "compile": {"state": "pass", "n_errors": 0, "n_warnings": 0, "pages": 1}}
+```
 
-- `out/fixed.tex`：按 F01–F06 规则修好的可编辑源码
-- `out/fixes.md`：逐条修复记录（命中哪个 F 码、改了什么）
-- `out/report.md`：原稿问题清单 + 修复记录 + 修复稿残留 + 编译状态
-- `out/result.json`：目标产物 / 事实与来源映射 / 版本与边界 三字段 + `规则命中`；顶层 `compile` 与 `status` 并列，`compile.affects_status=false`
+## 产物
 
-本机没有 `latexmk`/`pdflatex`，所以 `compile.state=skip`、`compile.ok=false`、`gaps` 里记 `no_tex_distribution`；这不影响 `status`——状态看的是 `fixed.tex` 是否写出、autofix 能修的码（T01/T02/T06）与结构性语法错（T07/T08/T11）在修复稿上是否清干净。示例稿修完只剩 T04（缺 bib 键，需作者补）与 T03/T05 两条 info，故 `residual_error=1` 仍判 `success`。
+| 文件 | 内容 |
+|-|-|
+| `out/fixed.tex` | 模型改后的主文件（示例 763 B（LF 存盘，Windows 写 CRLF 时 782 B），原 385 B） |
+| `out/fixed/` | 整棵改后稿树（含 `refs.bib`） |
+| `out/fixed.pdf` | 由 `out/fixed.tex` 真编译出来的 PDF（0 error 且日志报页数才落） |
+| `out/changes.md` | 模型的逐条处置原文搬过来，附未处置与不可回指清单 |
+| `out/report.md` | 原稿缺陷、处置、残留、体检 |
+| `out/result.json` | 三契约键 + `体检` + `处置` + `表外情形` + `compile` |
+
+示意稿的处置（节选）：`T10` 提层级、`T02` 摘悬空 `\ref` 留注释、`T06` 补占位题注、`T09` 换占位框、`T01` 去重复 label、`T05` 未引用条目保留；另外补了 `\bibliographystyle{plain}` + `\bibliography{refs}`。这篇示例稿的模板类是 `article`，`\keywords` 命令在 `article.cls` 里不存在，所以本包不再对这类报 T16 关键词（`rules/templates.json` 的 `only_for`）。
 
 示例仅演示接口，不是组织方案例结果。

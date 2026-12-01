@@ -202,13 +202,30 @@ def parse_log_text(text: str, root: Path | str = ".") -> dict:
         elif cascade_root is not None and e.get("severity") == "error" and idx > cascade_root:
             e["cascade_of"] = cascade_root
     errs = [e for e in errors if e.get("severity") == "error"]
+    # 引用/交叉引用未定义在日志里不带 file:line 前缀，靠 FILE_LINE 抓不到，
+    # 会让「编译过了但正文印 ??」被判成干净通过。这里单独扫一遍。
+    _undef = []
+    for _m in re.finditer(r"LaTeX Warning: (Citation|Reference) `([^']+)' on page \S+ undefined",
+                          text or ""):
+        _kind = "undefined_cite" if _m.group(1) == "Citation" else "undefined_ref"
+        _item = {"file": "", "line": 0, "raw": _m.group(0)[:300],
+                 "message": f"{_m.group(1)} `{_m.group(2)}' undefined",
+                 "kind": _kind, "root_cause": "引用目标不存在",
+                 "fix_hint": ("补 \\bibliography 或在 refs.bib 里加该键"
+                              if _kind == "undefined_cite" else "补对应 \\label 或改掉这处引用"),
+                 "static_code": "T19" if _kind == "undefined_cite" else "T02",
+                 "target": _m.group(2), "severity": "warn"}
+        if not any(e.get("message") == _item["message"] for e in errors):
+            errors.append(_item)
+            _undef.append(_item)
     warns = [e for e in errors if e.get("severity") == "warn"]
     kinds: dict[str, int] = {}
     for e in errs:
         kinds[e["kind"]] = kinds.get(e["kind"], 0) + 1
     return {"n_errors": len(errs), "n_warnings": len(warns), "n_cascades":
             sum(1 for e in errs if "cascade_of" in e), "kinds": kinds,
-            "errors": errors,
+            "errors": errs,
+            "warnings": warns,
             "first_error": errs[0] if errs else None,
             "root_causes": [{"kind": k, "count": n} for k, n in
                             sorted(kinds.items(), key=lambda kv: -kv[1])]}
@@ -257,7 +274,13 @@ def probe_toolchain() -> dict:
     info: dict = {"bins": {}, "versions": {}, "distribution": None}
     for b in ("latexmk", "pdflatex", "xelatex", "lualatex", "bibtex", "biber", "kpsewhich",
               "tlmgr"):
+        # 常见安装位置也认，平台镜像与本地安装不同
+        _EXTRA_TEX = (r"F:\texlive\bin\windows", r"C:\texlive\bin\windows")
         p = shutil.which(b)
+        if not p:
+            for _d in _EXTRA_TEX:
+                if os.path.exists(os.path.join(_d, b)) or os.path.exists(os.path.join(_d, b + ".exe")):
+                    p = shutil.which(b, path=_d)
         info["bins"][b] = p
         if not p:
             continue
@@ -294,11 +317,31 @@ def _run(cmd: list[str], cwd: Path, timeout: int) -> dict:
                 "output": f"OSError: {e}", "timeout": False}
 
 
+def pdf_pages(log_text: str) -> int:
+    """页数只认引擎自己写的那行：“Output written on … (N page(s), … bytes)”。
+
+    日志里没有就返回 0：不按字节数估、不按文本行数推——页数要么有出处，要么没有。
+    """
+    m = re.search(r"Output written on .*?\((\d+) pages?", log_text or "", re.S)
+    return int(m.group(1)) if m else 0
+
+
 def run_build(root: Path | str, main_rel: str, build_dir: Path | str, engine: str = "pdflatex",
               max_rounds: int = MAX_ROUNDS, timeout: int = ROUND_TIMEOUT,
               total_timeout: int = TOTAL_TIMEOUT) -> dict:
     root, build_dir = Path(root), Path(build_dir)
     build_dir.mkdir(parents=True, exist_ok=True)
+    # bibtex/biber 按 \bibliography{refs} 的相对路径找库，而编译在 build_dir 里跑；
+    # 不把 .bib 拷进去，latexmk 会因 bibtex 非零退出而整体失败，且日志里没有 LaTeX error，
+    # 结果被误判成 skipped=no_pdf。
+    try:
+        for _bib in Path(root).rglob("*.bib"):
+            _dst = build_dir / _bib.name
+            if not _dst.exists() or _dst.stat().st_size != _bib.stat().st_size:
+                import shutil as _sh
+                _sh.copy2(_bib, _dst)
+    except Exception:
+        pass
     main_name = Path(main_rel).name
     toolchain = probe_toolchain()
     if not toolchain["bins"].get(engine):
@@ -382,11 +425,19 @@ def run_build(root: Path | str, main_rel: str, build_dir: Path | str, engine: st
     ok = pdf is not None and parsed["n_errors"] == 0
     last_rc = next((r.get("rc") for r in reversed(rounds)
                     if r.get("engine") in (engine, "latexmk")), None)
-    return {"ok": ok, "engine": engine, "rounds": rounds, "commands": commands,
-            "pdf": str(pdf) if pdf else None, "returncode": last_rc,
+    driver = rounds[0].get("engine") if rounds else engine
+    return {"ok": ok, "engine": engine, "driver": driver, "rounds": rounds, "commands": commands,
+            "pdf": str(pdf) if pdf else None, "pages": pdf_pages(log_text),
+            "pdf_produced": pdf is not None,
+            "returncode_meaning": (
+                "returncode 来自驱动进程（" + str(driver) + "）；非零不等于编译失败："
+                "本包 state 以「PDF 已产出 且 日志解析 n_errors=0」判定，"
+                "进程码只作证据之一"),
+            "returncode": last_rc,
             "n_errors": parsed["n_errors"], "n_warnings": parsed["n_warnings"],
             "n_cascades": parsed["n_cascades"], "kinds": parsed["kinds"],
-            "errors": parsed["errors"], "first_error": parsed["first_error"],
+            "errors": parsed["errors"], "warnings": parsed["warnings"],
+            "first_error": parsed["first_error"],
             "root_causes": parsed["root_causes"],
             "log_tail": log_text[-1200:] if log_text else "",
             "log_path": str(log_path) if log_path.exists() else None,
@@ -405,7 +456,10 @@ def provenance(root: Path | str, main_rel: str, build: dict, extra: dict | None 
         "engine": build.get("engine"),
         "toolchain_versions": (build.get("toolchain") or {}).get("versions", {}),
         "toolchain_bins": (build.get("toolchain") or {}).get("bins", {}),
-        "commands": [" ".join(c) for c in build.get("commands", [])],
+        # commands 里可能已是字符串（JSON 往返后），直接 " ".join(字符串) 会把每个字符
+        # 之间插空格，复制出来不可执行。归一化：字符串原样，列表才 join。
+        "commands": [(c if isinstance(c, str) else " ".join(str(x) for x in c))
+                     for c in build.get("commands", [])],
         "rounds": [{k: r.get(k) for k in ("round", "engine", "rc", "seconds", "timeout", "note")}
                    for r in build.get("rounds", [])],
         "n_rounds": len(build.get("rounds", [])),

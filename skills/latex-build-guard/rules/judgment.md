@@ -1,30 +1,32 @@
-## 判断层：缺陷根因归类
+# 谁判、判在哪
 
-脚本出候选与原文锚点；有判断文件用模型结论，没有则按每个码的首选根因代行，脚本再核。本节说明本包的判断项。
+本包判断归调用方模型，脚本只取材料与复核。这份文件只说分工，不写阈值。
 
-| 判断项 | 填什么 | 由谁核 |
-|-|-|-|
-| 每条缺陷属于哪类根因 | 从该条候选里选 1 个：标签冲突 / 引用断链 / 文献缺条 / 浮动体不合规 / 语法不闭合 / 素材缺失 / 章节层级 / 表格结构 / 模板缺项 / 冗余未引用 / 误报计数 | `run.py` 核 `value` 是否落在 `candidates` 内（`in_candidates`） |
-| 这条判断的依据 | 该条 `snippet`（原文那一行）或 `detail` 里的**原文子串**，不改写 | `run.py` 核 `basis` 是否为原文子串（`basis_verbatim`） |
+## 1 判断落在哪些文件
 
-两种情形（`result.json.判断层.status`）：
+| 判断 | 落在哪 | 由谁核 | 核什么（不核对错） |
+|-|-|-|-|
+| 每条缺陷怎么处置 | `work/review.md` 的逐条处置表 | 脚本解析表格 | 原稿每个 `文件:行` 有没有对应行 |
+| 改得对不对 | `work/seed/` 下的 `.tex`（落成 `out/fixed.tex`） | 脚本复检同类静态检查 + 编译 | 码是否还在、能否编译 |
+| 改后片段是否真的在稿里 | 处置表「改后」一列 | 脚本逐字比对 | 找不到计入「已改不可回指」 |
+| 表里没有的情形怎么办 | `work/review.md` 的「表外情形」 | 脚本只数条数 | 条数与原文表格照搬 |
+| 成品到哪一步 | `work/review.md` 的「状态：」一行 | 脚本与体检对账 | 不一致只报 `与模型状态不符`，不改 `status` |
+| 缺什么、难点在哪 | `result.json.gaps` 与 `版本与边界` | 脚本汇总 | 计数与来源 |
 
-| 情形 | 行为 | 判断层 `status` |
-|-|-|-|
-| 给了 `<输入目录>/judgments.json` | 用模型的 `decision` | `filled` |
-| 没给 | 按该码 `candidates[0]`（首选根因）代行，`basis` 取现象原文片段，逐条 `status=provisional`、`filled_by=内置规则（代行）`；`fixed.tex`/`fixes.md`/`report.md` 照出，`gaps` 加「判断未提供，本条/本节由内置规则代行，调用方可按工作单升级」 | `provisional` |
+## 2 脚本不做的事
 
-流程：静态检查把每条缺陷写成 `--out/judgment_worksheet.md`（稳定 id `码@文件:行#序号`、现象、原文、候选根因）；模型按单填 `<输入目录>/judgments.json` 的 `items[{id,decision,basis,filled_by}]`；再跑同一条命令，`run.py` 读它并写进 `result.json` 的 `判断层`。
+- 不写 `judgments.json`，不解析任何「判断文件」。
+- 不按规则改稿：`work/seed/` 是模型改的，脚本只拷到 `out/`。
+- 不改 `status`：模型写 `success` 而体检有未处置或 error 残留时，脚本只把 `体检.与模型状态不符` 置 `true`。
+- 不替模型补缺口：缺图就报缺图，不生成占位图；缺文献就报键，不造条目。
 
-`判断层` 字段：
+## 3 两个容易混的地方
 
-| 键 | 含义 |
+| 容易混的 | 分界 |
 |-|-|
-| `unit` / `status` | 固定 `缺陷根因归类` / `filled`（判断来自 `judgments.json`）或 `provisional`（无判断文件，首选根因代行） |
-| `n` / `filled` / `pending` / `provisional` | 总条数 / 有结论条数 / 无结论条数（代行时 0）/ 代行条数 |
-| `source` | 读的是哪个 `judgments.json`，读不到就写「按各码首选根因代行（N 条）」 |
-| `who_fills` / `who_checks` | 谁填（调用方模型）、谁核（`run.py`） |
-| `items[]` | 每条含 `id`、`item`、`value`、`basis`、`filled_by`、`candidates`、`in_candidates`、`basis_verbatim`、`status`、`provisional` |
+| 「脚本报的码」 vs 「这条要不要改」 | 码是事实（查到什么）；要不要改、怎么改是判断 |
+| 「自动修复没做」 vs 「模型没做」 | 本包没有自动修复。`out/fixed.tex` 与 `work/seed/` 的所有改动都来自模型 |
 
-代行时 `value` 一定在候选内、`basis` 是现象原文片段，第三方可回 `fixed.tex` 与 `checks.json` 对账；`status`（success/partial）不因代行改变。
-`judgments.json` 缺、坏、或 id 不在工作单内都不中断主路径：没覆盖的条按首选根因代行，多余的 id 记进 `skipped_ids`。
+## 4 判断的边界
+
+题面点名要的（编译得通、改得对、交得可用、复现得了）里，本包能做的是前三条的结构层与第四条的可复现记录；公式语义、表格数值、版式外观不在范围内，遇到就记进「表外情形」并写清不判的理由。

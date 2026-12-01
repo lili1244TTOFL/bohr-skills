@@ -1,0 +1,20 @@
+{
+  "case_id": "test-multi",
+  "output_contract": {
+    "目标产物": "改好并可继续编辑的 .tex",
+    "事实与来源映射": "每条改动的文件:行与改后片段",
+    "版本与边界": "残留、缺口与人工确认项"
+  },
+  "expect": {
+    "main": "main.tex",
+    "defect_codes": ["T01", "T04", "T06", "T09", "T16"],
+    "defects": 5,
+    "finalize": {
+      "status": "partial",
+      "uncovered": 0,
+      "residue_error": 1,
+      "mismatch": false
+    },
+    "note": "考多文件：\\input 子文件、graphicspath、跨文件 label 与 cite；改后仍有 1 条 error 残留（作者文献 nokey），所以状态应为 partial 且不报状态不符"
+  }
+}
