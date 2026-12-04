@@ -1,0 +1,5 @@
+Working memory load and response time in sleep-restricted adults.
+
+We examined 24 adults after five hours of sleep restriction. Working memory load was raised in three steps, and response time was recorded for 12 minutes. Accuracy did not change significantly, but error rate rose by 0.8 percent.
+
+As shown in Table 1 and Figure 2, the effect follows Equation (1) in the appendix. Table 1 lists group means, and Figure 2 plots the fitted curve.

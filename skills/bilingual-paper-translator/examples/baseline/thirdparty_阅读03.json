@@ -1,0 +1,10 @@
+{
+ "状态": "blocked",
+ "引擎": "google",
+ "错误": "URLError: <urlopen error [WinError 10060] 由于连接方在一段时间后没有正确答复或连接的主机没有反应，连接尝试失败。>",
+ "原文": "# Working memory load and reaction time in sleep-restricted adults\n\nAbstract\n\nWe examined 24 participants after 5 h of sleep restriction. Working memory load was increased in three steps, and reaction time was recorded for 12 min [1]. No significant change appeared in accuracy, but the n-back task error rate rose by 0.8%.\n\n## 1 Introduction\n\nSleep restriction is common in shift work (Smith et al., 2019). Previous studies reported slowed reaction time under working memory load. It remained unclear whether the n-back task captures this slowing [2,3].\n\n## 2 Methods\n\n2.1 Participants\n\nTwenty-four adults (age 22.4 ± 1.8 years) completed the study. All participants gave written consent.\n\n2.2 Procedure\n\nWorking memory load was set to three levels, and reaction time was measured after each block. We fitted the linear model\n\nRT = a + b × load   (1)\n\nwith load in arbitrary units (a.u.). The n-back task was administered twice per session.\n\nFigure 1. Reaction time (ms) as a function of working memory load. Symbols show means; error bars show ± 1 SD.\n\nTable 1. Mean reaction time by load level.\n\n| Load | Reaction time (ms) | Accuracy (%) |\n|-|-|-|\n| low | 512 | 96.5 |\n| high | 634 | 91.2 |\n\n## 3 Results\n\nReaction time increased from 512 to 634 ms (Table 1), i.e. by 122 ms.\f The effect did not differ between sessions [4]. Accuracy fell slightly but remained above 90%.\n\n## References\n\n[1] Smith J, Lee K. Sleep and cognition. J Sleep Res 2019;28:1-12.\n[2] Wang L, et al. Working memory load. Acta Psychol 2018;190:44-51.\n[3] Brown T. Reaction time variability. PLoS One 2020;15:e0231.\n[4] Davis R. Repeated testing. Memory 2017;25:335-344.",
+ "第三方译文": null,
+ "原文限定词数": 1,
+ "第三方译文限定词数": null,
+ "口径": "只比限定/模糊词的个数与术语是否按表落地；不给译文打分。取不到数据时写 blocked 与错误原文，不编造译文。"
+}

@@ -1,4 +1,4 @@
-# 约定与判定线（v3.2.0）
+﻿# 约定与判定线（v3.3.3）
 
 本文件是 `run.py` 与 `SKILL.md` 共用的口径来源。改判据要同时改这里、`SKILL.md` 的 Q 表与 `run.py`，
 否则机检的码表比对（doc ↔ code）会不一致。
@@ -116,4 +116,4 @@ Markdown 表格，第一行是表头，列顺序固定：
 - 换学科：只换术语表与译文；分段、句切、标记保护、核验口径与学科无关。
 - 换语言：`UNIT_ALIAS` 加单位别名，`NEG_ZH_WORDS`/`HEDGE_RE` 加该语言的否定与限定词表。
 - 加判据：在 `run.py` 新增 Q 码 → 同步 §5 表与 `SKILL.md` Q 表（机检会比对 doc ↔ code）。
-- 版本：`run.py` 3.2.0 / 本文件 v3.2.0；`result.json.manifest.rules_version` 记明。
+- 版本：`run.py` 3.3.2 / 本文件 v3.3.2；`result.json.manifest.rules_version` 记明。

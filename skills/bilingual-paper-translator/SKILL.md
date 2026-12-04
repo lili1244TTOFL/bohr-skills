@@ -21,7 +21,7 @@ description: 适用于把一份带文字层的科研论文翻成中英双语对�
 | 术语定名（表外词） | 这个词译成什么，全篇统一 | 译名落进 `targets.txt`，定名理由写进 `work/review.md` 表外情形 | 脚本查前后是否一致（Q01） |
 | 逐段比对 | 这段像案例表哪一行，照哪条做 | `work/review.md` 的「逐段比对」表，一行一段 | 脚本数行数，不判对错 |
 | 表外情形 | 表里没有的情形怎么处理、依据是什么 | `work/review.md` 的「表外情形」表，四列齐全 | 脚本原样搬进成品，评审照原文看 |
-| 自报状态 | 成品到哪一步，哪些没解决 | `work/review.md` 的「状态：success\|partial\|blocked」与「理由：」 | 脚本与体检对账，不一致只报 |
+| 自报状态 | 成品到哪一步，哪些没解决 | `work/review.md` 的「状态：success\|partial\|blocked」与「理由：」 | 脚本与体检对账，不一致只报；脚本另给 `建议状态`（体检最低值） |
 
 没写 `work/review.md` 时 `status` 记 `blocked`：脚本不替你编一个状态。
 
@@ -34,7 +34,8 @@ description: 适用于把一份带文字层的科研论文翻成中英双语对�
 | `bilingual.md` | 成品：每段原文与译文成对，段号一一对应，末节是逐段比对与表外情形 | 脚本合并，内容全是你的 |
 | `work/review.md` | 你的工作记录：自报状态、逐段比对、表外情形 | 你写，脚本只读 |
 | `work/targets.txt` | 你的逐段译文，按 `### S001` 标记 | 你写 |
-| `result.json` | 三契约键 `阅读/解析结果`、`证据与边界`、`运行状态` + `checks`（体检）+ `表外情形` | 脚本汇总 |
+| `result.json` | 三契约键 `阅读/解析结果`、`证据与边界`、`运行状态` + `checks`（体检）+ `表外情形` + `使用增益` | 脚本汇总 |
+| `gain_metrics.json` / `gain_report.md` | 扁平指标与一页纸的增益报告（质量/效率/可验证性三节） | 脚本 |
 | `verify.json` / `segments.json` / `translation_brief.md` | 体检明细、段结构、译前清单 | 脚本 |
 
 ## 2 适用条件
@@ -95,6 +96,8 @@ python run.py --stage evidence --input <输入目录> --work <中间目录> --ou
 ## 自报状态
 状态：success|partial|blocked
 理由：一句话，说明成品到哪一步、哪些段没把握
+模型请求数：N        （可选；脚本读不到，写进来它才能算效率）
+返工轮次：N          （可选；同上）
 
 ## 逐段比对
 | 段号 | 比对结果 | 命中案例 | 处置 |
@@ -122,12 +125,19 @@ stdout 里 `table_hit` 是命中表内的段数、`outside` 是表外段数、`p
 {"ok": true, "status": "success", "segments": 19, "sentences": 39, "translated": 19, "residue": 0, "problems": 0, "table_hit": 18, "outside": 1, "term_rate": 1.0}
 ```
 
-然后打开 `result.json` 看两处：
+然后打开 `result.json` 看三处：
 
 - `checks.problems` 与 `checks.未过项`：有 `num` / `cite` / `neg` / `hedge` / `term_consistency` 未过，回去改对应段的译文，重跑第 5 步。
-- `体检.与模型状态不符`：`true` 说明你写了 `success` 但体检有未过项。改译文，或把 `review.md` 的状态改成 `partial` 并在理由里写清哪条没解决。
+- `运行状态.建议状态`：脚本按体检给出的最低状态。**你的 `status` 不许高于它**；确实不同意，就在 `review.md` 的理由里写明哪条不成立及依据。
+- `体检.与模型状态不符`：`true` 说明你写了 `success` 但体检有未过项。改译文或降状态，二者必居其一。
 
 改完必须重跑同一条命令，`status` 与 `体检` 跟着变才算改到。
+
+### 3.1 执行模型较弱时：照单做，不靠自觉
+
+执行模型较小或一次只能稳住一件事时，改用 `prompts/weak_model.md`。它把判断拆成三张单子：术语表、每段的数字/引用/编号、禁译清单。模型只做四步：抄单子 → 写「应有」→ 译 → 逐项打勾；末尾强制列 3 条没把握的地方。
+
+实测（`deepseek-chat`，`examples/full` 19 段，各 2 次）：只给一句「按术语表译、保留数字」，数字从 46 掉到 34、引用从 8 掉到 5、4 条缺陷；照 `weak_model.md` 做，数字 46/46、引用 8/8、缺陷 0。差别在有没有把「要保住什么」写成可直接对照的单子。
 
 ## 4 输入输出
 
@@ -141,6 +151,8 @@ stdout 里 `table_hit` 是命中表内的段数、`outside` 是表外段数、`p
 | 字段 | 给什么 |
 |-|-|
 | `status` / `status_reason` | 取自 `work/review.md` 的「状态：」一行；脚本不代判 |
+| `运行状态.建议状态` | 脚本按体检算的最低状态；自报高于它时 `体检.与模型状态不符=true`，`gaps` 有一条 |
+| `stats.efficiency` | `model_requests`、`rework_rounds`（从 `review.md` 自报读）、`segments`、`sentences`、`review_rows`、`manual_items`、`problems`、`segments_per_request`、`script_seconds`；缺自报记 null |
 | `checks` | 六项守恒计数与未过项、`problems`、人工确认条数 |
 | `体检` | 未确认的 Q 码数、同形残留段数、`与模型状态不符` |
 | `表外情形` | 来源文件、条数、逐段比对的三项计数、原文表格 |
@@ -207,7 +219,8 @@ stdout 里 `table_hit` 是命中表内的段数、`outside` 是表外段数、`p
 ## 7 限制
 
 - 脚本查「有没有」，查不了「对不对」：`num3 cite1` 只说明这段有 3 个数字 1 个引用，不说明你译对了。
-- 不做指代消解、不做 OCR、不补全残缺原文。
+- 不做指代消解：`manual_check` 只给规则候选所指与上下文，最终指代由人确认。
+- 不做 OCR、不补全残缺原文。
 - 术语表外的定名由你负责，脚本只能事后发现前后不一致。
 - `prompts/case_table.md` 里标「样例未复现」的几条只有判据没有实跑样例，照做可以，别声称测过。
 
@@ -215,7 +228,7 @@ stdout 里 `table_hit` 是命中表内的段数、`outside` 是表外段数、`p
 
 | 项 | 内容 |
 |-|-|
-| 版本 | `environment/resources.yaml` 的 `version`，当前 3.2.0；每次改动递增 |
+| 版本 | `environment/resources.yaml` 的 `version`，当前 3.3.3；每次改动递增 |
 | 更新方式 | 改 `run.py` 或 `prompts/` 后跑 `--stage evidence` 与 `--stage finalize` 两遍，`result.json` 的 `status` 与 `checks` 不变坏才保留 |
 | 维护者 | 本 Skill 由参赛者维护；问题写进 `GITHUB_URL.txt` 指向的仓库 issue |
 | 已知限制 | 见 `docs/对比与边界.md` 的「边界」一节，与 `result.json.gaps` 同源 |
@@ -231,6 +244,7 @@ stdout 里 `table_hit` 是命中表内的段数、`outside` 是表外段数、`p
 | 哪些判断归模型、判在哪 | `rules/judgment.md` |
 | 三条已定的裁决（状态归属、准备层、表外情形） | `rules/decisions.md` |
 | 回译校验怎么做（改译文时用，可选） | `prompts/backtranslate.md` |
+| 执行模型较弱时照单做（三张单子 + 强制列缺口） | `prompts/weak_model.md` |
 | 调用命令与真实输出 | `examples/call.md` |
 | 六项自查口径与两种样例的实测数 | `CHECK.md` |
 | 与基础 Agent 的对照、边界、指标口径 | `docs/对比与边界.md` |

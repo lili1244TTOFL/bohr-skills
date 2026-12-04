@@ -1,5 +1,5 @@
 skill: ../SKILL.md
-version: 3.2.0
+version: 3.3.3
 entry: run.py
 install: 无需安装，Python 3.10+ 标准库
 source: 自制，语法依据 Python 官方 re/json/pathlib 文档
@@ -10,6 +10,8 @@ resources:
   - prompts/case_table.md
   - prompts/parse_guide.md
   - prompts/selfcheck.md
+  - prompts/backtranslate.md
+  - prompts/weak_model.md
   - rules/conventions.md
   - rules/judgment.md
   - rules/decisions.md
@@ -27,5 +29,14 @@ resources:
   - examples/mini/c21/paper.txt
   - examples/mini/c21/targets.txt
   - examples/mini/c21/glossary.md
+  - examples/mini/e02/paper.txt
+  - examples/mini/e02/targets.txt
+  - examples/mini/e03/paper.txt
+  - examples/mini/e03/targets.txt
+  - examples/mini/e01/README.md
   - examples/baseline/measure.py
+  - examples/baseline/measure_rework.py
+  - examples/baseline/measure_thirdparty.py
   - examples/baseline/baseline_阅读03.json
+  - examples/baseline/thirdparty_阅读03.json
+  - examples/baseline/weakmodel_阅读03.json

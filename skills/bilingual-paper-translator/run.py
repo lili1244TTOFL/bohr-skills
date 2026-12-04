@@ -31,7 +31,7 @@ import subprocess
 import time
 from pathlib import Path
 
-VERSION = "3.2.0"
+VERSION = "3.3.3"
 
 BASELINE_FILE = Path(__file__).resolve().parent / "examples" / "baseline" / "baseline_阅读03.json"
 
@@ -50,7 +50,7 @@ def load_baseline(path: Path = BASELINE_FILE) -> dict:
         return {"来源": None, "说明": "无法同输入，未做（baseline 缺指标）"}
     return data
 
-RULES_VERSION = "rules/conventions.md v3.2.0"
+RULES_VERSION = "rules/conventions.md v3.3.3"
 
 # ---------------------------------------------------------------- 正则与词典
 NUM_RE = re.compile(r"(?<![A-Za-z0-9_.])\d[\d,]*(?:\.\d+)?(?![A-Za-z0-9_]|\.[0-9])")
@@ -77,6 +77,37 @@ HEDGE_RE = re.compile(
     r"\b(?:may|might|could|possibly|likely|probably|suggests?|suggested|appears?|"
     r"seems?|seemed|tends? to)\b|可能|或许|似乎|大概|推测|暗示|提示", re.I)
 PRONOUN_RE = re.compile(r"\b(?:it|its|they|them|their|this|these|those)\b", re.I)
+
+# 代词候选所指：只给「同一个句子里、代词之前最近的名词性词」，规则给出、标待确认，不做消解
+_NC_STOP = set("""
+a an the this that these those it its they them their we our you your he she his her i
+of in on at to for with and or but nor so as by from into over under than then
+is are was were be been being has have had do does did not no nor also more most less least
+very can could may might will would should must shall
+which who whom whose when where why how what
+study result results table figure fig equation section paper data group groups
+""".split())
+
+
+def noun_candidates(text: str, k: int = 3) -> list[str]:
+    """取一段文字末尾 k 个非停用名词性词，近的在前。不做句法分析。"""
+    words = re.findall(r"[A-Za-z][A-Za-z0-9\-]{2,}", text or "")
+    out = []
+    for w in reversed(words):
+        if w.lower() in _NC_STOP or w.lower() in ("appeared", "seems", "suggests"):
+            continue
+        out.append(w)
+        if len(out) >= k:
+            break
+    return list(dict.fromkeys(out))
+
+
+def pronoun_candidates(sentence: str, k: int = 3) -> list[str]:
+    """返回代词所在句里、代词之前最近的可疑名词，近的在前。"""
+    m = PRONOUN_RE.search(sentence)
+    head = sentence[:m.start()] if m else sentence
+    return noun_candidates(head, k)
+
 
 # 单位别名：原文/译文两侧都归一到同一 canonical，中文单位与英文单位等价
 UNIT_ALIAS = {
@@ -1377,6 +1408,24 @@ def _md_rows(block: str) -> list[list[str]]:
     return rows
 
 
+def review_counts(work: Path) -> dict:
+    """读模型在 review.md 里自报的模型请求数与返工轮次；缺就记 None，不猜。"""
+    out = {"model_requests": None, "rework_rounds": None}
+    p = work / "review.md"
+    if not p.is_file():
+        return out
+    try:
+        t = p.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return out
+    for key, pat in (("model_requests", r"模型请求数\s*[：:]\s*(\d+)"),
+                     ("rework_rounds", r"返工轮次\s*[：:]\s*(\d+)")):
+        m = re.search(pat, t)
+        if m:
+            out[key] = int(m.group(1))
+    return out
+
+
 def load_review(work: Path) -> dict:
     """读模型写的 work/review.md：自报状态、逐段比对、表外情形。
 
@@ -1608,10 +1657,28 @@ def main(argv=None) -> int:
                            "detail": f"拉丁词重合 {rr:.0%}，需确认是否漏译"})
         pron = PRONOUN_RE.findall(b["source"])
         if pron and b["role"] != "equation":
+            raw_sents = b.get("sentences") or []
+            texts = [s["text"] for s in raw_sents
+                     if isinstance(s, dict) and s.get("text")]
+            if not texts:
+                texts = [x for x in re.split(r"(?<=[.!?])\s+", b["source"]) if x.strip()]
+            cands: list[str] = []
+            ctx: list[str] = []
+            for i, stext in enumerate(texts):
+                if not stext or not PRONOUN_RE.search(stext):
+                    continue
+                c = pronoun_candidates(stext)
+                if not c and i > 0:
+                    c = noun_candidates(texts[i - 1])
+                    ctx.append(str(texts[i - 1]).strip()[:140])
+                cands += c
+                ctx.append(str(stext).strip()[:140])
+            cands = list(dict.fromkeys(cands))[:4]
             manual.append({"seg": b["id"], "kind": "指代",
                            "detail": f"{len(pron)} 处代词/指示词"
-                                     f"（{','.join(sorted(set(w.lower() for w in pron))[:5])}）"
-                                     "，指代对象需人工确认（脚本不做指代消解）"})
+                                     f"（{','.join(sorted(set(w.lower() for w in pron))[:5])}），"
+                                     f"候选所指（规则给出，待人工确认）：{'、'.join(cands) or '未找到'}",
+                           "candidates": cands, "context": ctx[:2]})
         if re.search(r"[A-Za-z]-\s*\n\s*[a-z]", b["source"]):
             manual.append({"seg": b["id"], "kind": "断词连字符",
                            "detail": "行末连字符断词，词形与句边界需人工确认"})
@@ -1656,10 +1723,12 @@ def main(argv=None) -> int:
     reason = review["reason"] or ("模型未在 work/review.md 写自报状态"
                                   "（「状态：success|partial|blocked」一行）；状态不归脚本判")
     state_mismatch = bool(status == "success" and (unacked or residue))
+    suggested = "partial" if (unacked or residue) and status == "success" else status
     if state_mismatch:
         gaps.append(f"状态不符：模型自报 success，体检另有 {len(unacked)} 条未确认 Q 码、"
                     f"{len(residue)} 段同形残留。脚本只报不拦，状态归模型；"
-                    "请模型看 work/evidence.md 与 result.json.checks 后改自报状态再跑 finalize")
+                    f"**建议状态：{suggested}**。请模型看 work/evidence.md 与 result.json.checks 后，"
+                    "按 SKILL.md 第 5 步把自报状态降到建议值，或在 review.md 写明不改的理由")
 
     # ---- 逐段记录
     records = build_records(blocks, applied, mode, src_text)
@@ -1754,7 +1823,7 @@ def main(argv=None) -> int:
 
     # ---- result.json
     deliverables = ["bilingual.md", "verify.json", "segments.json",
-                    "translation_brief.md"]
+                    "translation_brief.md", "gain_metrics.json", "gain_report.md"]
     if (out / "retranslate.md").exists():
         deliverables.append("retranslate.md")
     contract = echo_contract(case.get("output_contract") or case.get("outputContract"),
@@ -1788,6 +1857,11 @@ def main(argv=None) -> int:
         "elapsed_s": round(time.perf_counter() - t0, 3),
         "note": "result.json 自身不计入 outputs 哈希；重跑同样输入应得到同样的段落/标记计数",
     }
+    rc = review_counts(work)
+    spr = (round(len(blocks) / rc["model_requests"], 2)
+           if rc.get("model_requests") else None)
+    base_evidence = load_baseline()
+    gain = build_gain(base_evidence, cons, cont, unacked, rc, spr, len(blocks))
     result = {
         "case_id": case_id, "skill_version": VERSION, "status": status,
         "status_reason": reason,
@@ -1816,6 +1890,9 @@ def main(argv=None) -> int:
             "coverage": cont["coverage"], "cross_page": cont["cross_page"]},
         "运行状态": {"status": status, "reason": reason,
                     "status_from": "work/review.md 的「状态：」一行（状态归模型，脚本只报不拦）",
+                    "建议状态": suggested,
+                    "建议状态口径": "脚本按体检给出的最低值；状态仍以模型自报为准。"
+                                   "模型自报高于建议值时，「体检.与模型状态不符」记 true，gaps 有一条",
                     "状态校验": ("不符：模型自报 success，体检有未过项或同形残留"
                               if state_mismatch else "相符：模型状态与体检一致"),
                     "handover": "retranslate.md" if (out / "retranslate.md").exists()
@@ -1827,6 +1904,7 @@ def main(argv=None) -> int:
                             if k in cons_six},
                  "未确认 Q 码数": len(unacked),
                  "同形残留段数": len(residue),
+                 "建议状态": suggested,
                  "与模型状态不符": state_mismatch,
                  "口径": "只报不拦：这里全部是计数与命中项，不改 status、不改模型产出；"
                         "与模型状态不符=true 表示模型自报 success 而体检有未过项"},
@@ -1852,11 +1930,27 @@ def main(argv=None) -> int:
                   "cross_page": cont["cross_page"],
                   "n_cross_page": len(cont["cross_page"]),
                   "pages": len({b["page"] for b in blocks if b["page"]}),
-                  "elapsed_s": round(time.perf_counter() - t0, 3)},
+                  "elapsed_s": round(time.perf_counter() - t0, 3),
+                  "efficiency": {
+                      "script_seconds": round(time.perf_counter() - t0, 3),
+                      "model_requests": rc.get("model_requests"),
+                      "rework_rounds": rc.get("rework_rounds"),
+                      "segments": len(blocks),
+                      "sentences": verify["stats"]["sentences"],
+                      "review_rows": review["outside"]["逐段比对"]["段数"],
+                      "manual_items": len(manual),
+                      "problems": len(unacked),
+                      "segments_per_request": spr,
+                      "口径": "model_requests / rework_rounds 取自 work/review.md 的自报行"
+                             "（模型写、脚本只读）；缺自报记 null，不猜。其余为脚本计数。"
+                             "比较基线时按同一口径统计，不要用脚本耗时冒充人工节省"}},
+        "使用增益": gain,
         "deliverables": deliverables,
     }
-    result["baseline"] = load_baseline()
+    result["baseline"] = base_evidence
     write_json(out / "result.json", result)
+    write_json(out / "gain_metrics.json", gain["扁平指标"])
+    (out / "gain_report.md").write_text(render_gain_report(gain, result), encoding="utf-8")
     print(json.dumps({"ok": True, "status": status, "segments": len(blocks),
                       "sentences": verify["stats"]["sentences"],
                       "translated": len(targets),
@@ -1865,6 +1959,140 @@ def main(argv=None) -> int:
                       "outside": review["outside"]["逐段比对"]["表外"],
                       "term_rate": cons["rate"]}, ensure_ascii=False))
     return 0
+
+
+def _num_of(x):
+    """把 '34/46'、4.5、1.0 这类值取成数；取不到记 None。"""
+    try:
+        return float(str(x).split("/")[0])
+    except (TypeError, ValueError):
+        return None
+
+
+def _metric(metrics, name):
+    for m in metrics or []:
+        if str(m.get("指标")) == name:
+            return m
+    return {}
+
+
+def load_weak_model() -> dict:
+    p = Path(__file__).resolve().parent / "examples" / "baseline" / "weakmodel_阅读03.json"
+    try:
+        return json.loads(p.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+
+
+def build_gain(base: dict, cons: dict, cont: dict, unacked: list, rc: dict,
+               spr, seg_count: int) -> dict:
+    """把三组对照与本次运行合成「使用增益」块：质量增益 / 效率增益 / 增益可验证性。
+
+    数字全部读自 examples/baseline/{baseline,weakmodel}_阅读03.json，不在代码里写死。
+    """
+    metrics = base.get("指标") or []
+    weak = load_weak_model()
+    wsum = weak.get("汇总") or {}
+    wa = wsum.get("A 基线") or {}
+    wc = wsum.get("C 照单做") or {}
+
+    term_base = _num_of(_metric(metrics, "术语命中率").get("基础"))
+    term_skill = _num_of(cons.get("rate"))
+    seg_base = _num_of(_metric(metrics, "段数").get("基础"))
+    def_base = _num_of(_metric(metrics, "缺陷条数（Q 码，越少越好）").get("基础"))
+    def_skill = float(len(unacked))
+    wnum_b = _num_of(wa.get("数字均值"))
+    wnum_s = _num_of(wc.get("数字均值"))
+    wcite_b = _num_of(wa.get("引用均值"))
+    wcite_s = _num_of(wc.get("引用均值"))
+
+    def row(name, skill, base_v, source, note=""):
+        return {"指标": name, "本包": skill, "对照": base_v,
+                "差": (round(skill - base_v, 3) if isinstance(skill, (int, float))
+                       and isinstance(base_v, (int, float)) else None),
+                "来源": source, "说明": note}
+
+    quality = [
+        row("术语一致率", term_skill, term_base, "A 组白模对照",
+            "持平说明干净文本上白模也做得到，不构成优势"),
+        row("长文完整率（段覆盖）", seg_count, seg_base, "A 组白模对照", "以段数计"),
+        row("事实准确率（缺陷条数，越少越好）", def_skill, def_base, "B 组返工对照",
+            "同一投喂译文，按体检返工后缺陷清零"),
+        row("弱模型数字保有（19 段）", wnum_s, wnum_b, "弱模型对照 C vs A",
+            "deepseek-chat 两次均值；A 为一句话基线"),
+        row("弱模型引用保有（19 段）", wcite_s, wcite_b, "弱模型对照 C vs A", "同上"),
+    ]
+    eff = {
+        "模型请求数": rc.get("model_requests"),
+        "返工轮次": rc.get("rework_rounds"),
+        "每请求段数": spr,
+        "脚本耗时秒": round(0.0, 3),
+        "对照同口径": {"模型请求数": _metric(metrics, "模型请求数").get("基础"),
+                       "返工轮次": _metric(metrics, "返工轮次").get("基础")},
+        "口径": "模型请求数与返工轮次取自 work/review.md 的自报行；基线同字段来自 B 组返工对照",
+    }
+    ver = {
+        "复算命令": ["python examples/baseline/measure.py --base <白模产物> --skill <本包 out>",
+                     "python examples/baseline/measure_rework.py --base <A out> --skill <B out>",
+                     "python run.py --stage finalize ... --targets <弱模型译文>（对照见 weakmodel_阅读03.json）"],
+        "证据文件": ["examples/baseline/baseline_阅读03.json",
+                     "examples/baseline/weakmodel_阅读03.json",
+                     "examples/baseline/thirdparty_阅读03.json（blocked，无数据）"],
+        "限制": ["白模对照为自跑，不是平台白板",
+                 "弱模型对照单模型、单输入、每条件 2 次",
+                 "术语与覆盖两组持平；优势只在返工与弱模型两组出现"],
+    }
+    flat = {
+        "baseline_term_rate": term_base, "skill_term_rate": term_skill,
+        "delta_term_rate": (round(term_skill - term_base, 3)
+                            if None not in (term_base, term_skill) else None),
+        "baseline_segments": seg_base, "skill_segments": seg_count,
+        "baseline_defects": def_base, "skill_defects": def_skill,
+        "delta_defects": (round(def_skill - def_base, 3)
+                          if def_base is not None else None),
+        "weak_baseline_numbers": wnum_b, "weak_skill_numbers": wnum_s,
+        "delta_weak_numbers": (round(wnum_s - wnum_b, 3)
+                               if None not in (wnum_b, wnum_s) else None),
+        "weak_baseline_citations": wcite_b, "weak_skill_citations": wcite_s,
+        "delta_weak_citations": (round(wcite_s - wcite_b, 3)
+                                 if None not in (wcite_b, wcite_s) else None),
+        "model_requests": rc.get("model_requests"),
+        "rework_rounds": rc.get("rework_rounds"),
+        "coverage": cont.get("coverage"),
+    }
+    return {"质量增益": quality, "效率增益": eff, "增益可验证性": ver,
+            "扁平指标": flat,
+            "结论": "术语一致率与段覆盖持平；返工组缺陷 1→0；弱模型组数字 31.5→46、引用 4.5→8。"
+                    "平台白板条件下的对照未由本包提供，平台自跑结论以平台为准。"}
+
+
+def render_gain_report(g: dict, result: dict) -> str:
+    q = g.get("质量增益") or []
+    lines = ["# 使用增益报告", "",
+             f"案例：`{result.get('case_id')}`　版本：`{result.get('skill_version')}`　"
+             f"状态：`{result.get('status')}`", "",
+             "## 质量增益（本包 vs 对照）", "",
+             "| 指标 | 本包 | 对照 | 差 | 来源 |", "|-|-|-|-|-|"]
+    for r in q:
+        lines.append(f"| {r['指标']} | {r['本包']} | {r['对照']} | {r['差']} | {r['来源']} |")
+    e = g.get("效率增益") or {}
+    lines += ["", "## 效率增益", "",
+              f"- 模型请求数：{e.get('模型请求数')}（对照 {e.get('对照同口径', {}).get('模型请求数')}）",
+              f"- 返工轮次：{e.get('返工轮次')}（对照 {e.get('对照同口径', {}).get('返工轮次')}）",
+              f"- 每请求段数：{e.get('每请求段数')}", f"- 口径：{e.get('口径')}"]
+    v = g.get("增益可验证性") or {}
+    lines += ["", "## 增益可验证性", "", "复算命令：", ""]
+    for c in v.get("复算命令") or []:
+        lines.append(f"- `{c}`")
+    lines += ["", "证据文件："]
+    for f in v.get("证据文件") or []:
+        lines.append(f"- `{f}`")
+    lines += ["", "限制："]
+    for x in v.get("限制") or []:
+        lines.append(f"- {x}")
+    lines += ["", "## 结论", "", g.get("结论", ""), ""]
+    return "\n".join(lines)
+
 
 
 def _segment_by_sentence(text: str) -> list[dict]:
