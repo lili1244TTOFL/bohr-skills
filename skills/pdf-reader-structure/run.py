@@ -547,7 +547,7 @@ def to_markdown(pages: list[dict], figures: list[dict],
                          f"题注={f.get('caption') or '（60 pt 内无图类题注）'} -->")
         for b in p["blocks"]:
             role = b["role"]
-            if role in ("header", "footer", "page_number", "footnote", "figure_text"):
+            if role in ("header", "footer", "page_number", "footnote", "figure_text", "author_merge"):
                 continue                                    # 脚注在页末单独列
             if b.get("continued_from"):
                 lines.append(f"<!-- 跨页续接：页 {b['continued_from']} → 页 {p['page']}，"
@@ -2030,6 +2030,66 @@ def main(argv: list[str] | None = None) -> int:
     paras = post.paragraphs(pages)
     figures = post.link_figures(res.get("figures") or [], pages)
     orphans = post.table_orphans(pages)
+
+    # 作者区：p1 标题与摘要之间的块按作者所在的列排。按视觉行排会把「四个名字、
+    # 四条单位、四个邮箱」交替铺开，正文第一屏就是乱的。
+    if pages and len(pages[0].get("blocks") or []) > 8:
+        _pg0 = pages[0]
+        _bl0 = _pg0["blocks"]
+        _abs_y = None
+        for _b in _bl0:
+            if _b.get("role") == "heading" and re.match(r"(?i)^abstract",
+                                                        (_b.get("text") or "").strip()):
+                _abs_y = float(_b["bbox"][1])
+                break
+        _ttl_y = next((float(_b["bbox"][1]) for _b in _bl0 if _b.get("role") == "title"), 700.0)
+        _lo_y = (_abs_y - 12) if _abs_y else 380.0
+        _hi_y = _ttl_y - 6
+        _zone = [i for i, _b in enumerate(_bl0)
+                 if _b.get("role") == "body" and _lo_y <= float(_b["bbox"][1]) <= _hi_y]
+        if len(_zone) >= 6:
+            _chx = _page_chunks(parser, pdf, [1]).get(1) or []
+
+            def _cx(_b):
+                _k = re.sub(r"[^A-Za-z0-9]", "", _b.get("text") or "")[:10]
+                for _c in _chx:
+                    if _k and _k in re.sub(r"\s+", "", _c.get("text") or ""):
+                        return float(_c.get("x") if _c.get("x") is not None else _c["bbox"][0])
+                return float(_b["bbox"][0])
+
+            def _cy(_b):
+                _k = re.sub(r"[^A-Za-z0-9]", "", _b.get("text") or "")[:10]
+                for _c in _chx:
+                    if _k and _k in re.sub(r"\s+", "", _c.get("text") or ""):
+                        return float(_c.get("y") if _c.get("y") is not None else _c["bbox"][1])
+                return float(_b["bbox"][1])
+
+            _ph0 = float(_pg0.get("height") or 792.0)
+            _zone = [i for i in _zone if _cy(_bl0[i]) > 0.3 * _ph0]
+            # 同一视觉行（chunk y 差 ≤3）并成一行，行内按 chunk x 排：
+            # 四个名字/四条单位/四个邮箱各成一行，和原版面一致
+            _groups: list[dict] = []
+            for _i in _zone:
+                _y = _cy(_bl0[_i])
+                for _g in _groups:
+                    if abs(_g["y"] - _y) <= 3.0:
+                        _g["items"].append(_i)
+                        break
+                else:
+                    _groups.append({"y": _y, "items": [_i]})
+            _groups.sort(key=lambda g: -g["y"])
+            _new = list(_bl0)
+            for _g in _groups:
+                _items = sorted(_g["items"], key=lambda i: _cx(_bl0[i]))
+                _txt = "、".join((_bl0[i].get("text") or "").strip()
+                                for i in _items if (_bl0[i].get("text") or "").strip())
+                _keep = _items[0]
+                _new[_keep] = dict(_bl0[_keep])
+                _new[_keep]["text"] = _txt
+                for _i in _items[1:]:
+                    _new[_i] = dict(_bl0[_i])
+                    _new[_i]["role"] = "author_merge"
+            _pg0["blocks"] = _new
 
     blocks = [b for p in pages for b in p["blocks"]]
     # 图内文字（坐标轴、图例、节点标签）不该和正文同级：落在图片 bbox 里的字符块，
