@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+﻿#!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """run.py — 文献文档解析 Skill 的编排入口。
 
@@ -547,7 +547,7 @@ def to_markdown(pages: list[dict], figures: list[dict],
                          f"题注={f.get('caption') or '（60 pt 内无图类题注）'} -->")
         for b in p["blocks"]:
             role = b["role"]
-            if role in ("header", "footer", "page_number", "footnote"):
+            if role in ("header", "footer", "page_number", "footnote", "figure_text"):
                 continue                                    # 脚注在页末单独列
             if b.get("continued_from"):
                 lines.append(f"<!-- 跨页续接：页 {b['continued_from']} → 页 {p['page']}，"
@@ -2032,6 +2032,35 @@ def main(argv: list[str] | None = None) -> int:
     orphans = post.table_orphans(pages)
 
     blocks = [b for p in pages for b in p["blocks"]]
+    # 图内文字（坐标轴、图例、节点标签）不该和正文同级：落在图片 bbox 里的字符块，
+    # 其文本若整块等于某个正文块，就把该块标 figure_text，正文不再输出。
+    _fig_text_n = 0
+    _fig_pages = sorted({f.get("page") for f in figures
+                         if f.get("kind") == "image" and f.get("bbox")})
+    if _fig_pages:
+        _chfig = _page_chunks(parser, pdf, _fig_pages)
+        _inside: dict = {}
+        for f in figures:
+            if f.get("kind") != "image" or not f.get("bbox"):
+                continue
+            bb = f["bbox"]
+            for c in _chfig.get(f.get("page")) or []:
+                cx = (c["bbox"][0] + c["bbox"][2]) / 2
+                cy = (c["bbox"][1] + c["bbox"][3]) / 2
+                if bb[0] - 12 <= cx <= bb[2] + 12 and bb[1] - 12 <= cy <= bb[3] + 12:
+                    pg = f.get("page")
+                    _inside[pg] = _inside.get(pg, "") + re.sub(r"\s+", "", c.get("text") or "")
+        for b in blocks:
+            if b.get("role") != "body":
+                continue
+            blob = _inside.get(b.get("page")) or ""
+            if not blob:
+                continue
+            t = re.sub(r"\s+", "", b.get("text") or "")
+            if t and len(t) <= 60 and t in blob:
+                b["role"] = "figure_text"
+                b["why"] = "figure_text:inside_image_bbox"
+                _fig_text_n += 1
     # 标题只可能在第一页：其余页被判成 title 的多是 20pt 图注行，降级为 caption
     for b in blocks:
         if b.get("role") == "title" and b.get("page") != 1:
@@ -2138,6 +2167,9 @@ def main(argv: list[str] | None = None) -> int:
         else:
             refs.append(txt)
     md, gaps = "", []  # 正文在表格重建之后再渲染（表带文字要移出正文）
+    if _fig_text_n:
+        gaps.append(f"图内文字：{_fig_text_n} 个块落在图片框里，已从正文移出（不参与栏序；"
+                    "图的位置与题注仍在 figures 与 parsed.md 的图注行）")
 
     keys = ("page", "role", "text", "bbox", "size", "line", "col", "why",
             "bbox_est", "bbox_source", "bbox_clamped", "level", "formula_no", "para",
