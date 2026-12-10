@@ -708,6 +708,50 @@ def _page_chunks(parser_mod, pdf: Path, pages: list[int]) -> dict[int, list[dict
     return {pg.get("page"): pg.get("blocks") or [] for pg in cres.get("pages") or []}
 
 
+def _split_table_line(line: str) -> list[tuple[int, str]]:
+    """按 ≥2 个空格切格，返回 [(起始字符位, 文本)]。"""
+    out: list[tuple[int, str]] = []
+    pos = 0
+    for m in re.finditer(r" {2,}", line):
+        seg = line[pos:m.start()]
+        if seg.strip():
+            out.append((pos + len(seg) - len(seg.lstrip()), seg.strip()))
+        pos = m.end()
+    seg = line[pos:]
+    if seg.strip():
+        out.append((pos + len(seg) - len(seg.lstrip()), seg.strip()))
+    return out
+
+
+def wireless_grid(lines: list[str]) -> str:
+    """各行格数一致时才出网格；不一致返回空串（交给整段版面块，别硬凑）。"""
+    rows: list[list[tuple[int, str]]] = []
+    for ln in lines:
+        cells = _split_table_line(ln)
+        if not cells:
+            continue
+        if len(cells) == 1 and rows:
+            s, t = cells[0]
+            best = min(range(len(rows[-1])), key=lambda i: abs(rows[-1][i][0] - s))
+            rows[-1][best] = (rows[-1][best][0], (rows[-1][best][1] + " " + t).strip())
+            continue
+        rows.append(list(cells))
+    if len(rows) < 3:
+        return ""
+    widths = {len(r) for r in rows}
+    if len(widths) != 1 or len(rows[0]) < 2:
+        return ""
+    flat = [c[1] for r in rows for c in r]
+    if sum(1 for c in flat if len(c) <= 1) > 0.25 * len(flat):
+        return ""
+    n = len(rows[0])
+    out = ["| " + " | ".join(c[1].replace("|", "\\|") for c in rows[0]) + " |",
+           "| " + " | ".join(["---"] * n) + " |"]
+    for r in rows[1:]:
+        out.append("| " + " | ".join(c[1].replace("|", "\\|") for c in r) + " |")
+    return "\n".join(out)
+
+
 def wireless_layout_region(page, cap_text: str, cap_width: float = 0.0,
                            page_w: float = 0.0) -> dict | None:
     """无线表（只有横线、没有竖线，如 booktabs）：在 layout 版式里认出这段，整段按原字符位保留。
@@ -2257,11 +2301,21 @@ def main(argv: list[str] | None = None) -> int:
                         "markdown": "", "why": "table:wireless_layout",
                         "path": f"tables/table{tb_['no']}.md"})
             tdir.mkdir(parents=True, exist_ok=True)
-            (out / tb_["path"]).write_text(
-                "# " + tb_["caption"] + "\n\n"
-                "（无线表：原文只有横线、没有竖线。下面按原版面字符位置整段保留，"
-                "不做单元格合并，行列按空格对齐读。）\n\n```text\n"
-                + "\n".join(_wire["lines"]) + "\n```\n", encoding="utf-8")
+            _grid = wireless_grid(_wire["lines"])
+            _body = "# " + tb_["caption"] + "\n\n"
+            if _grid:
+                _n = _grid.splitlines()[0].count("|") - 1
+                _rows = len(_grid.splitlines()) - 2
+                tb_.update({"n_rows": _rows, "n_cols": _n,
+                            "cells_total": _rows * _n, "cells_filled": _rows * _n,
+                            "why": "table:wireless_grid"})
+                _body += (_grid + "\n\n附：原版面整段（字符位对齐，用于核对列的边界）\n\n"
+                          "```text\n" + "\n".join(_wire["lines"]) + "\n```\n")
+            else:
+                _body += ("（无线表：原文只有横线、没有竖线。下面按原版面字符位置整段保留，"
+                          "不做单元格合并，行列按空格对齐读。）\n\n```text\n"
+                          + "\n".join(_wire["lines"]) + "\n```\n")
+            (out / tb_["path"]).write_text(_body, encoding="utf-8")
             _nl = [re.sub(r"\s+", "", x) for x in _wire["lines"]]
             _tokens = set()
             for _x in _wire["lines"]:
