@@ -352,6 +352,15 @@ def block_section_layer(rows: list[dict], decisions: dict, dec_src: str, out: Pa
             "basis_verbatim": (basis in text) if (not prov and val and basis) else None,
         })
     n = len(items)
+    # result.json 里只放紧凑行：块原文在 blocks.json，候选在 block_sections_candidates.json，
+    # 整份逐条带着原文会把 result.json 撑到 600 KB 以上，评审读不动。
+    items_out = [it for it in items if it.get("decided_by") == "model"] + [
+        {k: it.get(k) for k in ("id", "page", "role", "value", "decided_by", "status")}
+        for it in items if it.get("decided_by") != "model"]
+    if not any(it.get("decided_by") == "model" for it in items):
+        # 全部由脚本候选补全时，逐条罗列只是把 700 行「rule」塞进 result.json；
+        # 留前 40 条示意形状，全量在 block_sections.json。
+        items_out = items_out[:40]
     L = [f"# 判断单：{JUDGMENT_UNIT}", "",
          f"- 待判 {n} 块；`exempt` 另有 {len(exempt)} 块（图表/公式，脚本按阅读顺序定）",
          "- 填到：`judgments.json`：`{\"items\":[{\"id\",\"section\",\"basis\",\"filled_by\"}]}`",
@@ -394,8 +403,13 @@ def block_section_layer(rows: list[dict], decisions: dict, dec_src: str, out: Pa
         "model_filled": n_caller,
         "rule_decided": sum(1 for it in items if it.get("rule_decided")),
         "provisional": n - filled,
-        "exempt": exempt,
-        "items": items,
+        "exempt": exempt[:6],
+        "exempt_count": len(exempt),
+        "exempt_note": "图表/公式块不进判断项，按阅读顺序归最近标题；全量见 blocks.json",
+        "items": items_out,
+        "items_note": "逐条紧凑行（id/页/角色/结论/判定来源）；块原文见 blocks.json，"
+                      "候选见 block_sections_candidates.json，全量映射见 block_sections.json",
+        "sample": items[:3],
         "mapping": "block_sections.json（全量块→节，by 标明「调用方模型」或「脚本候选（未经模型复核）」）",
     }
 
@@ -692,6 +706,65 @@ def _page_chunks(parser_mod, pdf: Path, pages: list[int]) -> dict[int, list[dict
     except Exception:  # noqa: BLE001
         return {}
     return {pg.get("page"): pg.get("blocks") or [] for pg in cres.get("pages") or []}
+
+
+def wireless_layout_region(page, cap_text: str, cap_width: float = 0.0,
+                           page_w: float = 0.0) -> dict | None:
+    """无线表（只有横线、没有竖线，如 booktabs）：在 layout 版式里认出这段，整段按原字符位保留。
+
+    只做两件事：给出这段的行，调用方据此把对应块标成 table_text（不留在正文），
+    并把原版面整段抄进 tables/tableN.md。不猜单元格合并，也不补空格子。
+
+    只在表题横跨正文宽度（≥60% 页宽）时启用：双栏页上表只占一栏时，layout 每一行会把
+    另一栏的正文一起带进来，整段抄下去就是把两栏混成一张表。
+    """
+    if cap_width and page_w and cap_width < 0.6 * page_w:
+        return None
+    try:
+        lay = page.extract_text(extraction_mode="layout") or ""
+    except Exception:  # noqa: BLE001
+        return None
+    lines = lay.splitlines()
+    cap_norm = re.sub(r"\s+", "", cap_text or "")
+    if len(cap_norm) < 8:
+        return None
+    idx = None
+    for i, l in enumerate(lines):
+        if cap_norm[:30] in re.sub(r"\s+", "", l):
+            idx = i
+            break
+    if idx is None:
+        return None
+    out: list[str] = []
+    started = False
+    blanks = 0
+    for l in lines[idx + 1: idx + 80]:
+        s = l.rstrip()
+        if not s.strip():
+            blanks += 1
+            if started and blanks >= 1:
+                break
+            continue
+        blanks = 0
+        if started and len(s.strip()) > 200:   # 正文长行：表到此为止
+            break
+        cells = [c for c in re.split(r" {2,}", s.strip()) if c]
+        if len(cells) < 2:
+            if not started:
+                continue                    # 表题续行
+            if len(s.strip()) <= 30:        # 表头/单元格续行
+                out.append(s)
+                continue
+            break
+        started = True
+        out.append(s)
+        if len(out) >= 40:
+            break
+    if len(out) < 2:
+        return None
+    if sum(1 for x in out if len([c for c in re.split(r" {2,}", x.strip()) if c]) >= 2) < 2:
+        return None
+    return {"lines": out, "n_rows": len(out)}
 
 
 def table_from_chunks(chunks: list[dict], caption_y: float, page_h: float,
@@ -993,10 +1066,91 @@ def render_formula(picked: list[dict]) -> tuple[list[dict], str, list[float]]:
     return scripts, out, box
 
 
+def _page_rules(tb_mod, pdf: Path, pages: list[int]) -> dict:
+    """每页 CTM 还原后的横线。分数线的判据靠它：y 落在公式框内、宽度远小于公式宽度。"""
+    out: dict = {}
+    if not pages:
+        return out
+    try:
+        from pypdf import PdfReader
+        rd = PdfReader(str(pdf))
+        for pg in pages:
+            try:
+                h, _v = tb_mod.segments_ctm(rd.pages[pg - 1])
+            except Exception:  # noqa: BLE001
+                h = []
+            out[pg] = h
+    except Exception:  # noqa: BLE001
+        return {}
+    return out
+
+
+def _fraction_bars(h_lines, box) -> list[dict]:
+    """公式框里的分数线：短横线（短于公式宽度 60%）、端点不越框。"""
+    w = float(box[2]) - float(box[0])
+    out = []
+    for d in h_lines or []:
+        if not (box[1] - 3 <= d["y"] <= box[3] + 3):
+            continue
+        seg = float(d["x1"]) - float(d["x0"])
+        if seg < 5 or seg > 0.6 * max(1.0, w):
+            continue
+        if d["x0"] < box[0] - 2 or d["x1"] > box[2] + 2:
+            continue
+        out.append(d)
+    return out
+
+
+def fold_fractions(picked: list[dict], bars: list[dict]) -> list[dict]:
+    """把「分数线 + 线上文字 + 线下文字」折成一个 `\\frac{分子}{分母}` 段，再交给排版逻辑。"""
+    if not bars:
+        return picked
+    used: set = set()
+    folded: list[dict] = []
+    for bar in bars:
+        x0, x1, y = bar["x0"] - 1.0, bar["x1"] + 1.0, bar["y"]
+        above = [c for c in picked if id(c) not in used
+                 and x0 <= (c["bbox"][0] + c["bbox"][2]) / 2 <= x1
+                 and y + 1.5 < c["bbox"][1] <= y + 16]
+        below = [c for c in picked if id(c) not in used
+                 and x0 <= (c["bbox"][0] + c["bbox"][2]) / 2 <= x1
+                 and y - 16 <= c["bbox"][1] < y - 1.5]
+        # 基线与分数线几乎重合的字形（根号、长除号一类的符号）算分母：它们本来就贴在线上下
+        near = [c for c in picked if id(c) not in used
+                and x0 <= (c["bbox"][0] + c["bbox"][2]) / 2 <= x1
+                and abs(c["bbox"][1] - y) <= 1.5]
+        below = below + near
+        if not above or not below:
+            continue
+        try:
+            _, num, _ = render_formula(sorted(above, key=lambda c: c["bbox"][0]))
+            _, den, _ = render_formula(sorted(below, key=lambda c: c["bbox"][0]))
+        except Exception:  # noqa: BLE001
+            continue
+        if not num or not den:
+            continue
+        for c in above + below:
+            used.add(id(c))
+        folded.append({"text": "\\frac{" + num + "}{" + den + "}",
+                       "size": max(c.get("size") or 10 for c in above + below),
+                       "bbox": [min(c["bbox"][0] for c in above + below),
+                                min(c["bbox"][1] for c in below),
+                                max(c["bbox"][2] for c in above + below),
+                                max(c["bbox"][3] for c in above)],
+                       "fraction": {"num": num, "den": den, "bar_y": round(y, 1),
+                                    "bar_x": [round(bar["x0"], 1), round(bar["x1"], 1)]}})
+    rest = [c for c in picked if id(c) not in used]
+    return rest + folded
+
+
 def attach_formula_scripts(parser_mod, pdf: Path, blocks: list[dict]) -> int:
     """给公式块补「自己的框 + 上下标 + 渲染串」：用 chunks 逐段对齐公式文本。"""
     pages = sorted({b["page"] for b in blocks if b.get("role") == "formula"})
     ch = _page_chunks(parser_mod, pdf, pages)
+    try:
+        rules = _page_rules(parser_mod._tables_mod(), pdf, pages)
+    except Exception:  # noqa: BLE001
+        rules = {}
     n = 0
     for b in blocks:
         if b.get("role") != "formula":
@@ -1004,24 +1158,30 @@ def attach_formula_scripts(parser_mod, pdf: Path, blocks: list[dict]) -> int:
         picked = match_formula_chunks(ch.get(b["page"]) or [], b.get("text") or "", b["bbox"])
         if len(picked) < 2:
             continue
-        scripts, rendered, box = render_formula(picked)
+        bars = _fraction_bars(rules.get(b["page"]), b["bbox"])
+        picked2 = fold_fractions(picked, bars) if bars else picked
+        scripts, rendered, box = render_formula(picked2)
         if box:
             b["bbox"] = box
             b.pop("bbox_est", None)
         if scripts:
             b["scripts"] = scripts
+        _fr = [c["fraction"] for c in picked2 if c.get("fraction")]
+        if _fr:
+            b["fractions"] = _fr
         b["chunks"] = [{"x": c["bbox"][0], "y": c["bbox"][1],
                         "size": round(c.get("size") or 0, 2),
                         "text": (c.get("text") or "").strip()}
                        for c in picked]
         if rendered:
             b["inline"] = rendered
-            _flat = re.sub(r"\s+", "", rendered.replace("^{", "").replace("_{", "").replace("}", ""))
+            _flat = re.sub(r"\s+", "", rendered.replace("\\frac", "")
+                           .replace("{", "").replace("}", ""))
             _src = re.sub(r"\s+", "", b.get("text") or "")
             _ok = (_flat == _src
                    and all(("^{" + x["text"] + "}") in rendered or ("_{" + x["text"] + "}") in rendered
                            for x in scripts))
-            b["structure"] = "full" if _ok else "partial"
+            b["structure"] = ("fraction" if _fr and _ok else ("full" if _ok else "partial"))
             b["why"] = (b.get("why") or "formula") + "+formula:chunks"
         n += 1
     return n
@@ -1234,11 +1394,29 @@ def write_result(out: Path, case_id: str, contract: dict, res: dict, pack: dict)
                 kind, st = k, s
                 break
         if kind == "tables":
-            echo[key] = payload["parsed"]["tables"] if tables else \
-                {"note": "本文未检出表格网格", "count": 0}
+            echo[key] = ({"count": len(tables), "pointer": "result.json.tables 与 tables/",
+                          "rows": [{"no": t.get("no"), "page": t.get("page"),
+                                    "n_rows": t.get("n_rows"), "n_cols": t.get("n_cols"),
+                                    "path": t.get("path")} for t in tables]}
+                         if tables else {"note": "本文未检出表格网格", "count": 0})
+        elif kind == "parsed":
+            _p = payload["parsed"]
+            echo[key] = {
+                "pointer": "同名字段 阅读/解析结果 与 parsed.md（全文在那里，这里只给摘要）",
+                "pages": _p.get("pages"), "title": _p.get("title"),
+                "authors": _p.get("authors"), "affiliation": _p.get("affiliation"),
+                "abstract_chars": len(_p.get("abstract") or ""),
+                "sections": len(_p.get("sections") or []),
+                "tables": len(_p.get("tables") or []),
+                "formulas": len(_p.get("formulas") or []),
+                "figures": len(_p.get("figures") or []),
+                "footnotes": len(_p.get("footnotes") or []),
+                "paragraphs": len(_p.get("paragraphs") or []),
+                "references": len(_p.get("references") or []),
+            }
         else:
             echo[key] = payload.get(kind) or {
-                "note": "本字段无专门产出", "parsed": payload["parsed"]}
+                "note": "本字段无专门产出", "pointer": "阅读/解析结果"}
         echo_status[key] = {"status": st, "source": kind}
 
     result = {
@@ -1263,7 +1441,12 @@ def write_result(out: Path, case_id: str, contract: dict, res: dict, pack: dict)
         "formulas": formulas,
         "figures": figures,
         "footnotes": notes,
-        "paragraphs": paras,
+        "paragraphs": {
+            "count": len(paras),
+            "cross_page": [q for q in paras if q.get("cross_page")],
+            "pointer": "全量段落见 parsed.md 与 阅读/解析结果.paragraphs；这里只列跨页段",
+            "note": "逐段 prefix/bbox 在 blocks.json 的 para 字段里，不在 result.json 重复",
+        },
         "references": [{"page": b["page"], "text": b["text"]}
                        for b in blocks if b["role"] == "reference"],
         "deliverables": deliverables,
@@ -1905,7 +2088,7 @@ def main(argv: list[str] | None = None) -> int:
     # 有表题、没网格：真实期刊的表常是无线表（booktabs）或整张图。
     # 先按单元格坐标聚行聚列给一张「估算矩阵」（cells_estimated=true）；
     # 凑不出矩阵就只记表题（why=table:caption_only），不出空 Markdown。
-    cap_re = re.compile(r"(?i)^(table|表)\s*\d+")
+    cap_re = re.compile(r"(?i)^(table|表)\s*\d+\b")
     grid_pages = {t["page"] for t in tables} | {d["page"] for d in table_drops}
     for b in blocks:
         if b.get("role") != "caption" or not cap_re.match((b.get("text") or "").strip()):
@@ -2005,6 +2188,77 @@ def main(argv: list[str] | None = None) -> int:
                                     upward=True)
         # token 兜底会造出 12×12 这类假表，已停用：宁可只记表题
         if not got:
+            # 无线表兜底：按 layout 版式把这段整段保留，并把这段文字从正文里摘出去。
+            try:
+                from pypdf import PdfReader as _PR
+                _page_obj = _PR(str(pdf)).pages[pg - 1]
+                _cap_t = tb_.get("caption") or ""
+                _capw = max(float((b.get("bbox") or [0, 0, 0, 0])[2]) - float((b.get("bbox") or [0, 0, 0, 0])[0]),
+                            len(_cap_t) * 0.5 * float(b.get("size") or 10.0))
+                _wire = wireless_layout_region(_page_obj, _cap_t, _capw,
+                                               float(pages[pg - 1].get("width") or 612.0))
+            except Exception:  # noqa: BLE001
+                _wire = None
+            if not _wire:
+                continue
+            tb_.update({"n_rows": _wire["n_rows"], "n_cols": None, "rows": [],
+                        "cells_total": None, "cells_filled": None, "n_assigned": None,
+                        "markdown": "", "why": "table:wireless_layout",
+                        "path": f"tables/table{tb_['no']}.md"})
+            tdir.mkdir(parents=True, exist_ok=True)
+            (out / tb_["path"]).write_text(
+                "# " + tb_["caption"] + "\n\n"
+                "（无线表：原文只有横线、没有竖线。下面按原版面字符位置整段保留，"
+                "不做单元格合并，行列按空格对齐读。）\n\n```text\n"
+                + "\n".join(_wire["lines"]) + "\n```\n", encoding="utf-8")
+            _nl = [re.sub(r"\s+", "", x) for x in _wire["lines"]]
+            _tokens = set()
+            for _x in _wire["lines"]:
+                for _c in re.split(r" {2,}", _x.strip()):
+                    _c = re.sub(r"\s+", "", _c)
+                    if _c:
+                        _tokens.add(_c)
+            _ys = []
+            for _b in blocks:
+                if _b is b or _b.get("page") != pg:
+                    continue
+                if _b.get("role") not in ("body", "title"):
+                    continue
+                _t = re.sub(r"\s+", "", _b.get("text") or "")
+                if 4 <= len(_t) <= 80 and any(_t in ln for ln in _nl):
+                    _b["role"] = "table_text"
+                    _b["why"] = "table_text:wireless_region"
+                    try:
+                        _ys.append(float(_b["bbox"][1]))
+                    except Exception:  # noqa: BLE001
+                        pass
+            # 单字/短格（表头 N、h，数据 6、0.1）只按整格相等认，并限定在已认出的 y 带内，
+            # 免得把正文里的光秃数字吃掉
+            if _ys:
+                _lo, _hi = min(_ys) - 12, max(_ys) + 12
+                for _b in blocks:
+                    if _b is b or _b.get("page") != pg:
+                        continue
+                    if _b.get("role") not in ("body", "title"):
+                        continue
+                    _t = re.sub(r"\s+", "", _b.get("text") or "")
+                    if not (1 <= len(_t) <= 3) or _t not in _tokens:
+                        continue
+                    try:
+                        _y = float(_b["bbox"][1])
+                    except Exception:  # noqa: BLE001
+                        continue
+                    if _lo <= _y <= _hi:
+                        _b["role"] = "table_text"
+                        _b["why"] = "table_text:wireless_region"
+            _ptr = {"page": pg, "role": "table", "text": "", "bbox": list(b["bbox"]),
+                    "size": b.get("size"),
+                    "markdown": f"〔表 第 {pg} 页｜{tb_['path']}｜无线表，按版面整段保留〕"}
+            _bl = pages[pg - 1]["blocks"]
+            try:
+                _bl.insert(_bl.index(b) + 1, _ptr)
+            except ValueError:
+                _bl.append(_ptr)
             continue
         tb_.update(got)
         tb_["why"] = "table:caption_only_cells_by_chunks"
