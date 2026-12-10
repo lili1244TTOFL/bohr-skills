@@ -18,6 +18,75 @@ from __future__ import annotations
 import re
 from collections import defaultdict
 
+# 内容流里常见写法：`q 1 0 0 1 tx ty cm ... 0 0 m 374.8 0 l S Q`
+# 线段坐标是「变换前的」，要乘上 q/Q 栈里的 CTM 才是页面坐标。
+_NUM = r"[-+]?\d*\.?\d+"
+_TOK = re.compile(rf"(?P<num>{_NUM})|(?P<op>[A-Za-z\*'\"]{{1,3}})")
+
+
+def _mat_mul(a: list[float], b: list[float]) -> list[float]:
+    a0, a1, a2, a3, a4, a5 = a
+    b0, b1, b2, b3, b4, b5 = b
+    return [a0 * b0 + a1 * b2, a0 * b1 + a1 * b3,
+            a2 * b0 + a3 * b2, a2 * b1 + a3 * b3,
+            a4 * b0 + a5 * b2 + b4, a4 * b1 + a5 * b3 + b5]
+
+
+def _apply(m: list[float], x: float, y: float) -> tuple[float, float]:
+    return (m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5])
+
+
+def segments_ctm(page, tol: float = 2.0) -> tuple[list[dict], list[dict]]:
+    """按 CTM 还原后的横线/竖线（页面坐标）。booktabs 的横线大多包在 cm 里，
+    不看 CTM 只能拿到局部坐标（y≈0），无线表就认不出来。"""
+    cs = page.get_contents()
+    data = cs.get_data().decode("latin-1", "replace") if cs is not None else ""
+    stack: list[list[float]] = []
+    ctm = [1.0, 0.0, 0.0, 1.0, 0.0, 0.0]
+    ops: list[float] = []
+    hraw: list[dict] = []
+    vraw: list[dict] = []
+    last = None
+    for m in _TOK.finditer(data):
+        if m.group("num") is not None:
+            ops.append(float(m.group("num")))
+            continue
+        op = m.group("op")
+        if op == "q":
+            stack.append(list(ctm))
+        elif op == "Q":
+            ctm = stack.pop() if stack else [1.0, 0.0, 0.0, 1.0, 0.0, 0.0]
+        elif op == "cm" and len(ops) >= 6:
+            ctm = _mat_mul(ops[-6:], ctm)
+        elif op == "m" and len(ops) >= 2:
+            last = _apply(ctm, ops[-2], ops[-1])
+        elif op == "l" and len(ops) >= 2:
+            p0, p1 = last, _apply(ctm, ops[-2], ops[-1])
+            last = p1
+            if p0:
+                _push(p0, p1, hraw, vraw, tol)
+        elif op == "re" and len(ops) >= 4:
+            x, y, w, h = ops[-4:]
+            pts = [_apply(ctm, x, y), _apply(ctm, x + w, y),
+                   _apply(ctm, x, y + h), _apply(ctm, x + w, y + h)]
+            xs = [p[0] for p in pts]
+            ys = [p[1] for p in pts]
+            _push((min(xs), min(ys)), (max(xs), min(ys)), hraw, vraw, tol)
+            _push((min(xs), max(ys)), (max(xs), max(ys)), hraw, vraw, tol)
+            _push((min(xs), min(ys)), (min(xs), max(ys)), hraw, vraw, tol)
+            _push((max(xs), min(ys)), (max(xs), max(ys)), hraw, vraw, tol)
+        if op not in ("m", "l"):
+            ops = []
+    return _merge(hraw, vraw, tol)
+
+
+def _push(p0, p1, hraw, vraw, tol) -> None:
+    (x0, y0), (x1, y1) = p0, p1
+    if abs(y0 - y1) <= tol and abs(x0 - x1) > tol:
+        hraw.append({"y": (y0 + y1) / 2, "x0": min(x0, x1), "x1": max(x0, x1)})
+    elif abs(x0 - x1) <= tol and abs(y0 - y1) > tol:
+        vraw.append({"x": (x0 + x1) / 2, "y0": min(y0, y1), "y1": max(y0, y1)})
+
 NUM = r"[-+]?\d*\.?\d+"
 SEG = re.compile(rf"({NUM})\s+({NUM})\s+m\s+({NUM})\s+({NUM})\s+l\s+S")
 RECT = re.compile(rf"({NUM})\s+({NUM})\s+({NUM})\s+({NUM})\s+re\s+[SfF]")
