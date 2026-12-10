@@ -145,7 +145,7 @@ python run.py --pdf paper.pdf --out output --work work --case-id demo
 | `gaps` | 字符串数组，每条对应具体页、比例或页集；无文字层页、栏序未验证、中文提示这类版面边界**不压 `status`** |
 | `checks` | 固定项：`页覆盖` `表格列数一致` `有正文` `页眉页脚已剔除` `公式原文保真` `表格单元归属` `正文区外的块` `区块均有依据`；条件项：`章节标题缺失` `跨页断句`。各带 `ok` 与 `detail` |
 | `规则命中` | 块角色计数、每页判定的栏数、表格网格行列、borrow 实测/推算框数、规则说明 |
-| `output_contract` | 键取自 `case.json`；值是解析出的真实内容（标题、章节、表、公式、样本框、gaps），不是文件名字符串 |
+| `output_contract` | 键取自 `case.json`；每个键给**摘要 + 指针**：解析结果给页数/标题/作者/章节/表/公式/图/脚注/段/参考文献条数，表格给 `{no, page, n_rows, n_cols, path}`。全文在同名字段与 `parsed.md`，不再整份内嵌（600 KB 的 result.json 评审读不动） |
 | `output_contract_echo` | 每键 `{status: full 或 partial, source}` |
 
 平台字段映射：`run.py` 按平台字段名精确匹配，命中即装真实内容。
@@ -162,7 +162,7 @@ python run.py --pdf paper.pdf --out output --work work --case-id demo
 
 - 无 OCR：扫描页只记 `gaps`，不调外部识别。
 - 图片型表格与跨页续表不合并；合并单元格按最小网格输出，不推断跨行跨列；不做上下标还原，不转 LaTeX。
-- 只有表题、没有网格线的表（booktabs 等无线表）：无线表（只有表题、没有矢量线）：用 `chunks` 引擎的逐格坐标重建（右缘取短格 95 分位、整行 >70 字符截断、正文味格与填充率门槛）——同一 y（±3pt）的段归一行，列数取各行格数的众数，行内按 x 排序入列；重建后过三道门槛（填充率 ≥0.5、单字符碎片 ≤15%、2 列且行数 >12 判为双栏正文），过不了就退回只记表题（`why=table:caption_only`）。
+- 只有表题、没有网格线的表（booktabs 等无线表）：先用 `chunks` 引擎的逐格坐标重建（右缘取短格 95 分位、整行 >70 字符截断、正文味格与填充率门槛；同一 y ±3pt 的段归一行，列数取各行格数的众数）；过不了三道门槛（填充率 ≥0.5、单字符碎片 ≤15%、2 列且行数 >12 判为双栏正文）时，改用 layout 模式的空格版式把这段整段抄进 `tables/tableN.md`（固定宽度 text 块，**不做单元格合并**），正文留一行指针 `〔表 第 N 页｜tables/tableN.md｜无线表，按版面整段保留〕`，并把这段文字对应的块标 `table_text` 不再进正文。这条只在表题横跨 ≥60% 页宽时启用：双栏页上表只占一栏时，layout 每一行会把另一栏正文一起带进来。两样都不成时退回只记表题（`why=table:caption_only`）。
 - 乱码率高（`stats.mojibake_ratio > 2%`）时状态降为 `partial`；样本可用 `python examples/make_garble.py --src <PDF> --out <乱码 PDF>` 现场造（把字体 /ToUnicode 全映射到 U+FFFD）。
 - 公式结构：用 `chunks` 引擎按「行」对齐公式文本，上下标按字号与基线偏移挂到最近的同向主段上；`formulas[].inline` 是带 `^{}`/`_{}` 的渲染串，`original` 保留原文。多行分式/根号仍可能挂错，产物里两者都留，不猜。
 - 旋转文字（页边页码、水印）：解析库（pypdf layout 模式）不提取，只把警告写进 `gaps`，不补猜。
@@ -217,7 +217,7 @@ python -c "import json;r=json.load(open('o/result.json',encoding='utf-8'));print
 3. `checks["页覆盖"].ok` 为 true，即 `parsed_pages` 等于 `n_pages`。
 4. `checks["表格列数一致"].ok` 为 true，即每张表各行等宽。
 5. `stats["mojibake_ratio"]` ≤ 0.02。
-6. `output_contract` 的键数等于 `case.json` 的键数，且值里能看到标题/章节/样本框。
+6. `output_contract` 的键数等于 `case.json` 的键数，且每个键都给摘要并指到实际产物（标题/章节数/表格文件路径）。
 7. 抽 3 条 `blocks[].bbox` 与原文对照：未标 `bbox_est` 的应当落在正文列内；标了的按推算框对待。
 8. 第 5.1 节两条条件项：有就必在 `checks` 与 `gaps` 里出现并带页码与原文片段，没有就两条都不出现
    （`stats.heading_missing` 与 `stats.cross_page_splits` 同时为 0）。
