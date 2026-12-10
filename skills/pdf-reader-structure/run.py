@@ -2025,6 +2025,57 @@ def main(argv: list[str] | None = None) -> int:
                           "size_ratio": round((b.get("size") or _bs) / _bs, 2),
                           "bbox": b["bbox"], "referenced_in_body": None,
                           "why": "footnote:symbol_small"})
+    # 数字脚注：页底、1–2 位数字紧跟大写字母起头的块（「4To illustrate why…」）。
+    # layout 引擎把这类行的字号记成正文大小，所以判据用位置 + 起头形状，不靠字号。
+    _fn_num = re.compile(r"^\d{1,2}(?=[A-Z\u4e00-\u9fff])")
+    _ch_cache: dict = {}
+
+    def _chunk_y(pg: int, text: str):
+        """块 bbox 常被回填成段落框，位置不可信；用 chunks 里同文本段的 y 代替。"""
+        if pg not in _ch_cache:
+            _ch_cache.update(_page_chunks(parser, pdf, [pg]))
+        key = re.sub(r"\s+", "", re.sub(r"^\d{1,2}", "", text or ""))[:24]
+        if not key:
+            return None
+        for c in _ch_cache.get(pg) or []:
+            if key in re.sub(r"\s+", "", c.get("text") or ""):
+                return float(c["bbox"][1])
+        return None
+
+    _seen_fn: set = set()
+    for idx, b in enumerate(blocks):
+        if b.get("role") != "body":
+            continue
+        _t = (b.get("text") or "").strip()
+        if len(_t) < 20 or not _fn_num.match(_t):
+            continue
+        _ph = float((pages[b["page"] - 1].get("height") if pages else 0) or 792.0)
+        _y = _chunk_y(b["page"], _t)
+        if _y is None:
+            _y = float(b["bbox"][1])
+        if _y > 0.15 * _ph:
+            continue
+        # 脚注第二行常被切成独立块：本行没以句号收尾时，把紧跟的正文续行并进来
+        if not _t.endswith((".", "。", "!", "?", "！", "？")) and idx + 1 < len(blocks):
+            _nxt = blocks[idx + 1]
+            _nt = (_nxt.get("text") or "").strip()
+            if (_nxt.get("role") == "body" and _nxt.get("page") == b["page"]
+                    and len(_nt) >= 15 and _nt[:1].islower()
+                    and (_nxt.get("text") or "").strip()[:1].islower()):
+                b["text"] = (_t + " " + _nt).strip()
+                _nxt["role"] = "footnote"
+                _nxt["why"] = "footnote:digit_bottom_cont"
+                _seen_fn.add(id(_nxt))
+        if id(b) in _seen_fn:
+            continue
+        b["role"] = "footnote"
+        b["why"] = "footnote:digit_bottom"
+        notes.append({"page": b["page"], "text": b["text"],
+                      "marker": (_fn_num.match(_t).group(0) if _fn_num.match(_t) else _t[:1]),
+                      "size": b.get("size"),
+                      "size_ratio": round((b.get("size") or _bs) / _bs, 2),
+                      "bbox": b["bbox"], "referenced_in_body": None,
+                      "why": "footnote:digit_bottom"})
     extra = _supplement_extra(pdf, blocks)
     sections = build_sections(pages)
     # 判断分离·取证 + 判断：块与版面假设先成事实，判断段只判投影一致/需改/未定
