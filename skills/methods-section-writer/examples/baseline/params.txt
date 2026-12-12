@@ -1,0 +1,40 @@
+名称	取值	单位	作用对象	来源	是否写入正文
+优化器 optimizer	AdamW	—	参数更新方式	config.yaml:5	是
+学习率 lr	3e-4	无量纲	编码器全部可训练参数	config.yaml:1	是
+权重衰减 weight_decay	0.01	无量纲	AdamW 正则项	config.yaml:6	是
+批大小 batch_size	64	样本/次	训练数据加载（全局或单卡口径未注明）	config.yaml:2	是
+训练轮数 epochs	12	epoch	训练阶段上限	config.yaml:3	是
+早停耐心值	3	轮	训练提前终止判断	materials.md:11	是
+随机种子 seed	42	无量纲	数据划分、初始化与训练	config.yaml:4	是
+重复次数 num_runs	3	次	全部实验	config.yaml:19	是
+结果报告格式	mean±std	—	结果报告	README.md:7	是
+评价指标 metric	accuracy	—	验证集与测试集	config.yaml:20	是
+数据集 dataset	PubMedQA	—	训练、验证与测试	config.yaml:10	是
+数据集版本 version	2.1	—	数据集	config.yaml:11	是
+样本总数 n_samples	211269	条	数据集整体	config.yaml:12	是
+划分比例 split	8:1:1	比例	train/val/test	config.yaml:14	是
+划分方式 split_method	stratified	—	数据划分	config.yaml:15	是
+训练集规模 train	169015	条	train 子集	config.yaml:16	是
+验证集规模 val	21127	条	val 子集	config.yaml:17	是
+测试集规模 test	21127	条	test 子集	config.yaml:18	是
+文本预处理	lowercase + SentencePiece	—	输入文本	config.yaml:13	是
+词表大小	32k	token	分词器	config.yaml:13	是
+验证集用途	早停与模型选择	—	val 子集	materials.md:6	是
+硬件 hardware	4xA100	卡	训练与评测设备	config.yaml:7	是
+Python 版本	3.11	—	运行环境	config.yaml:9	是
+torch 版本	2.1.0	—	运行环境	config.yaml:8	是
+CUDA 版本	11.8	—	运行环境	README.md:4	是
+transformers 版本	4.38.2	—	运行环境	requirements.txt:3	是
+datasets 版本	2.18.0	—	运行环境	requirements.txt:4	是
+代码版本	9f3c1a2	—	全部实验	README.md:3	是
+训练命令	python train.py --config config.yaml --seed 42	—	复现入口	README.md:5	是
+数据获取地址	https://huggingface.co/datasets/qiaojin/PubMedQA	—	数据获取	README.md:6	是
+对照基线模型	BERT-base	—	对照实验	materials.md:5	是
+基线版本	v1.2	—	对照实验	materials.md:5	是
+基线训练预算	同预算训练	—	对照实验（口径未量化）	materials.md:5	是
+日志-训练开始时间	2026-01-01 10:00	时间戳	运行记录	materials.md:16	是
+日志-第 12 个 epoch 结束时间	2026-01-01 18:22	时间戳	运行记录	materials.md:17	是
+日志-验证集 accuracy	0.872	无量纲	验证集（第 12 个 epoch）	materials.md:17	是
+torch 版本（依赖清单复述）	2.1.0	—	运行环境	requirements.txt:2	否（与 config.yaml:8 重复，正文只引一次）
+Python 版本（README 复述）	3.11	—	运行环境	README.md:4	否（与 config.yaml:9 重复）
+训练轮数（材料正文复述）	12	epoch	训练阶段	materials.md:11	否（与 config.yaml:3 重复）

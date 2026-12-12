@@ -1,0 +1,60 @@
+正文片段	数值或论断	来源	材料原文行
+输入是 PubMedQA v2.1 的原始 JSON 标注	数据集 PubMedQA v2.1；步骤一输入为原始 JSON 标注	materials.md:10	1. 数据准备：读取 PubMedQA v2.1 原始标注（输入：原始 JSON 标注；输出：train/val/test 三个子集）
+按 stratified（分层）方式以 8:1:1 划分	划分比例 8:1:1	config.yaml:14	split: 8:1:1
+按 stratified（分层）方式以 8:1:1 划分	划分方式为分层（stratified）	config.yaml:15	split_method: stratified
+文本侧统一做 lowercase 与 SentencePiece 分词，词表大小 32k	预处理 lowercase + SentencePiece，词表 32k	config.yaml:13	preprocess: lowercase + SentencePiece (32k)
+规模分别为训练集 169015 条	训练集 169015 条	config.yaml:16	train: 169015
+验证集 21127 条	验证集 21127 条（划分规模）	config.yaml:17	val: 21127
+测试集 21127 条	测试集 21127 条（划分规模）	config.yaml:18	test: 21127
+应等于样本总数 211269	样本总数 211269 条	config.yaml:12	n_samples: 211269
+169015 + 21127 + 21127 = 211269	三子集之和等于样本总数，划分与总数自洽	推导（config.yaml:12、config.yaml:16、config.yaml:17、config.yaml:18）	n_samples: 211269；train: 169015；val: 21127；test: 21127
+211269 × 0.8 = 169015.2，211269 × 0.1 = 21126.9	按 8:1:1 比例复核并取整后与三个子集规模一致	推导（config.yaml:12、config.yaml:14、config.yaml:16、config.yaml:17、config.yaml:18）	n_samples: 211269；split: 8:1:1；train: 169015；val: 21127；test: 21127
+共 12 个 epoch	训练 12 个 epoch	config.yaml:3	epochs: 12
+优化器 AdamW	优化器 AdamW	config.yaml:5	optimizer: AdamW
+学习率 3e-4	学习率 3e-4	config.yaml:1	lr: 3e-4
+权重衰减 0.01	权重衰减 0.01	config.yaml:6	weight_decay: 0.01
+批大小 64	批大小 64	config.yaml:2	batch_size: 64
+验证集 accuracy 连续 3 轮不升则早停	早停判断条件：验证集 accuracy 连续 3 轮不升	materials.md:11	2. 微调编码器：按配置文件训练 12 个 epoch（输入：train 子集；输出：checkpoint；判断条件：验证集 accuracy 连续 3 轮不升则早停）
+验证集只用于早停与模型选择	验证集用途：早停与模型选择	materials.md:6	重复 3 次取平均。验证集用于早停与模型选择，测试集仅用于最终评测。
+测试集仅用于最终评测	测试集用途：仅用于最终评测	materials.md:6	重复 3 次取平均。验证集用于早停与模型选择，测试集仅用于最终评测。
+输出是 test_acc	步骤三的输出名为 test_acc	materials.md:12	3. 评测：在 test 子集上计算 accuracy（输入：checkpoint 与 test 子集；输出：test_acc）
+在测试集上计算 accuracy	在 test 子集上计算 accuracy	materials.md:12	3. 评测：在 test 子集上计算 accuracy（输入：checkpoint 与 test 子集；输出：test_acc）
+材料声明了这一步的输出名，但没有给出它的取值	材料未给出 test_acc 的取值（Q1）	materials.md:12	3. 评测：在 test 子集上计算 accuracy（输入：checkpoint 与 test 子集；输出：test_acc）
+训练与评测在 4 张 A100 上完成	硬件 4xA100	config.yaml:7	hardware: 4xA100
+训练与评测在 4 张 A100 上完成	材料正文复述 4 张 A100，与 config.yaml:7 一致	materials.md:3	本研究在 4 张 A100 上训练，学习率 3e-4，批大小 64，训练 12 个 epoch。
+Python 3.11	Python 3.11	config.yaml:9	python: 3.11
+torch 2.1.0	torch 2.1.0	config.yaml:8	torch: 2.1.0
+CUDA 11.8	CUDA 11.8	README.md:4	- 运行环境：Python 3.11、torch 2.1.0、CUDA 11.8
+transformers 4.38.2	transformers 4.38.2	requirements.txt:3	transformers==4.38.2
+datasets 2.18.0	datasets 2.18.0	requirements.txt:4	datasets==2.18.0
+代码版本为 9f3c1a2	代码版本 9f3c1a2	README.md:3	- 代码版本：9f3c1a2
+随机种子统一设为 42	随机种子 42	config.yaml:4	seed: 42
+全部实验重复 3 次	重复次数 3	config.yaml:19	num_runs: 3
+按 3 次重复取平均的方式报告	3 次重复取平均	materials.md:6	重复 3 次取平均。验证集用于早停与模型选择，测试集仅用于最终评测。
+报告格式为 mean±std	报告格式 mean±std	README.md:7	- 报告方式：3 次重复取平均（mean±std）
+评价指标为 accuracy	评价指标 accuracy	config.yaml:20	metric: accuracy
+数据获取地址为 https://huggingface.co/datasets/qiaojin/PubMedQA	数据获取地址为 HuggingFace 上的 PubMedQA 页面	README.md:6	- 数据下载：https://huggingface.co/datasets/qiaojin/PubMedQA
+对照基线为 BERT-base	对照基线 BERT-base	materials.md:5	对照基线为 BERT-base，基线版本为 v1.2，同预算训练，评价指标为 accuracy，
+基线版本为 v1.2	基线版本 v1.2	materials.md:5	对照基线为 BERT-base，基线版本为 v1.2，同预算训练，评价指标为 accuracy，
+与本文方法同预算训练	同预算训练，未量化为具体预算口径	materials.md:5	对照基线为 BERT-base，基线版本为 v1.2，同预算训练，评价指标为 accuracy，
+批大小 64 是全局批大小还是单卡批大小	材料只给 batch_size，未注明全局/单卡口径（Q2）	推导（config.yaml:2）	batch_size: 64
+A100 的显存规格、卡间互联方式与并行策略	材料只给硬件型号与卡数，未给显存规格与并行策略（Q8）	推导（config.yaml:7）	hardware: 4xA100
+材料没有说明分层所依据的字段	材料只给划分方式，未给分层所依据的字段（Q7）	推导（config.yaml:15）	split_method: stratified
+没有说明划分使用的随机种子是否与训练种子 42 为同一个	材料只有一个 seed，未说明划分与训练是否共用（Q7）	推导（config.yaml:4、config.yaml:15）	seed: 42；split_method: stratified
+3 次重复各自使用的种子序列，以及每次重复是否共用同一份划分	材料只给重复次数与报告格式，未给 3 次重复的种子序列（Q9）	推导（config.yaml:19、README.md:7）	num_runs: 3；- 报告方式：3 次重复取平均（mean±std）
+没有给出标签空间、类别数与类别分布	材料只给数据集名称，未给标签空间与类别分布（Q13）	config.yaml:10	dataset: PubMedQA
+编码器之外的分类头结构与初始化未给出	材料只写到「微调编码器」（Q5）	materials.md:11	2. 微调编码器：按配置文件训练 12 个 epoch（输入：train 子集；输出：checkpoint；判断条件：验证集 accuracy 连续 3 轮不升则早停）
+没有说明触发早停后是否回滚到验证集最优的那个 epoch	材料未给早停回滚策略（Q6）	materials.md:11	2. 微调编码器：按配置文件训练 12 个 epoch（输入：train 子集；输出：checkpoint；判断条件：验证集 accuracy 连续 3 轮不升则早停）
+2026-01-01 10:00 开始训练	日志起点 2026-01-01 10:00 start training	materials.md:16	- 2026-01-01 10:00 start training
+2026-01-01 18:22 第 12 个 epoch 结束	日志终点 2026-01-01 18:22，epoch 12 结束	materials.md:17	- 2026-01-01 18:22 epoch 12 done, val_acc=0.872
+验证集 accuracy 为 0.872	第 12 个 epoch 的 val_acc=0.872	materials.md:17	- 2026-01-01 18:22 epoch 12 done, val_acc=0.872
+该次运行的训练耗时约 8 小时 22 分	10:00 到 18:22 相减得 8 小时 22 分；日志无时区（Q14）	推导（materials.md:16、materials.md:17）	- 2026-01-01 10:00 start training；- 2026-01-01 18:22 epoch 12 done, val_acc=0.872
+走到了配置的 12 个 epoch 上限	该次运行完成第 12 个 epoch，早停未在之前触发	推导（materials.md:11、materials.md:17）	2. 微调编码器：按配置文件训练 12 个 epoch（输入：train 子集；输出：checkpoint；判断条件：验证集 accuracy 连续 3 轮不升则早停）；- 2026-01-01 18:22 epoch 12 done, val_acc=0.872
+验证集 accuracy 在该次运行中至少每 3 轮出现过一次提升	由「走满 12 轮」与「连续 3 轮不升即早停」反推：不存在连续 3 轮无提升	推导（materials.md:11、materials.md:17）	2. 微调编码器：按配置文件训练 12 个 epoch（输入：train 子集；输出：checkpoint；判断条件：验证集 accuracy 连续 3 轮不升则早停）；- 2026-01-01 18:22 epoch 12 done, val_acc=0.872
+另外 2 次重复的日志、3 次结果的均值与离散度均未提供	num_runs=3，但材料只有 1 次运行的日志，另 2 次缺失	推导（config.yaml:19、materials.md:16、materials.md:17）	num_runs: 3；- 2026-01-01 10:00 start training；- 2026-01-01 18:22 epoch 12 done, val_acc=0.872
+执行训练命令：python train.py --config config.yaml --seed 42	训练命令原文	README.md:5	- 训练命令：python train.py --config config.yaml --seed 42
+获取数据：https://huggingface.co/datasets/qiaojin/PubMedQA	数据获取地址原文	README.md:6	- 数据下载：https://huggingface.co/datasets/qiaojin/PubMedQA
+下表列出材料无法支撑的 14 项	3.9 节表格共 14 行，逐行计数与正文声明一致	推导（methods_section.md:96-109 表格行计数）	methods_section.md:96-109 共 14 行（Q1…Q14）
+9f3c1a2 为 7 位短哈希	代码版本号为 7 个字符的短哈希，不足以唯一定位仓库	推导（README.md:3）	- 代码版本：9f3c1a2
+首行均自述为示例材料、非正式案例结果	README.md 自述为示例材料、非正式案例结果	README.md:1	# 运行说明（示例材料，非正式案例结果）
+首行均自述为示例材料、非正式案例结果	requirements.txt 自述数值与版本为示例	requirements.txt:1	# 示例材料：依赖清单（数值与版本为示例，不是正式案例结果）

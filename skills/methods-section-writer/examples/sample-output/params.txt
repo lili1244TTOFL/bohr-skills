@@ -1,0 +1,63 @@
+名称	取值	单位	作用对象	来源	写入正文
+lr	3e-4	-	训练优化	config.yaml:1	是
+batch_size	64	条/批	训练	config.yaml:2	是
+epochs	12	轮	训练	config.yaml:3	是
+seed	42	-	划分与训练	config.yaml:4	是
+optimizer	AdamW	-	训练优化	config.yaml:5	是
+weight_decay	0.01	-	训练优化	config.yaml:6	是
+hardware	4xA100	-	运行环境	config.yaml:7	是
+torch	2.1.0	版本号	运行环境	config.yaml:8	是
+python	3.11	版本号	运行环境	config.yaml:9	是
+dataset	PubMedQA	-	数据	config.yaml:10	是
+version	2.1	版本号	数据	config.yaml:11	是
+n_samples	211269	条	数据	config.yaml:12	是
+preprocess	lowercase + SentencePiece (32k)	-	数据预处理	config.yaml:13	是
+split	8:1:1	比例	数据划分	config.yaml:14	是
+split_method	stratified	-	数据划分	config.yaml:15	是
+train	169015	条	数据划分	config.yaml:16	是
+val	21127	条	数据划分	config.yaml:17	是
+test	21127	条	数据划分	config.yaml:18	是
+num_runs	3	次	评测	config.yaml:19	是
+metric	accuracy	-	评测	config.yaml:20	是
+卡数	4	张	运行环境	config.yaml:7	是
+GPU 型号	A100	-	运行环境	config.yaml:7	是
+小写化	lowercase	-	数据预处理	config.yaml:13	是
+子词分词器	SentencePiece	-	数据预处理	config.yaml:13	是
+分词词表规模	32k	词	数据预处理	config.yaml:13	是
+划分比例（train 部分）	8	份	数据划分	config.yaml:14	是
+划分比例（val 与 test 各）	1	份	数据划分	config.yaml:14	是
+代码版本	9f3c1a2	-	代码	README.md:3	是
+CUDA	11.8	版本号	运行环境	README.md:4	是
+训练命令	python train.py --config config.yaml --seed 42	-	复现	README.md:5	是
+训练入口脚本	train.py	-	复现	README.md:5	是
+命令行种子	--seed 42	-	复现	README.md:5	是
+数据下载	https://huggingface.co/datasets/qiaojin/PubMedQA	-	数据	README.md:6	是
+报告方式	mean±std	-	评测	README.md:7	是
+重复次数（报告口径）	3	次	评测	README.md:7	是
+依赖清单文件	requirements.txt	-	运行环境	README.md:9	是
+依赖 torch	torch==2.1.0	版本号	运行环境	requirements.txt:2	是
+依赖 transformers	transformers==4.38.2	版本号	运行环境	requirements.txt:3	是
+依赖 datasets	datasets==2.18.0	版本号	运行环境	requirements.txt:4	是
+对照基线	BERT-base	-	对照实验	materials.md:5	是
+基线版本	v1.2	版本号	对照实验	materials.md:5	是
+基线预算	同预算训练	-	对照实验	materials.md:5	是
+早停耐心	3	轮	训练	materials.md:11	是
+早停监控指标	accuracy	-	训练	materials.md:11	是
+验证集用途	验证集用于早停与模型选择	-	训练	materials.md:6	是
+测试集用途	测试集仅用于最终评测	-	评测	materials.md:6	是
+原始标注格式	JSON	-	数据	materials.md:10	是
+学习率（流程写法）	3e-4	-	与 config.yaml:1 交叉核对	materials.md:3	是
+批大小（流程写法）	64	条/批	与 config.yaml:2 交叉核对	materials.md:3	是
+训练轮数（流程写法）	12	轮	与 config.yaml:3 交叉核对	materials.md:3	是
+硬件（流程原文）	4 张 A100	-	与 config.yaml:7 交叉核对	materials.md:3	是
+数据集版本（流程写法）	v2.1	版本号	与 config.yaml:11 交叉核对	materials.md:4	是
+样本总数（流程写法）	211269	条	与 config.yaml:12 交叉核对	materials.md:4	是
+划分比例（流程写法）	8:1:1	比例	与 config.yaml:14 交叉核对	materials.md:4	是
+随机种子（流程写法）	42	-	与 config.yaml:4 交叉核对	materials.md:4	是
+编码器写法（流程原句）	微调编码器	-	模型	materials.md:11	是
+早停条件（流程原句）	验证集 accuracy 连续 3 轮不升则早停	轮	训练	materials.md:11	是
+评测输出名	test_acc	-	评测	materials.md:12	是
+评测对象	test 子集	-	评测	materials.md:12	是
+原始标注输入	原始 JSON 标注	-	数据	materials.md:10	是
+基线评价指标	accuracy	-	对照实验	materials.md:5	是
+基线重复口径	3 次取平均	次	对照实验	materials.md:6	是

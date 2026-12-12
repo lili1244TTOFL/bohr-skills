@@ -1,0 +1,10 @@
+skill: ../SKILL.md
+version: "1.0.0"
+install: 无需安装；Python 3.9+，无第三方依赖（inventory/probe 只用标准库）
+source: 随 Skill 附带，无外部下载
+conditions: 材料为可读文本（md/txt/yaml/json/ini/tsv/csv/log）；PDF/DOCX 需先转文本
+resources:
+  - ../SKILL.md
+  - ../tools/inventory.py
+  - ../tools/probe.py
+  - ../examples/call.md
