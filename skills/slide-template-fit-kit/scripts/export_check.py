@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import re
 import shutil
 import subprocess
@@ -54,7 +55,10 @@ def _png_info(path):
             if im.format != "PNG":
                 return None
             im.load()
-            return im.size
+            rgba = im.convert("RGBA")
+            white = Image.new("RGBA", im.size, "white")
+            white.alpha_composite(rgba)
+            return im.size, all(lo == hi for lo, hi in white.getextrema()), hashlib.sha256(white.tobytes()).digest()
     except Exception:
         return None
 
@@ -65,6 +69,7 @@ def main(argv=None):
     ap.add_argument("--export-dir", required=True)
     ap.add_argument("--out", default=None)
     ap.add_argument("--expect-slides", type=int, default=None)
+    ap.add_argument("--require-pdf", action="store_true")
     args = ap.parse_args(argv)
     pptx_path = Path(args.pptx)
     export_dir = Path(args.export_dir)
@@ -103,7 +108,7 @@ def main(argv=None):
     pdf_info = None
     fonts_info = {"fonts": [], "method": None}
     if not pdfs:
-        warn("no_pdf", "no exported PDF found under export dir")
+        (err if args.require_pdf else warn)("no_pdf", "no exported PDF found under export dir")
     else:
         pdf = pdfs[0]
         try:
@@ -121,8 +126,18 @@ def main(argv=None):
 
     png_info = []
     sizes = set()
+    seen_pages = {}
     for p in pngs:
-        sz = _png_info(p)
+        decoded = _png_info(p)
+        sz = decoded[0] if decoded else None
+        if decoded:
+            _, blank, digest = decoded
+            if blank:
+                err("png_blank", f"{p.name} has no visible detail")
+            key = (sz, digest)
+            if key in seen_pages:
+                warn("png_duplicate", f"{p.name} matches {seen_pages[key]}; confirm intentional repetition")
+            seen_pages[key] = p.name
         if not sz:
             err("png_decode", f"Cannot decode {p.name} as PNG. Check Pillow and re-export.")
         png_info.append({"path": str(p), "size": sz, "bytes": p.stat().st_size})

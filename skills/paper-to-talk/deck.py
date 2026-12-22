@@ -39,7 +39,11 @@ def inventory(path):
                     geometry=[dict(a.attrib) for a in x(s,'./p:spPr/a:xfrm/* | ./p:xfrm/*')],
                     paragraphs=[''.join(x(a,'.//a:t/text()')) for a in x(s,'.//a:p')],
                     table=[len(x(a,'./a:tc')) for a in x(s,'.//a:tr')]))
-            out.append(dict(page=i,part=p,layout=layout,notes=n,slots=items))
+            note_lines = []
+            if n:
+                paragraphs = x(read(z,n), './/p:sp[p:nvSpPr/p:nvPr/p:ph[@type="body"]]/p:txBody/a:p')
+                note_lines = [''.join(x(a,'.//a:t/text()')) for a in paragraphs]
+            out.append(dict(page=i,part=p,layout=layout,notes=n,notes_text=note_lines,slots=items))
     return out
 def replace_text(body,value):
     if not isinstance(value,str) or body is None: raise ValueError('plain text only')
