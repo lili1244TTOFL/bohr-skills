@@ -1,0 +1,42 @@
+{
+  "schema": "series-asset-map/v1",
+  "case_id": "sample-series-01",
+  "provenance": "Locally authored sample case; not from the public task dataset.",
+  "assets": [
+    {
+      "id": "mitochondria",
+      "source": "assets/mitochondria.svg",
+      "kind": "svg",
+      "semantic": "mitochondria",
+      "recolor": "monochrome",
+      "tint": "primary",
+      "used_in": [
+        {"figure": "fig_a", "count": 2, "source_ref": "figures/fig_a.svg#mito1;figures/fig_a.svg#mito2"},
+        {"figure": "fig_b", "count": 1, "source_ref": "figures/fig_b.svg#mito3"},
+        {"figure": "fig_c", "count": 2, "source_ref": "case.json:figures[2]"}
+      ]
+    },
+    {
+      "id": "nucleus",
+      "source": "assets/nucleus.svg",
+      "kind": "svg",
+      "semantic": "nucleus",
+      "recolor": "monochrome",
+      "tint": "primary",
+      "used_in": [
+        {"figure": "fig_a", "count": 1, "source_ref": "figures/fig_a.svg#nucleus1"},
+        {"figure": "fig_b", "count": 1, "source_ref": "figures/fig_b.svg#nucleus2"},
+        {"figure": "fig_c", "count": 1, "source_ref": "case.json:figures[2]"}
+      ]
+    }
+  ],
+  "object_to_asset": [
+    {"object": "mitochondria", "asset_id": "mitochondria", "rule": "Reuse the same vector asset in all three figures; preserve per-figure count."},
+    {"object": "nucleus", "asset_id": "nucleus", "rule": "Reuse the same vector asset in all three figures; preserve per-figure count."}
+  ],
+  "usage_rules": [
+    "Match semantic object to asset id; do not substitute a different biological object.",
+    "Use the same asset and recolor treatment across the series.",
+    "Counts in used_in are checked against data-asset-id occurrences in the rendered SVG."
+  ]
+}

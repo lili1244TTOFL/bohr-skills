@@ -1,0 +1,43 @@
+{
+  "case_id": "example-ppt-01",
+  "mode": "build",
+  "template": "template.pptx",
+  "output": "talk.pptx",
+  "case_constraints": {
+    "slide_count": 4,
+    "time_sec": 180,
+    "audience": "research seminar",
+    "language": "zh",
+    "require_notes": true
+  },
+  "slides": [
+    {
+      "layout": "标题幻灯片",
+      "title": "示例研究：问题与结论",
+      "body": ["副标题：方法一句话", "报告人：示例"],
+      "notes": "开场：说明研究问题与汇报目标。"
+    },
+    {
+      "layout": "标题和内容",
+      "title": "方法与证据",
+      "body": ["要点一", "要点二", "要点三"],
+      "notes": "解释方法与证据范围。"
+    },
+    {
+      "layout": "图片与标题",
+      "title": "关键结果",
+      "placeholders": {"2": ["图注：比较对象与单位", "结论一句话"]},
+      "images": [{"path": "figures/result.png", "placeholder": "1", "fit": "contain"}],
+      "notes": "看图说明关键比较与不确定性。"
+    },
+    {
+      "layout": "仅标题",
+      "title": "结论与限制",
+      "tables": [
+        {"rows": [["指标", "数值", "单位"], ["示例指标", "0.82", "-"]], "box_in": [0.8, 1.8, 7.5, 2.2], "font_size_pt": 16}
+      ],
+      "notes": "总结结论、限制与建议。"
+    }
+  ],
+  "limits": ["example only; not a platform case"]
+}

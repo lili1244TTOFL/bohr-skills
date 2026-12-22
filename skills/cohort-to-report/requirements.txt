@@ -1,0 +1,6 @@
+# CPython 3.10+, standard library sqlite3
+numpy>=1.26
+pandas>=2.0
+scipy>=1.11
+matplotlib>=3.7
+# Optional for xlsx only: openpyxl>=3.1.5

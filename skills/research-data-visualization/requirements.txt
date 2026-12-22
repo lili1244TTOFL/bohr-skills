@@ -1,0 +1,10 @@
+# Python 3.10+ (locally tested on Python 3.12.14)
+# Core plotting and audit dependencies; no network calls are made by the Skill.
+matplotlib>=3.7
+numpy>=1.24
+pandas>=2.0
+scipy>=1.10
+# Optional: only needed when the input is an .xlsx workbook.
+openpyxl>=3.1
+# Optional: PDF text extraction for audit.py numbers --pdf.
+pypdf>=3.0

@@ -1,0 +1,117 @@
+{
+  "schema": "series-figure-plan/v1",
+  "case_id": "sample-series-01",
+  "style_path": "style.json",
+  "asset_map_path": "asset_map.json",
+  "outputs": {"style": "style.json", "asset_map": "asset_map.json"},
+  "png_scale": 2,
+  "figures": [
+    {
+      "id": "fig_a",
+      "title": "Cell overview",
+      "mode": "normalize",
+      "source": "figures/fig_a.svg",
+      "output_svg": "figures/fig_a_unified.svg",
+      "output_png": "figures/fig_a_unified.png",
+      "content_manifest": {
+        "required_texts": [
+          {"text": "Cell overview", "role": "title", "source_ref": "figures/fig_a.svg#title"},
+          {"text": "Nucleus", "role": "label", "source_ref": "figures/fig_a.svg#lbl-nucleus"},
+          {"text": "Mitochondria", "role": "label", "source_ref": "figures/fig_a.svg#lbl-mito"},
+          {"text": "2.5 μm", "role": "unit", "source_ref": "figures/fig_a.svg#lbl-unit"}
+        ],
+        "required_counts": {
+          "nodes": {"expected": 3, "selector": "[data-count-key=node]", "source_ref": "figures/fig_a.svg"}
+        },
+        "orientation": "left-to-right",
+        "source_ref": "figures/fig_a.svg"
+      },
+      "normalize": {
+        "class_map": {
+          "old-panel": "panel",
+          "old-title": "title",
+          "old-label": "label",
+          "old-unit": "unit",
+          "old-node": "node",
+          "old-axis": "axis",
+          "old-grid": "grid"
+        },
+        "asset_replacements": [
+          {"match": {"id": "nucleus1"}, "asset_id": "nucleus"},
+          {"match": {"id": "mito1"}, "asset_id": "mitochondria"},
+          {"match": {"id": "mito2"}, "asset_id": "mitochondria"}
+        ]
+      }
+    },
+    {
+      "id": "fig_b",
+      "title": "Cell detail",
+      "mode": "normalize",
+      "source": "figures/fig_b.svg",
+      "output_svg": "figures/fig_b_unified.svg",
+      "output_png": "figures/fig_b_unified.png",
+      "content_manifest": {
+        "required_texts": [
+          {"text": "Cell detail", "role": "title", "source_ref": "figures/fig_b.svg#title"},
+          {"text": "Nucleus", "role": "label", "source_ref": "figures/fig_b.svg#lbl-nucleus"},
+          {"text": "Mitochondria", "role": "label", "source_ref": "figures/fig_b.svg#lbl-mito"},
+          {"text": "5 μm", "role": "unit", "source_ref": "figures/fig_b.svg#lbl-unit"}
+        ],
+        "required_counts": {
+          "nodes": {"expected": 2, "selector": "[data-count-key=node]", "source_ref": "figures/fig_b.svg"}
+        },
+        "orientation": "left-to-right",
+        "source_ref": "figures/fig_b.svg"
+      },
+      "normalize": {
+        "class_map": {
+          "old-panel": "panel",
+          "old-title": "title",
+          "old-label": "label",
+          "old-unit": "unit",
+          "old-node": "node",
+          "old-axis": "axis",
+          "old-grid": "grid"
+        },
+        "asset_replacements": [
+          {"match": {"id": "nucleus2"}, "asset_id": "nucleus"},
+          {"match": {"id": "mito3"}, "asset_id": "mitochondria"}
+        ]
+      }
+    },
+    {
+      "id": "fig_c",
+      "title": "New figure from confirmed style",
+      "mode": "compose",
+      "output_svg": "figures/fig_c_new.svg",
+      "output_png": "figures/fig_c_new.png",
+      "content_manifest": {
+        "required_texts": [
+          {"text": "New figure", "role": "title", "source_ref": "case.json:figures[2]"},
+          {"text": "Nucleus", "role": "label", "source_ref": "case.json:figures[2]"},
+          {"text": "Mitochondria", "role": "label", "source_ref": "case.json:figures[2]"},
+          {"text": "2.5 μm", "role": "unit", "source_ref": "case.json:figures[2]"}
+        ],
+        "required_counts": {
+          "nodes": {"expected": 3, "selector": "[data-count-key=node]", "source_ref": "case.json:figures[2]"}
+        },
+        "orientation": "left-to-right",
+        "source_ref": "case.json:figures[2]"
+      },
+      "compose": {
+        "canvas": {"width": 640, "height": 360},
+        "background": "background",
+        "elements": [
+          {"type": "panel", "class": "panel", "x": 0, "y": 0, "width": 640, "height": 360},
+          {"type": "text", "class": "title", "x": 320, "y": 36, "text": "New figure", "source_ref": "case.json:figures[2]"},
+          {"type": "image", "asset_id": "nucleus", "x": 170, "y": 110, "width": 100, "height": 100, "count_key": "node", "source_ref": "case.json:figures[2]"},
+          {"type": "text", "class": "label", "x": 220, "y": 245, "text": "Nucleus", "source_ref": "case.json:figures[2]"},
+          {"type": "image", "asset_id": "mitochondria", "x": 360, "y": 110, "width": 120, "height": 60, "count_key": "node", "source_ref": "case.json:figures[2]"},
+          {"type": "image", "asset_id": "mitochondria", "x": 360, "y": 220, "width": 120, "height": 60, "count_key": "node", "source_ref": "case.json:figures[2]"},
+          {"type": "text", "class": "label", "x": 420, "y": 210, "text": "Mitochondria", "source_ref": "case.json:figures[2]"},
+          {"type": "text", "class": "unit", "x": 600, "y": 330, "text": "2.5 μm", "source_ref": "case.json:figures[2]"}
+        ]
+      }
+    }
+  ]
+}

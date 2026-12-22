@@ -1,0 +1,33 @@
+{
+  "fields": {
+    "figures": {
+      "value": [
+        "figures/fig_a_unified.svg",
+        "figures/fig_a_unified.png",
+        "figures/fig_b_unified.svg",
+        "figures/fig_b_unified.png",
+        "figures/fig_c_new.svg",
+        "figures/fig_c_new.png"
+      ],
+      "artifacts": [
+        "figures/fig_a_unified.svg",
+        "figures/fig_a_unified.png",
+        "figures/fig_b_unified.svg",
+        "figures/fig_b_unified.png",
+        "figures/fig_c_new.svg",
+        "figures/fig_c_new.png"
+      ],
+      "status": "full"
+    },
+    "asset_mapping": {
+      "value": "asset_map.json",
+      "artifacts": ["asset_map.json"],
+      "status": "full"
+    },
+    "style_config": {
+      "value": "style.json",
+      "artifacts": ["style.json"],
+      "status": "full"
+    }
+  }
+}

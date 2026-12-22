@@ -1,0 +1,6 @@
+{
+  "changes": [
+    {"slide": 1, "change": "新建封面", "reason": "套用模板封面版式"},
+    {"slide": 2, "change": "长段落改为三条要点", "reason": "占位符容量不足", "before": "…", "after": "…"}
+  ]
+}

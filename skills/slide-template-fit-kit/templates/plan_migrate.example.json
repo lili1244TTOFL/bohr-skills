@@ -1,0 +1,15 @@
+{
+  "case_id": "example-ppt-migrate-01",
+  "mode": "migrate",
+  "template": "template.pptx",
+  "source_deck": "source.pptx",
+  "output": "talk_migrated.pptx",
+  "case_constraints": {"slide_count": 4, "language": "zh"},
+  "slides": [
+    {"source": 1, "layout": "Seminar A"},
+    {"source": 2, "layout": "Seminar A"},
+    {"source": 3, "layout": "Seminar A"},
+    {"source": 4, "layout": "Seminar A"}
+  ],
+  "limits": ["example only; verify dropped charts/groups with the office API"]
+}

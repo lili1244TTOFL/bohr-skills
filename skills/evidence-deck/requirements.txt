@@ -1,0 +1,5 @@
+# CPython 3.10+; packages from PyPI. Use the available compatible environment.
+python-pptx>=1.0.2,<2
+Pillow>=10
+pypdf>=4,<7
+# Optional programs on PATH for automatic previews: LibreOffice, Poppler pdftoppm

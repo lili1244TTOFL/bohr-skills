@@ -1,0 +1,8 @@
+{
+  "renderer": "LibreOffice 7.x / PowerPoint 16 / office-renderer",
+  "pdf": "preview/talk.pdf",
+  "png": "preview/page-*.png",
+  "font_substitutions": [],
+  "checked_pages": [1, 2, 3, 4],
+  "notes": "逐页查看后未发现截断；字体替换见 font_substitutions"
+}

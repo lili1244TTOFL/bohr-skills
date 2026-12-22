@@ -1,0 +1,13 @@
+{
+  "unit": "slide:<index> layout:<name> | source:<file>#<page/section/figure> | template:<layout>",
+  "items": [
+    {
+      "slide": 1,
+      "claim": "本页主张",
+      "source_ref": "paper.pdf#p3 Fig.2",
+      "template": {"layout": "Seminar A", "master": "slideMaster1.xml"},
+      "status": "ok",
+      "note": "可接受范围或不确定性"
+    }
+  ]
+}

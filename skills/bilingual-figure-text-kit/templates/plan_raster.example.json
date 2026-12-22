@@ -1,0 +1,51 @@
+{
+  "case_id": "sample-g04-raster-01",
+  "target_language": "en",
+  "language_source_ref": "case.json:/target_language",
+  "source_image": "figures/source.png",
+  "output_image": "figures/updated_en.png",
+  "output_type": "png",
+  "canvas": {"width": 900, "height": 520},
+  "fonts": {"family": "Arial", "size": 16, "min_size": 11},
+  "labels": [
+    {
+      "id": "L1",
+      "object": "x-axis label under the first bar",
+      "source_ref": "case.json:/labels/0",
+      "language": "en",
+      "given_texts": ["Temperature (°C)"],
+      "lines": ["Temperature (°C)"],
+      "line_languages": ["en"],
+      "old_text": ["Temprature (C)"],
+      "bbox": [120, 470, 360, 505],
+      "align": "center",
+      "valign": "middle",
+      "font": {"family": "Arial", "size": 14, "min_size": 10},
+      "rotation": 0,
+      "erase": {"mode": "fill"}
+    },
+    {
+      "id": "L2",
+      "object": "legend entry",
+      "source_ref": "case.json:/labels/1",
+      "language": "en",
+      "given_texts": ["Concentration (mg/L)"],
+      "lines": ["Concentration", "(mg/L)"],
+      "line_languages": ["en", "en"],
+      "old_text": ["Concntration (mg/L)"],
+      "bbox": [650, 430, 880, 490],
+      "align": "left",
+      "valign": "middle",
+      "font": {"family": "Arial", "size": 14, "min_size": 10},
+      "rotation": 0,
+      "erase": {"mode": "fill"}
+    }
+  ],
+  "protected_regions": [
+    {"id": "plot_area", "bbox": [70, 40, 620, 420]},
+    {"id": "legend_swatches", "bbox": [650, 60, 880, 380]}
+  ],
+  "label_check_name": "label_check.json",
+  "status": "success",
+  "limits": []
+}

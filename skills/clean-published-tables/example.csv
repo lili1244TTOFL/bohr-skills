@@ -1,0 +1,12 @@
+group,visit,metric,reading,unit,edition
+ a1 ,V1,length,1.250,m,1
+A1,V1,length,125,cm,1
+A1,V1,share,0,%,1
+A1,V2,share,NA,%,2
+B,V1,length,210,cm,1
+B,V1,length,220,cm,1
+B,V1,share,<0.1,%,1
+C,V1,length,50,cm,1
+C,V1,length,8,m,2
+D,V1,length,250,cm,1
+D,V1,share,0.71,ratio,2

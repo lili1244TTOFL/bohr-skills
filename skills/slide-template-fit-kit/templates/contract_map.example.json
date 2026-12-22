@@ -1,0 +1,8 @@
+{
+  "fields": {
+    "editable_pptx": {"value": "talk.pptx", "artifact": "talk.pptx", "status": "full"},
+    "rendered_preview": {"value": "preview/talk.pdf", "artifact": "preview/talk.pdf", "status": "full"},
+    "slide_evidence": {"value": "evidence.json", "artifact": "evidence.json", "status": "full"},
+    "render_record": {"value": "render_record.json", "artifact": "render_record.json", "status": "full"}
+  }
+}

@@ -1,0 +1,120 @@
+{
+  "case_id": "example-synthetic",
+  "status": "ok",
+  "example": true,
+  "summary": "Synthetic two-group example; not a formal case result.",
+  "artifacts": [
+    "example_figure.pdf",
+    "example_figure.png",
+    "caption.md",
+    "figure_data.csv"
+  ],
+  "evidence": [
+    {
+      "claim": "Each plotted dot is one row of example_data.csv",
+      "figure_element": "scatter points",
+      "source": "example_data.csv (synthetic); figure_data.csv rows"
+    },
+    {
+      "claim": "Mean and SD are computed per group from the synthetic values",
+      "figure_element": "center marker and vertical bar",
+      "source": "figure_data.csv group_mean/group_sd"
+    }
+  ],
+  "reported_numbers": [
+    {
+      "label": "Control mean",
+      "display": "Control mean = 2.2000",
+      "value": "2.2000",
+      "where": [
+        "caption"
+      ]
+    },
+    {
+      "label": "Control SD",
+      "display": "Control SD = 0.2366",
+      "value": "0.2366",
+      "where": [
+        "caption"
+      ]
+    },
+    {
+      "label": "Treatment mean",
+      "display": "Treatment mean = 3.1833",
+      "value": "3.1833",
+      "where": [
+        "caption"
+      ]
+    },
+    {
+      "label": "Treatment SD",
+      "display": "Treatment SD = 0.2858",
+      "value": "0.2858",
+      "where": [
+        "caption"
+      ]
+    }
+  ],
+  "uncertainty": [
+    "Synthetic example; no scientific inference is intended."
+  ],
+  "checks": [
+    "Mechanical: exported PDF and PNG exist; PNG DPI checked separately with audit.py.",
+    "Visual: inspect the rendered figure at publication width."
+  ],
+  "changes": [
+    "Created from the minimal example; no case data were used."
+  ],
+  "output_contract": {},
+  "style": {
+    "cjk_font": "Noto Sans SC",
+    "families": [
+      "Noto Sans SC",
+      "DejaVu Sans"
+    ],
+    "base_size": 8
+  },
+  "export": {
+    "stem": "example_figure",
+    "out_dir": "work/example_out",
+    "files": [
+      {
+        "path": "example_figure.pdf",
+        "format": "pdf",
+        "bytes": 10052
+      },
+      {
+        "path": "example_figure.png",
+        "format": "png",
+        "bytes": 53725
+      }
+    ],
+    "dpi": 300,
+    "bbox_inches": null,
+    "cjk_font": "Noto Sans SC",
+    "glyph_warnings": [],
+    "versions": {
+      "python": "3.12.14",
+      "numpy": "2.3.5",
+      "matplotlib": "3.11.2",
+      "pandas": "3.0.1",
+      "scipy": "1.18.1",
+      "PIL": "12.3.0",
+      "openpyxl": "3.1.5"
+    }
+  },
+  "summary_values": [
+    {
+      "group": "Control",
+      "n": 6,
+      "mean": 2.2,
+      "sd": 0.2366
+    },
+    {
+      "group": "Treatment",
+      "n": 6,
+      "mean": 3.1833,
+      "sd": 0.2858
+    }
+  ]
+}

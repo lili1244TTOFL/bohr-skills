@@ -1,0 +1,22 @@
+{
+  "case_id": "sample-g04-raster-01",
+  "target_language": "en",
+  "target_language_raw": "English",
+  "labels": [
+    {
+      "id": "L1",
+      "object": "x-axis label under the first bar",
+      "source_ref": "case.json:/labels/0",
+      "language": "en",
+      "given_texts": ["Temperature (°C)"],
+      "rendered_lines": ["Temperature (°C)"],
+      "bbox": [120, 470, 360, 505],
+      "font_path": "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+      "font_size": 14,
+      "status": "ok",
+      "problem_codes": []
+    }
+  ],
+  "summary": {"total": 1, "ok": 1, "problems": []},
+  "evidence_unit": "source_ref = case.json:<json_pointer> | task.md:<line> | <input_path>+bbox"
+}

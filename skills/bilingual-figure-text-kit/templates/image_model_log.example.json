@@ -1,0 +1,15 @@
+{
+  "used": false,
+  "tool": null,
+  "purpose": null,
+  "calls": 0,
+  "inputs": [],
+  "mask": null,
+  "prompt": null,
+  "outputs": [],
+  "accepted": false,
+  "rejected": [],
+  "acceptance": {},
+  "reason": "no image-model tool available in this runtime",
+  "notes": ""
+}

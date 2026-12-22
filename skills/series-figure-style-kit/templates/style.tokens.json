@@ -1,0 +1,165 @@
+{
+  "schema": "series-style/v1",
+  "case_id": "",
+  "palette": {
+    "background": "#FFFFFF",
+    "text": "#1F2937",
+    "muted": "#6B7280",
+    "grid": "#D9DEE5",
+    "axis": "#374151",
+    "primary": "#1F4E79",
+    "secondary": "#E07B39",
+    "tertiary": "#2E8B57",
+    "accent": "#C0392B",
+    "node_fill": "#E8F0F8",
+    "node_stroke": "#1F4E79",
+    "panel_fill": "#FFFFFF",
+    "panel_stroke": "#CBD5E1"
+  },
+  "typography": {
+    "family": "Arial",
+    "fallbacks": [
+      "Helvetica",
+      "sans-serif"
+    ],
+    "font_file": "",
+    "sizes": {
+      "title": 18,
+      "label": 13,
+      "tick": 11,
+      "caption": 11,
+      "body": 13,
+      "legend": 12
+    },
+    "weights": {
+      "normal": 400,
+      "medium": 500,
+      "bold": 700
+    }
+  },
+  "stroke": {
+    "widths": {
+      "axis": 1.2,
+      "grid": 0.8,
+      "outline": 1.5,
+      "data": 2.0,
+      "edge": 1.4,
+      "thin": 0.8,
+      "thick": 2.4
+    },
+    "dash": {
+      "grid": "2 4",
+      "reference": "5 4",
+      "none": ""
+    },
+    "linecap": "round",
+    "linejoin": "round"
+  },
+  "icons": {
+    "style": "flat-outline",
+    "corner_radius": 4,
+    "stroke_width": 1.5,
+    "size": 32
+  },
+  "layout": {
+    "margin": 24,
+    "gutter": 24,
+    "panel_padding": 12,
+    "panel_radius": 0,
+    "background": "background"
+  },
+  "classes": {
+    "title": {
+      "font": "title",
+      "weight": "bold",
+      "fill": "text",
+      "anchor": "middle"
+    },
+    "label": {
+      "font": "label",
+      "weight": "normal",
+      "fill": "text",
+      "anchor": "middle"
+    },
+    "tick": {
+      "font": "tick",
+      "weight": "normal",
+      "fill": "muted",
+      "anchor": "middle"
+    },
+    "axis": {
+      "stroke": "axis",
+      "stroke_width": "axis",
+      "fill": "none"
+    },
+    "grid": {
+      "stroke": "grid",
+      "stroke_width": "grid",
+      "fill": "none",
+      "dash": "grid"
+    },
+    "panel": {
+      "fill": "panel_fill",
+      "stroke": "panel_stroke",
+      "stroke_width": "outline"
+    },
+    "node": {
+      "fill": "node_fill",
+      "stroke": "node_stroke",
+      "stroke_width": "outline",
+      "font": "label",
+      "text_fill": "text"
+    },
+    "edge": {
+      "stroke": "axis",
+      "stroke_width": "edge",
+      "fill": "none"
+    },
+    "arrow": {
+      "stroke": "axis",
+      "stroke_width": "edge",
+      "fill": "axis"
+    },
+    "axis_text": {
+      "font": "tick",
+      "fill": "muted"
+    },
+    "unit": {
+      "font": "tick",
+      "weight": "normal",
+      "fill": "muted",
+      "anchor": "end"
+    },
+    "legend_text": {
+      "font": "legend",
+      "fill": "text"
+    },
+    "legend_swatch": {
+      "stroke": "outline",
+      "stroke_width": "thin"
+    }
+  },
+  "labels": {
+    "legend": "inside",
+    "units": "brackets",
+    "case": "sentence"
+  },
+  "assets": {
+    "prefer_vector": true,
+    "recolor": "preserve",
+    "embed": true,
+    "allowed_recolor": [
+      "preserve",
+      "monochrome",
+      "palette"
+    ]
+  },
+  "allowed_extra_colors": [],
+  "preserve_font_families": [],
+  "_provenance": {
+    "palette": "Replace with the case style rules or the consensus of the reference figures. Record the source.",
+    "typography": "Replace with the case font or the consensus of the reference figures. Record the source.",
+    "stroke": "Replace with the case stroke rules or the consensus of the reference figures. Record the source.",
+    "_note": "This is a template, not a fixed case answer. Fill every role from the actual case."
+  }
+}

@@ -1,0 +1,31 @@
+{
+  "case_id": "sample-g04-svg-01",
+  "target_language": "bilingual_zh_en",
+  "language_source_ref": "case.json:/target_language",
+  "source_image": "figures/source.svg",
+  "output_image": "figures/updated_bilingual.svg",
+  "output_type": "svg",
+  "canvas": {"width": 900, "height": 520},
+  "labels": [
+    {
+      "id": "L1",
+      "object": "x-axis label",
+      "source_ref": "case.json:/labels/0",
+      "language": "both",
+      "given_texts": ["温度（°C）", "Temperature (°C)"],
+      "lines": ["温度（°C）", "Temperature (°C)"],
+      "line_languages": ["zh", "en"],
+      "svg_ids": ["label-1"],
+      "bbox": [120, 440, 420, 510],
+      "align": "center",
+      "valign": "middle",
+      "font": {"family": "Noto Sans CJK", "size": 14, "min_size": 10},
+      "rotation": 0,
+      "erase": {"mode": "none"}
+    }
+  ],
+  "protected_regions": [],
+  "label_check_name": "label_check.json",
+  "status": "success",
+  "limits": []
+}

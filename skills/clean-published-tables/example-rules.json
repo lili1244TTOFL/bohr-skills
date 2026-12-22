@@ -1,0 +1,10 @@
+{
+ "case_id":"illustration-only",
+ "key":["group.strip().upper()","visit","metric"],
+ "policy":"valid_highest_first",
+ "missing":["missing"],
+ "metrics":{
+   "length":{"basis":"示例字典 §1，米，闭区间 [0,3]，大于2复核","target":"m","units":{"m":["0","1","1","0"],"cm":["0","1","100","0"]},"min":"0","max":"3","warn_above":"2","codes":{"NA":"missing","":"missing"}},
+   "share":{"basis":"示例字典 §2，百分比，闭区间 [0,100]，<0.1 % 为删失","target":"%","units":{"%":["0","1","1","0"],"ratio":["0","100","1","0"]},"min":"0","max":"100","codes":{"NA":"missing","":"missing"}}
+ }
+}

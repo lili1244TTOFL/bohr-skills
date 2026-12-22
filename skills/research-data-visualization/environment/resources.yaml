@@ -1,0 +1,25 @@
+# Resource entry point: environment/resources.yaml
+# Bundled files are relative to this directory.
+skill: ../SKILL.md
+version: "1.0.0"
+install: 无需安装；Python 3.10+（本地实测 3.12.14）；依赖 matplotlib>=3.7、numpy>=1.24、pandas>=2.0、scipy>=1.10；读 XLSX 另需 openpyxl>=3.1；PDF 文本核对另需 pypdf>=3.0；详见 ../requirements.txt
+source: 随 Skill 附带，无外部下载；默认口径的公开依据见 ../references/research_basis.md
+conditions: 输入为 CSV/TSV/XLSX/SQLite 或题目指定数据；需要可写工作目录；脚本不调用网络；PDF/DOCX 图片型材料不在本 Skill 范围内
+model_requests: 脚本 0 次；执行模型的请求由调用方预算决定，SKILL.md §9 给出约 40 次/案例的分配目标，平台上限 64 次
+resources:
+  - ../SKILL.md
+  - ../SUBMISSION.md
+  - ../requirements.txt
+  - ../scripts/sciviz.py
+  - ../scripts/figure_factory.py
+  - ../scripts/audit.py
+  - ../references/chart_choice.md
+  - ../references/annotation_and_caption.md
+  - ../references/export_and_readability.md
+  - ../references/figure_factory.md
+  - ../references/research_basis.md
+  - ../references/design_notes.md
+  - ../examples/minimal_example.md
+  - ../examples/minimal_example.py
+  - ../examples/example_data.csv
+  - ../examples/example_result.json

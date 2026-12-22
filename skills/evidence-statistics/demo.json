@@ -1,0 +1,1 @@
+{"file":"demo.csv","case_id":"example-paired","kind":"paired","key":["id"],"x":"before","y":"after","unit":"s","unit_source":"Synthetic timing example, both measurements in seconds","copy_inputs":true}

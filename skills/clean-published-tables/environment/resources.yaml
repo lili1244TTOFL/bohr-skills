@@ -1,0 +1,23 @@
+# Resource entry point: environment/resources.yaml
+# Bundled files are relative to this directory.
+skill: ../SKILL.md
+version: "1.0.0"
+install: 无需安装；Python 3.10+（本地实测 3.12），只用标准库，无第三方依赖，无联网
+source: 随 Skill 附带，无外部下载；字段、单位与工单规则见 ../GUIDE.md 和 ../METHOD.md
+conditions: 输入为已发表科研汇总表工单（case.json、字典、工单、原表、更正表等）；需要可写工作目录；不补缺、不反推个体或总体；原件只读
+model_requests: 脚本 0 次；执行模型的请求由调用方预算决定，SKILL.md 的预算提示为 64 次/900 秒/单次 16384 tokens
+platform_tools: 按平台提供情况使用 scientific-python、pdf-text-tool、pdf-render-tool、ocr-tool；均不由本包安装或联网获取
+resources:
+  - ../SKILL.md
+  - ../SUBMISSION.md
+  - ../REFERENCES.md
+  - ../requirements.txt
+  - ../GUIDE.md
+  - ../METHOD.md
+  - ../templates/data-dictionary-template.md
+  - ../example.py
+  - ../example.csv
+  - ../example-rules.json
+  - ../ledger.py
+  - ../printed.py
+  - ../tableflow.py

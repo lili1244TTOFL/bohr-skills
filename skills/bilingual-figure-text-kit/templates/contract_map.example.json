@@ -1,0 +1,17 @@
+{
+  "case_id": "sample-g04-raster-01",
+  "fields": {
+    "updated_image": {
+      "value": "figures/updated_en.png",
+      "artifact": "figures/updated_en.png",
+      "status": "full",
+      "note": "only the requested English version is generated"
+    },
+    "label_check": {
+      "value": "label_check.json",
+      "artifact": "label_check.json",
+      "status": "full",
+      "note": "one record per corrected label"
+    }
+  }
+}
