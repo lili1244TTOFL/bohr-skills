@@ -28,7 +28,11 @@ def shapes(branch):
 def content(s):
     if s.has_table:return [[c.text for c in row.cells] for row in s.table.rows]
     if s.has_text_frame:return s.text
-    if s.has_chart:return {'series': [x.name for x in s.chart.series]}
+    if s.has_chart:
+        return {'series':[x.name for x in s.chart.series],
+                'points':[dict(categories=n.xpath('./c:cat//c:pt/c:v/text()'),
+                               values=n.xpath('./c:val//c:pt/c:v/text()'))
+                          for n in s.chart.part._element.xpath('.//c:ser')]}
     return None
 def item(s):
     a=dict(name=s.name,id='#'+str(s.shape_id),type=str(s.shape_type),pt=box(s),text=content(s))
@@ -152,7 +156,7 @@ def apply(src,plan,out,files):
         diff=dict(page=i+1,layout=s.slide_layout.name,created=created,why=op.get('why',''),changes=[])
         diffs.append(diff)
         if op.get('keep'):
-            if created or any(k in op for k in ('notes','set','add')): raise ValueError('locked page '+str(i+1))
+            if created or any(k in op for k in ('notes','set','add','patch')): raise ValueError('locked page '+str(i+1))
             continue
         targets=set()
         for name,v in op.get('set',{}).items():
@@ -164,6 +168,23 @@ def apply(src,plan,out,files):
             fill(obj,v)
             diff['changes'].append(dict(slot=name,before=old,after=content(obj)))
             changed.add(str(s.part.partname).lstrip('/'))
+        if op.get('patch'):
+            from point_edit import correct_chart,correct_text,unique
+            if created or not plan.get('base_sha256') or not op.get('evidence'):
+                raise ValueError('patch needs an existing page, base hash and source locator')
+            for change in op['patch']:
+                name=change['slot']
+                obj=unique((a for a in shapes(s.shapes) if
+                    (('#'+str(a.shape_id)) if name.startswith('#') else a.name)==name),'slot '+name)
+                if obj.shape_id in targets:raise ValueError('patch overlaps full replacement')
+                row=dict(change,source=op['evidence'],shape_id=obj.shape_id)
+                if obj.has_chart:
+                    parts,row['worksheet_cell']=correct_chart(obj,change)
+                    changed.update(parts)
+                else:
+                    correct_text(obj,change)
+                    changed.add(str(s.part.partname).lstrip('/'))
+                diff['changes'].append(row)
         for x in op.get('add',[]):
             if any(a.name==x['name'] for a in shapes(s.shapes)):raise ValueError('duplicate name')
             obj=add(s,x,files)

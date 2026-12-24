@@ -110,6 +110,11 @@ def main(argv=None):
     if build_report and build_report.get("error"):
         gap("build_error", str(build_report.get("error")))
     if build_report:
+        for page in build_report.get("slides", []):
+            for loss in page.get("dropped", []):
+                gap("object_dropped", f"slide {page.get('index')}: {loss}")
+            for note in page.get("warnings", []):
+                gap("slide_warning", f"slide {page.get('index')}: {note}")
         for w in build_report.get("warnings", []):
             gap("build_warning", str(w))
     if not evidence or not (evidence.get("items") if isinstance(evidence, dict) else None):

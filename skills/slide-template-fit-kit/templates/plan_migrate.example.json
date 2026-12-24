@@ -11,5 +11,5 @@
     {"source": 3, "layout": "Seminar A"},
     {"source": 4, "layout": "Seminar A"}
   ],
-  "limits": ["example only; verify dropped charts/groups with the office API"]
+  "limits": ["example only; review text_mapping and native, then resolve each dropped item"]
 }

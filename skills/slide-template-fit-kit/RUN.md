@@ -65,7 +65,7 @@ python -B scripts/pptx_inspect.py /app/output/talk.pptx --out /app/work/deck_ins
 python -B scripts/layout_lint.py --inspect /app/work/deck_inspect.json --out /app/work/layout_lint.json
 ```
 
-`template_build.py` 报告的 `dropped` 是未迁入的原生图表/组合形状，需用 Office 接口补做或记录限制。
+`template_build.py` 报告的 `dropped` 包括未匹配的文字、外链图表或复杂组合，需用 Office 接口补做或记录限制。
 
 ## 4 导出与逐页查看
 

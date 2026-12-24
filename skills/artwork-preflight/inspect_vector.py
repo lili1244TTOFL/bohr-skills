@@ -9,14 +9,14 @@ def pdf(path):
     page=doc.pages[0]
     fonts={}; widths=[]; sizes=[]; images=[]; colors=set()
     paths=0; alpha=False
-    def visit(stream,res,initial,level=0):
+    def visit(stream,res,initial,level=0,paint=(1,'L','L',None,1,1)):
         nonlocal paths,alpha
         if level>16: raise ValueError('Nested forms too deep')
         def lookup(kind,key):
             return res[kind].get_object()[key].get_object()
         stack=[]
         sx,sy=initial
-        lw=1; fill=stroke='L'; fs=None; ca=CA=1
+        lw,fill,stroke,fs,ca,CA=paint
         for a,b in ContentStream(stream,doc).operations:
             op=b.decode('latin1')
             if op=='q': stack.append((sx,sy,lw,fill,stroke,fs,ca,CA))
@@ -61,7 +61,8 @@ def pdf(path):
                     images.extend([72*int(obj['/Width'])/sx,72*int(obj['/Height'])/sy])
                 elif obj['/Subtype']=='/Form':
                     r=obj['/Resources'] if '/Resources' in obj else res
-                    visit(obj,r,(sx,sy),level+1)
+                    # A repeated marker can inherit its stroke from the calling page.
+                    visit(obj,r,(sx,sy),level+1,(lw,fill,stroke,fs,ca,CA))
     visit(page.get_contents(),page['/Resources'],(1,1))
     box=page.mediabox
     resources=page['/Resources']
@@ -71,7 +72,8 @@ def pdf(path):
         alpha |= any(0<float(gs.get(k,1))<1 for k in ('/ca','/CA'))
         alpha |= str(gs.get('/SMask','/None'))!='/None'
     return dict(format='PDF',font_resources=len(declared),width_mm=float(box.width)*25.4/72,height_mm=float(box.height)*25.4/72,
-        paths=paths,vector=paths>1,fonts=fonts,embed_fonts=bool(fonts) and all(f['embedded'] and f['type']!='/Type3' for f in fonts.values()),
+        paths=paths,vector=paths>0,has_strokes=bool(widths),fonts=fonts,
+        embed_fonts=bool(fonts) and all(f['embedded'] and f['type']!='/Type3' for f in fonts.values()),
         transparency=alpha,min_linewidth_pt=min(widths,default=None),min_font_size_pt=min(sizes,default=None),
         image_dpis=images,color_spaces=sorted(colors),color_mode=next(iter(colors-{'L'}),'L') if len(colors-{'L'})<=1 else 'mixed')
 
@@ -96,8 +98,8 @@ def eps(path):
     included=re.findall(r'/FontName\s+/([^\s]+)',s)
     paths=len(re.findall(r'(?m)^(?:stroke|fill)\s*$',body))
     glyphs=len(re.findall(r'\bglyphshow\b',body))
-    result=dict(format='EPS',frames=1,nonblank=paths>1,text_chars=glyphs,font_resources=len(included),width_mm=(X-x)*25.4/72,height_mm=(Y-y)*25.4/72,
-                bounding_box=[x,y,X,Y],transparency=False,paths=paths,vector=paths>1,
+    result=dict(format='EPS',frames=1,nonblank=bool(paths>0 or blobs or glyphs),text_chars=glyphs,font_resources=len(included),width_mm=(X-x)*25.4/72,height_mm=(Y-y)*25.4/72,
+                bounding_box=[x,y,X,Y],transparency=False,paths=paths,vector=paths>0,has_strokes=bool(widths),
                 fonts=fonts,embed_fonts=bool(fonts) and set(fonts)<=set(included) and '/sfnts' in s and '/FontType 42' in s and not re.search(r'/FontType\s+3\b',s),
                 min_linewidth_pt=min(widths,default=None))
     if 'Matplotlib' in s[:1024]:

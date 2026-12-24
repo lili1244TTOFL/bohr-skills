@@ -2,8 +2,8 @@
 """Build a deck on a real template, or migrate an existing deck to it.
 
 Uses python-pptx. Text stays native, tables stay native, pictures are added
-from their original bytes, notes are copied. Native charts and grouped shapes
-are reported as dropped because their relationships need an office API.
+from their original bytes, notes are copied. Local charts and vector groups
+stay editable. Unresolved dependencies are reported per object.
 """
 from __future__ import annotations
 
@@ -272,25 +272,43 @@ def _apply_placeholder_spec(slide, spec, report, source_slide=None):
         if spec.get("body") is not None:
             body_ph = _body_ph(slide, by_idx, spec.get("body_idx"))
             body_override_idx = _ph_idx(body_ph) if body_ph is not None else None
-        for idx, tph in by_idx.items():
-            if idx in overrides:
-                continue
-            if spec.get("title") is not None and _ph_type(tph) in ("TITLE", "CENTER_TITLE"):
-                continue
-            if body_override_idx is not None and idx == body_override_idx:
-                continue
-            ttype = _ph_type(tph)
-            if ttype in ("DATE", "FOOTER", "SLIDE_NUMBER", "HDR"):
-                continue
-            sph = src_by_idx.get(idx)
-            if sph is None or _ph_type(sph) != ttype:
-                sph = src_by_type.get(ttype)
-            if sph is None:
-                continue
-            text = sph.text_frame.text if sph.has_text_frame else ""
-            if text.strip():
-                _fill_text_frame(tph.text_frame, text)
-                placed += 1
+        # Consume a source once. A two-column layout must not duplicate one body.
+        def role(ph):
+            k=_ph_type(ph)
+            if k in ('TITLE','CENTER_TITLE'):return 'title'
+            if k in ('BODY','OBJECT'):return 'body'
+            return k
+        consumed=set()
+        report['text_mapping']=[]
+        wanted={k:p for k,p in src_by_idx.items() if p.has_text_frame and p.text.strip()
+                and role(p) not in ('DATE','FOOTER','SLIDE_NUMBER','HDR')}
+        explicit={str(k):[str(v) for v in (values if isinstance(values,list) else [values])]
+                  for k,values in spec.get('source_slots',{}).items()}
+        if not set(explicit)<=set(by_idx):raise ValueError('unknown destination placeholder')
+        pool=[v for values in explicit.values() for v in values]
+        if len(set(pool))!=len(pool) or not set(pool)<=set(wanted):
+            raise ValueError('source_slots must reference unique populated source slots')
+        for idx,tph in by_idx.items():
+            if not tph.has_text_frame:continue
+            candidates=[k for k,ph in wanted.items() if k not in consumed and k not in pool and role(ph)==role(tph)]
+            if idx in explicit:
+                take=explicit[idx]
+            elif idx in candidates:take=[idx]
+            else:take=candidates[:1]
+            if not take:continue
+            consumed.update(take)
+            override=(idx in overrides or (spec.get('title') is not None and role(tph)=='title')
+                      or idx==body_override_idx)
+            if override and idx in explicit:raise ValueError('slot cannot be both mapped and rewritten')
+            report['text_mapping'].append(dict(source=take,target=idx,rewritten=override))
+            if override:continue
+            blocks=[{'text':p.text,'level':p.level} for k in take for p in wanted[k].text_frame.paragraphs]
+            _fill_text_frame(tph.text_frame,blocks)
+            placed+=1
+        for idx,ph in wanted.items():
+            if idx not in consumed:
+                report["dropped"].append(dict(name=ph.name,source_slot=idx,
+                    reason='no unique matching destination; map with source_slots or split page'))
     return placed
 
 
@@ -304,7 +322,7 @@ def _scale_box(el, sx, sy, dx, dy):
 
 
 def _max_shape_id(slide):
-    ids = [int(sh.shape_id) for sh in slide.shapes if str(sh.shape_id).isdigit()]
+    ids = [int(n.get("id")) for n in slide.shapes._spTree.xpath(".//p:cNvPr")]
     return max(ids) if ids else 1
 
 
@@ -398,6 +416,21 @@ def _copy_tables(slide, source_slide, sx, sy, dx, dy, report):
             report["warnings"].append(f"table {sh.name!r} carries a rel; skipped")
             continue
         _scale_box(el, sx, sy, dx, dy)
+        # PowerPoint also uses the native grid dimensions when drawing a table.
+        # Allocate rounding to cumulative edges to keep their sum equal to the frame.
+        frame=el.xpath('./p:xfrm/a:ext')[0]
+        for nodes,attr,dimension in [(el.xpath('.//a:tblGrid/a:gridCol'),'w','cx'),
+                                     (el.xpath('.//a:tbl/a:tr'),'h','cy')]:
+            widths=[int(x.get(attr)) for x in nodes]
+            total=sum(widths)
+            if total<=0:raise ValueError('empty table grid')
+            limit=int(frame.get(dimension))
+            offset=last=0
+            for node,old in zip(nodes,widths):
+                offset+=old
+                edge=round(offset*limit/total)
+                node.set(attr,str(edge-last))
+                last=edge
         _renumber(el, _max_shape_id(slide))
         _sp_tree(slide).append(el)
         count += 1
@@ -482,6 +515,34 @@ def _notes_text(slide):
     return ""
 
 
+def _check_title(template,slide,spec,report):
+    """A resized canvas can retain a master title box wider than the page."""
+    ph=_title_ph(slide)
+    if ph is None or not ph.has_text_frame or not ph.text.strip():return
+    x,y,w,h=ph.left,ph.top,ph.width,ph.height
+    if None in (x,y,w,h) or not w:return
+    if x>=0 and x+w<=template.slide_width:return
+    if not spec.get("fit_offpage_title"):
+        report["warnings"].append("Title placeholder outside canvas. Select another layout or allow fit_offpage_title.")
+        return
+    from pptx.util import Pt
+    margin=max(0,min(x,template.slide_width//16))
+    new_width=template.slide_width-2*margin
+    ratio=min(1,new_width/w)
+    sizes=slide.slide_layout.slide_master._element.xpath('.//p:titleStyle/a:lvl1pPr/a:defRPr/@sz')
+    ph.left=margin
+    ph.width=new_width
+    ph.top=round(y*ratio)
+    ph.height=round(h*ratio)
+    for para in ph.text_frame.paragraphs:
+        for run in para.runs:
+            old=run.font.size.pt if run.font.size else float(sizes[0])/100 if sizes else None
+            if old:
+                run.font.size=Pt(min(old,max(float(spec.get("min_title_pt",24)),old*ratio)))
+    report["title_adjustment"]={"original_emu":[x,y,w,h],"new_emu":[ph.left,ph.top,ph.width,ph.height],
+                                "review":"check font size and line breaks in exported preview"}
+
+
 def _build(plan, case_root, out_path):
     from pptx import Presentation
 
@@ -494,6 +555,7 @@ def _build(plan, case_root, out_path):
         slide = template.slides.add_slide(layout)
         r = {"index": len(report["slides"]) + 1, "layout": spec["layout"], "warnings": []}
         r["placeholders"] = _apply_placeholder_spec(slide, spec, r)
+        _check_title(template,slide,spec,r)
         r["images"] = _add_images(slide, spec, case_root, r)
         r["tables"] = _add_tables(slide, spec, r)
         if spec.get("notes") is not None:
@@ -540,16 +602,20 @@ def _migrate(plan, case_root, out_path):
         slide = template.slides.add_slide(layout)
         r = {"index": len(report["slides"]) + 1, "source": src_idx, "layout": spec["layout"], "warnings": [], "dropped": []}
         r["placeholders"] = _apply_placeholder_spec(slide, spec, r, source_slide=source_slide)
+        _check_title(template,slide,spec,r)
         if source_slide is not None:
             r["free_text"] = _copy_free_text(slide, source_slide, sx, sy, dx, dy, r)
             r["pictures"] = _copy_pictures(slide, source_slide, spec, sx, sy, dx, dy, r)
             r["tables"] = _copy_tables(slide, source_slide, sx, sy, dx, dy, r)
+            from native_move import transfer
+            from pptx.enum.shapes import MSO_SHAPE_TYPE
+            r["native"]=[]
             for shp in source_slide.shapes:
-                kind = str(shp.shape_type)
-                if getattr(shp, "has_chart", False):
-                    r["dropped"].append({"name": shp.name, "reason": "native chart: needs office automation to copy the chart part"})
-                elif str(shp.shape_type).startswith("GROUP"):
-                    r["dropped"].append({"name": shp.name, "reason": "grouped shapes: need office automation to remap child relations"})
+                if shp.has_chart or shp.shape_type==MSO_SHAPE_TYPE.GROUP:
+                    try:
+                        r["native"].append(transfer(shp,slide,spec,(sx,sy,dx,dy)))
+                    except (ValueError,KeyError,TypeError,AttributeError) as error:
+                        r["dropped"].append({"name":shp.name,"reason":str(error)})
             if spec.get("notes") is not None:
                 slide.notes_slide.notes_text_frame.text = str(spec["notes"])
                 r["notes"] = True

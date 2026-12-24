@@ -61,3 +61,16 @@ python "$K/deck.py" build plan.json v1
 ## 只改证据表所在页
 
 若 plan.json 恰好只有一张可改的原生表，使用 python "$K/bind.py" plan.json patch.json next.json。patch.json 顶层用 table 表示完整新二维表，其他键为同页已有的原生文本槽位名，以及可选的 notes、claim、evidence、basis、why。严禁把页码当键。工具根据原来的表自动找到唯一目标，拒绝多个目标和不同维度。修改后的 next.json 用 build 在另一空目录重建。不要省略对新表、时间、页脚和备注的复查，按实际变化同步修改全局 limits。
+
+## 在已有页面校正一个数据点
+
+保留原始 plan 的 case、source、version、materials 和完整 slides。把 inspect 的文件指纹写到 plan.base_sha256。修订页写 evidence、why、更新的 notes 及 patch 数组。例如，某条勘误只更改第四周读数时，在实际槽位名、旧值和证据都核实后使用下列结构。
+
+~~~json
+{"evidence":"校准记录表 2，第四周勘误","why":"同步第四周读数","notes":"校正组第四周为 3.1 mV。","patch":[
+ {"slot":"Trend","series":"Adjusted","category":"Week 4","before":3.2,"after":3.1},
+ {"slot":"Summary","cell":[1,1],"before":"3.2","after":"3.1"},
+ {"slot":"Reading","before":"3.2","after":"3.1"}]}
+~~~
+
+每个 slot 可用唯一形状名或 #编号。表格行列从 0 开始。单段同样式文字要能唯一命中。point_edit.py 使用 python-pptx 的依赖 lxml，对照系列、类别、旧数、图表缓存及内嵌工作表，写源单元格和图表缓存。只支持单列连续数值范围和字符串类别。共享图表、外链、公式工作表、重复标签、合并单元格及跨样式段修订需要手工核实。不得用 set 同时重写该对象。若同一个数字出现在其他论断里，分别查明是否同一来源。确认输出版本的 diff.json、表格、图源、标题、讲者备注和证据均对应。

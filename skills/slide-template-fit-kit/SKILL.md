@@ -5,6 +5,12 @@ description: 适用于学术演示稿的模板套用与格式适配任务：读�
 
 # 学术 PPT 模板与格式适配
 
+## 迁移先核对容易丢失的对象
+
+对起始稿先按页列出标题、各栏、图表、表格、组和备注，再匹配目标版式。对照页序、图号和讲解顺序后，再运行迁移。不同版式下，普通标题与居中标题可互转，正文槽只匹配一次。两栏要合在一起时，按语义指定目标槽到来源槽的顺序，例如 `"source_slots":{"1":["1","2"]}`。保持两栏对比更易读时选双栏版式。合并后复查段落层级及文字溢出。
+
+本地图表、工作簿与纯矢量组合可直接迁移。想让图落在模板预留区域时，在该页写 `"object_targets":{"原图名称":{"box_in":[0.8,1.6,6.4,4.1]}}`，或用 `{"placeholder":1}` 指定空槽的边界。坐标单位为英寸。核对图例、轴单位、系列顺序、组合内部关系、备注及输出页。查看 build_report.json 的 native、text_mapping、dropped 和 warnings，逐项处理缺失后重跑。
+
 ## 1 用途
 
 把已有学术材料或起始演示稿，套进指定的真实 `.pptx` 模板，在模板的母版、版式与占位符约束内重新安排页面；处理版式约束、字体颜色、图表适配与批量一致性，并交付可编辑演示、真实导出件、页级证据与版本记录。
@@ -113,7 +119,7 @@ python -B /skills/weekly-skill/scripts/selfcheck.py --root /skills/weekly-skill
 ## 7 限制
 
 - `template_build.py` 依赖 `python-pptx` 与 `Pillow`；环境缺少时改用运行环境的 Office/UNO 接口，并保留计划与检查记录。`pptx_inspect.py`、`layout_lint.py`、`export_check.py`、`deck_edit.py` 只用 zipfile/lxml（度量时 Pillow 可选）。
-- 迁移会复制文本、表格、图片与备注；**原生图表与组合形状**需用 Office 接口复制图表部件/重映射关系，做不到时在 `dropped`/`limits` 记录，不能静默丢失。
+- 迁移会复制文本、表格、图片与备注；scripts/native_move.py 处理嵌入 xlsx 的图表和纯矢量组合。外链、含媒体的组合及不支持的依赖会记入 dropped。
 - 版式度量是估计：字体缺失或环境缺少字体时，`layout_lint.py` 用替代字体度量并提示 `inherited_size_unknown` / `metric_font`；最终以真实导出 PNG 为准。
 - 导出字体替换、图片丢失、备注错位只在所用渲染器上验证；换机器/换版本要重导重查。
 - 不编造论文数据、图号、对照成绩或未做过的检查；平台固定案例、白板与正式评分由平台提供/生成，参赛者不另交预制答案。
@@ -130,7 +136,7 @@ python -B /skills/weekly-skill/scripts/selfcheck.py --root /skills/weekly-skill
 | 图片缺失/损坏 | 不手绘替代；找同口径原表或原文图；仍缺写 `gaps` | `partial` |
 | 字体缺失或替换 | 记录实际替换与影响页；能在环境安装/换同族字体则换；不声称一致 | 按完成度 |
 | 导出失败或无渲染器 | 保留可编辑 pptx；`status` 不得为 `success` | `partial` |
-| 迁移遇到原生图表/组合形状 | 用 Office 接口补做；做不到写 `dropped`/`limits` | `partial` |
+| 图表或组合有未迁入的依赖 | 用 Office 接口补做；做不到写 `dropped`/`limits` | `partial` |
 | 计划与案例要求冲突 | 写出冲突点，不猜；保留可完成部分 | `partial` 或 `undetermined` |
 | 要求超出题面边界（伪造数据/对照） | 不执行，写明原因 | `refused` |
 
